@@ -332,6 +332,30 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 - Several selected elements: the panel asks for one, or for the whole film.
 - The panel starts at the dock's 230 px. Frames are easier to judge after widening it; each opens in full size.
 
+### M8A: safe and offline rendering
+
+Facts checked: exports, thumbnails, checked frames and filmstrips all started Chrome with `--no-sandbox`. The M4 website reader did not. `isolated-fixtures` is Kubernetes-only and was not used.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Chrome's own sandbox on every local path | PASS | `sandbox_check` on the running renderer, GPU and network processes of an export: all sandboxed. There is no switch back and no quiet fallback; if Chrome cannot start this way, the render fails |
+| Export of a hostile film | PASS | It tried the app API, `/mcp`, another port (IPv4 and IPv6), the internet, a WebSocket, a beacon, a form, a popup and WebRTC. My listener got nothing. The same film without the guard reached it 12 ways |
+| Private file | PASS | The engine itself tried to read the file the film named, 17 times. Node's permission rules refused and the export stopped |
+| Hostile film in the editor preview | PASS, one limit | Nothing arrived, also not when the film sent its frame elsewhere. Limit: see below |
+| Offline films | PASS with the internet blocked | Films naming GSAP 3.14.2 or 3.15.0 at a public address play and export with the bundled 3.15.0. Saved files are unchanged. Not tested with Wi-Fi switched off |
+| Untouched films | PASS | Two projects exported before and after: every frame identical |
+| Memory, cancel, crash | PASS | Peak 978 MB of an allowed 4.9 GB on this 8 GB Mac. Cancel and a killed worker leave no process; a killed worker's folder is removed at the next start |
+| Tests | PASS | `tests/cloud/local-render.test.ts` (real Chrome on a Mac), `local-request-security.test.ts`; all `tests/cloud` with PostgreSQL 776 pass, 1 skipped, before the last three tests were added |
+
+Found by testing, and fixed: Chrome ignores the option name commonly given for limiting WebRTC, so packets passed the gate; the editor page itself loaded a picture address named by the film.
+
+Known limits:
+- Chrome does not yet honour `webrtc 'block'` in a content policy. The preview removes WebRTC from the film's page, but a film that builds its own inner frame could get it back and send small packets. Exports are not affected.
+- The preview and exports no longer download fonts by name from Google. A font must be in the project or come with the engine.
+- Library items that load three.js or clipper from a public address do not work locally: `vfx-liquid-background`, `vfx-liquid-glass`, `vfx-portal`, and five examples in `openmotion-design-remix`. The built-in templates are not affected.
+- The guard is for macOS. Hosted Linux renders keep their container settings.
+- GSAP licence (30 April 2025): free to use and reproduce, notices must stay, but not in tools that let people build animations without code in competition with Webflow. A person must decide whether this product is such a tool before it is offered to others.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -348,14 +372,15 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 |---|---|---|
 | Clone differs from public main | M0 | Verify source and pin actual SHA |
 | Native embedded subscription integration unsupported | M2 | Codex proven for a local prototype; not permitted for commercial or hosted use with this login. Claude Code uses external MCP handoff, pending acceptance |
-| Authored films load GSAP from a public CDN | M8 | Offline playback and rendering fail, and slow loads delay Studio controls. Bundle or vendor the runtime before a local release |
+| Authored films load GSAP from a public CDN | Closed in M8A | Local previews and exports use the bundled copy. Saved films keep the public address, so they still work elsewhere |
+| GSAP licence excludes visual tools that compete with Webflow | Person | Decide, or ask Webflow, before offering the app to others |
 | Foreign `Host` accepted, and CSRF check skipped, in `AUTH_MODE=dev` | M3a | Fixed in `a7da22c35`, with tests |
 | Geniffy is hosted, and `briefing()` does not separate projects | M3/M6 | Opt-in, general preferences only, project decisions stay local, generation works without it. SDK tested with a key on 16 December 2026; read-only integration added in M3 (see 06) |
 | Tokenless `/mcp` access in `AUTH_MODE=dev` | M3a | Fixed in `a7da22c35`. The default `DEV_PAT` is public, so set your own |
 | Agent permissions unsafe | M3 | No bypass; native external handoff until resolved |
 | Website capture unsafe | M4 | Controls proven on local fixtures. Separate process, no page scripts, pinned transport; off by default |
 | Arbitrary generated code not visually editable | M5/M7 | Native supported controls only; source/AI edit |
-| Preview isolation inadequate | M3a, renderer in M8 | No browser-started agent run until previews are isolated; no release until the renderer is |
+| Preview isolation inadequate | Closed in M3 and M8A | Preview and renderer are both limited; the WebRTC limit in the M8A log remains |
 | Reused code ineligible | Before M3 | Check rules; disclose actual contributions |
 | Current branch is cloud/diskless, not the plan's assumed file-backed runtime | M0/M1 | Preserve canonical services; design a supported local supervisor/storage profile before changing architecture |
 | Local S3 initializer incompatible with installed MinIO CORS API | M0/M8 | Use a compatible S3 runtime or add a separately tested compatibility path; do not ignore startup failure |

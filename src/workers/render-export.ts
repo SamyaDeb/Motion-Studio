@@ -27,6 +27,7 @@ import {
 import { computeProjectRevision, projectPath } from '../../shared/project-validation.ts';
 import { buildCompThumbCacheKey } from '../contracts/render-cache.ts';
 import type { CloudTrackingHandle } from '../cloud-tracking.ts';
+import { withLocalRender } from './local-render.ts';
 import { classifyRenderFailure } from '../../shared/render-failure.ts';
 import { CloudError } from '../contracts/errors.ts';
 import type { JobProgressEvent, ProjectEvent, RenderWorkerHealth } from '../contracts/events.ts';
@@ -1090,9 +1091,10 @@ export async function processExportRenderJob(
         renderResult = { code: 0, stdout: isolatedCompletion.log, stderr: '' };
       } else {
         const runRender = deps.runRenderCommand ?? runHyperframesIsolated;
-        renderResult = await runRender(runtimeRoot, projectDir, renderArgs, {
-          env: renderEnv, timeoutMs: RENDER_TIMEOUT_MS, signal: abortController.signal, onStdoutLine,
-        });
+        renderResult = await withLocalRender({ runtimeRoot, root: renderRootDir, projectDir, env: renderEnv, signal: abortController.signal }, env =>
+          runRender(runtimeRoot, projectDir, renderArgs, {
+            env, timeoutMs: RENDER_TIMEOUT_MS, signal: abortController.signal, onStdoutLine,
+          }));
       }
     } finally {
       renderActive = false;
@@ -1512,7 +1514,7 @@ export async function processRenderThumbnailJob(
         env: renderEnv,
       });
     } else {
-      await defaultRenderCompositionThumbnail({
+      await withLocalRender({ runtimeRoot, root: thumbRootDir, projectDir, env: renderEnv }, env => defaultRenderCompositionThumbnail({
         runtimeRoot,
         projectDir,
         compositionPath: payload.compositionPath,
@@ -1520,8 +1522,8 @@ export async function processRenderThumbnailJob(
         timeSec: payload.timeSec,
         width: payload.width,
         height: payload.height,
-        env: renderEnv,
-      });
+        env,
+      }));
     }
 
     const pngBytes = await readFile(outputPngPath);

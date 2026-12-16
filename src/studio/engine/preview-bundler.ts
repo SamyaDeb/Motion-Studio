@@ -1,3 +1,4 @@
+import { localizeGsap } from '../../../shared/gsap-address.ts';
 import { formatFileVersion } from '../etag.ts';
 import { standaloneHtmlSources } from './standalone-html-sources.ts';
 import { isPassivePreviewTag, isPreviewDataScript, staticPreviewHtmlSources } from './preview-html-sources.ts';
@@ -119,6 +120,8 @@ export interface BundlePreviewOptions {
   readonly fetchImpl?: typeof fetch;
   /** Skip network Google Fonts injection (useful for deterministic offline unit tests). */
   readonly skipDeterministicFonts?: boolean;
+  /** On a person's own computer the preview shows what an export can use: project files, bundled fonts and bundled GSAP. */
+  readonly offline?: boolean;
 }
 
 function isRelativeUrl(url: string): boolean {
@@ -650,7 +653,7 @@ export function createCachedFontFetch(
 
 async function applyDeterministicFonts(html: string, options: BundlePreviewOptions): Promise<string> {
   if (options.skipDeterministicFonts) return html;
-  const fetchImpl = createCachedFontFetch(options.fontCssCache, options.fetchImpl);
+  const fetchImpl = options.offline ? async () => { throw new TypeError('Offline'); } : createCachedFontFetch(options.fontCssCache, options.fetchImpl);
   const embedOptions: InjectDeterministicFontFacesOptions = {
     allowSystemFontCapture: false,
     failClosedFontFetch: false,
@@ -691,9 +694,9 @@ async function applyStudioPreviewAugmentations(
   html: string,
   project: VirtualProjectReader,
   activeCompositionPath: string,
-  options: { capture: boolean; gsapBaseUrl: string; sceneManifest?: boolean; bridgeOrigin?: string; studioOrigin?: string; canRebindTiming?: boolean; declarativePlacement?: boolean; smallMountedSources?: string[]; independentSceneFiles?: () => string[] | undefined; htmlSources?: string[]; variables?: Record<string, unknown> | null },
+  options: { capture: boolean; offline?: boolean; gsapBaseUrl: string; sceneManifest?: boolean; bridgeOrigin?: string; studioOrigin?: string; canRebindTiming?: boolean; declarativePlacement?: boolean; smallMountedSources?: string[]; independentSceneFiles?: () => string[] | undefined; htmlSources?: string[]; variables?: Record<string, unknown> | null },
 ): Promise<string> {
-  let out = repairCodeExtrudeMaterial(html);
+  let out = repairCodeExtrudeMaterial(options.offline ? localizeGsap(html, resolveGsapDistUrl(options.gsapBaseUrl)) : html);
   let bridgeScript: string | undefined;
 
   // 1. Studio preview marker + early error capture + lazy images
@@ -742,7 +745,8 @@ async function applyStudioPreviewAugmentations(
   // 3. GSAP base URL meta + project signature meta + CDN fallback
   out = injectTagsAtHeadStart(
     out,
-    `<meta name="${GSAP_BASE_URL_META}" content="${escapeGsapUrl(options.gsapBaseUrl)}">`,
+    // Browsers do not yet let a content policy turn WebRTC off, and it would pass every other rule about addresses.
+    `${options.offline ? '<script>delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection;</script>' : ''}<meta name="${GSAP_BASE_URL_META}" content="${escapeGsapUrl(options.gsapBaseUrl)}">`,
   );
   out = injectProjectSignature(out, project.revision);
   out = injectGsapCdnFallback(out, options.gsapBaseUrl);
@@ -1060,6 +1064,7 @@ export async function bundlePreviewInMemory(
   html = ensureHfIds(html);
   html = await applyStudioPreviewAugmentations(html, project, entryFile, {
     capture: Boolean(options.capture),
+    offline: options.offline,
     gsapBaseUrl,
     variables: options.variables,
     bridgeOrigin: options.bridgeOrigin,
@@ -1184,6 +1189,7 @@ export async function buildSubCompositionHtmlInMemory(
   html = ensureHfIds(html);
   html = await applyStudioPreviewAugmentations(html, project, compPath, {
     capture: Boolean(options.capture),
+    offline: options.offline,
     gsapBaseUrl,
     variables: options.variables,
     bridgeOrigin: options.bridgeOrigin,

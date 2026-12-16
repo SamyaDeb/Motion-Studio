@@ -23,6 +23,7 @@ import {
   listVirtualCompositions,
   type VirtualFileRecord,
 } from '../studio/virtual-project-store.ts';
+import { oneRenderAtATime } from './local-render.ts';
 import {
   bakeVirtualCompositionsWithChromium,
   type BakeVirtualCompositionsResult,
@@ -446,13 +447,13 @@ export async function processBakeCatalogFilmstripsJob(
           targetCompositions: targetsToBake.map((t) => t.compPath),
           shouldYield: deps.shouldYield,
         })
-      : await bakeVirtualCompositionsWithChromium({
+      : await oneRenderAtATime(() => bakeVirtualCompositionsWithChromium({
           server: serverInput,
           targetCompositions: targetsToBake.map((t) => t.compPath),
           sourceEnv: deps.sourceEnv,
           tmpBaseDir: deps.tmpBaseDir,
           shouldYield: deps.shouldYield,
-        });
+        }));
     if (rawRender instanceof Map) {
       renderResults = rawRender;
     } else {

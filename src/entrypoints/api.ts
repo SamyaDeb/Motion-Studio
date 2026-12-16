@@ -2607,14 +2607,21 @@ export function createApiApp(deps: CreateApiAppDeps): {
   const corsAllowedOriginSet = new Set(corsAllowedOrigins);
   const previewTokenSecret = resolvePreviewTokenSecret(config);
   const requestGuard = createRequestGuard(config);
-  // On a local machine the app, its storage and other dev servers all sit on loopback, so generated
-  // code may only contact its own origin, public HTTPS and the object storage behind media redirects.
+  // On a local machine the app, its storage and other dev servers all sit on loopback. Generated code may load only its
+  // own origin and the object storage behind media redirects, the same as an export.
+  const localStorageOrigin = normalizeCspOrigin(config.S3_PUBLIC_ENDPOINT ?? config.S3_ENDPOINT) ?? '';
+  const localPageSources = ["'self'", 'blob:', previewOriginUrl?.origin, gamePlayOriginUrl?.origin, localStorageOrigin].filter(Boolean).join(' ');
+  const localSources = `'self' data: blob: ${localStorageOrigin}`.trim();
   const isolatedContentPolicy = [
     `frame-ancestors 'self' ${appOriginUrl.origin}`,
     ...(isLoopbackHostname(appOriginUrl.hostname)
       ? [
-          `connect-src 'self' data: blob: https: ${normalizeCspOrigin(config.S3_PUBLIC_ENDPOINT ?? config.S3_ENDPOINT) ?? ''}`.trim(),
+          `default-src ${localSources}`,
+          `script-src ${localSources} 'unsafe-inline' 'unsafe-eval'`,
+          `style-src ${localSources} 'unsafe-inline'`,
+          `connect-src ${localSources}`,
           "form-action 'none'",
+          "webrtc 'block'",
         ]
       : []),
   ].join('; ') + ';';
@@ -3744,6 +3751,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     studioVersion: VERSION,
     previewOrigin: previewHostIsolationEnabled && previewOriginUrl ? previewOriginUrl.origin : null,
     studioOrigin: appOriginUrl.origin,
+    offline: isLoopbackHostname(appOriginUrl.hostname),
   };
   const studioApp = createDisklessStudioApp(studioDeps);
   app.route('/', studioApp);
@@ -3855,7 +3863,19 @@ export function createApiApp(deps: CreateApiAppDeps): {
       });
       if (config.AUTH_MODE === 'dev') {
         // There is no sign-in locally, so another site must not be able to frame Studio and steer clicks.
-        documentSecurityHeaders['Content-Security-Policy'] = "frame-ancestors 'self'";
+        documentSecurityHeaders['Content-Security-Policy'] = [
+          "frame-ancestors 'self'",
+          // A film can send its own frame elsewhere, and the editor shows pictures the film names. Only this page can refuse both.
+          ...(isLoopbackHostname(appOriginUrl.hostname)
+            ? [
+                `frame-src ${localPageSources} data:`,
+                `img-src ${localPageSources} data:`,
+                `media-src ${localPageSources} data:`,
+                `font-src ${localPageSources} data:`,
+                `connect-src ${localPageSources} data:`,
+              ]
+            : []),
+        ].join('; ');
       }
       if (!notFoundRoute && c.req.header('if-none-match')?.trim() === etag) {
         return new Response(null, {

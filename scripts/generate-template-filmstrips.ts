@@ -162,7 +162,8 @@ async function run(argv: readonly string[]): Promise<void> {
     }
   }
 
-  const browserSession = await launchFilmstripBrowser();
+  const previewPorts = new Set<number>();
+  const browserSession = await launchFilmstripBrowser({ previewPorts });
   const entries: Record<string, BuiltinFilmstripManifestEntry> = { ...existingEntries };
   let totalBytes = 0;
   let generatedCount = 0;
@@ -182,6 +183,7 @@ async function run(argv: readonly string[]): Promise<void> {
         resolveAsset: (relPath) => bytesByPath.get(relPath) ?? null,
         repoRoot: REPO_ROOT,
       });
+      previewPorts.add(Number(new URL(preview.origin).port));
       const outDir = path.join(FILMSTRIPS_DIR, def.id);
       await mkdir(outDir, { recursive: true });
       try {

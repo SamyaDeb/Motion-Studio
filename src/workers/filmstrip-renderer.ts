@@ -29,6 +29,8 @@ import {
   assertRenderSubprocessEnvClean,
   buildRenderSubprocessEnv,
 } from './render-env.ts';
+import { guardsLocalRenders } from './local-render.ts';
+import { safeBrowserArgs, startRenderGate, type RenderGate } from '../../shared/render-gate.mjs';
 
 const DEFAULT_REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const DEFAULT_FILMSTRIP_FRAME_WIDTH = 160;
@@ -146,6 +148,7 @@ export async function startVirtualTemplatePreviewServer(
           runtimeUrl: '/api/runtime.js',
           baseHref: '/preview/',
           gsapBaseUrl: '/api/vendor/gsap/',
+          offline: guardsLocalRenders,
           capture: true,
           cacheProjectScripts: false,
           skipDeterministicFonts: true,
@@ -165,6 +168,7 @@ export async function startVirtualTemplatePreviewServer(
           runtimeUrl: '/api/runtime.js',
           baseHref: '/preview/',
           gsapBaseUrl: '/api/vendor/gsap/',
+          offline: guardsLocalRenders,
           capture: true,
           cacheProjectScripts: false,
           skipDeterministicFonts: true,
@@ -375,6 +379,8 @@ export interface LaunchFilmstripBrowserOptions {
   readonly executablePath?: string;
   readonly sourceEnv?: NodeJS.ProcessEnv;
   readonly tmpBaseDir?: string;
+  /** The loopback ports of the preview servers this browser is for. On a person's own computer it can reach nothing else. */
+  readonly previewPorts?: ReadonlySet<number>;
   /** Test seam for deterministic launcher / isolation verification. */
   readonly launchFn?: typeof puppeteer.launch;
 }
@@ -404,6 +410,7 @@ export async function launchFilmstripBrowser(
   const ephemeralConfigDir = path.join(ephemeralHomeDir, '.config');
   const ephemeralTmpDir = path.join(rootDir, 'tmp');
   const ephemeralProfileDir = path.join(rootDir, 'profile');
+  let gate: RenderGate | undefined;
   const cleanupRootDir = () => rm(rootDir, { recursive: true, force: true }).catch(() => {});
 
   try {
@@ -422,19 +429,21 @@ export async function launchFilmstripBrowser(
     assertRenderSubprocessEnvClean(renderEnv);
 
     const launchFn = options?.launchFn ?? puppeteer.launch.bind(puppeteer);
+    const args = [
+      ...(options?.secureBrowser || guardsLocalRenders ? ['--site-per-process'] : ['--no-sandbox', '--disable-setuid-sandbox']),
+      '--disable-dev-shm-usage',
+      '--use-gl=angle',
+      '--use-angle=swiftshader',
+      '--enable-webgl',
+      '--ignore-gpu-blocklist',
+    ];
+    if (guardsLocalRenders) gate = await startRenderGate(port => options?.previewPorts?.has(port) ?? false);
     const browser = await launchFn({
       executablePath,
       headless: true,
       env: renderEnv,
       userDataDir: ephemeralProfileDir,
-      args: [
-        ...(options?.secureBrowser ? ['--site-per-process'] : ['--no-sandbox', '--disable-setuid-sandbox']),
-        '--disable-dev-shm-usage',
-        '--use-gl=angle',
-        '--use-angle=swiftshader',
-        '--enable-webgl',
-        '--ignore-gpu-blocklist',
-      ],
+      args: gate ? safeBrowserArgs(args, gate.port) : args,
     });
 
     let closed = false;
@@ -448,11 +457,13 @@ export async function launchFilmstripBrowser(
         try {
           await browser.close();
         } finally {
+          await gate?.close();
           await cleanupRootDir();
         }
       },
     };
   } catch (error) {
+    await gate?.close();
     await cleanupRootDir();
     throw error;
   }
@@ -503,6 +514,7 @@ export async function bakeVirtualCompositionsWithChromium(input: {
       sourceEnv: input.sourceEnv,
       tmpBaseDir: input.tmpBaseDir,
       launchFn: input.launchFn,
+      previewPorts: new Set([Number(new URL(preview.origin).port)]),
     });
     const page = await browserSession.browser.newPage();
     try {

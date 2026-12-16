@@ -230,9 +230,21 @@ describe('Local request security — preview origin', () => {
     assert.doesNotMatch(/connect-src ([^;]*)/.exec(csp)![1], /127\.0\.0\.1:4173|localhost:\*|\*(\s|$)/);
     assert.match(csp, /form-action 'none'/);
     assert.match(csp, /frame-ancestors 'self' http:\/\/127\.0\.0\.1:4173/);
+    // Like an export, a preview loads the project's own files and nothing from the internet.
+    for (const directive of ['default-src', 'script-src', 'style-src', 'connect-src']) {
+      const sources = new RegExp(`(?:^|; )${directive} ([^;]*)`).exec(csp)?.[1].split(' ') ?? [];
+      assert.ok(sources.includes("'self'"), directive);
+      assert.ok(!sources.some(source => source === '*' || /^(?:https?|wss?):$/.test(source)), `${directive}: ${sources}`);
+    }
+    assert.match(preview.body, /delete window\.RTCPeerConnection/);
 
     const studio = await send('/motion');
-    assert.match(String(studio.headers['content-security-policy']), /frame-ancestors 'self'/);
+    const page = String(studio.headers['content-security-policy']);
+    assert.match(page, /frame-ancestors 'self'/);
+    // The page around a film decides where its frame may go and which addresses its pictures may come from.
+    for (const directive of ['frame-src', 'img-src', 'media-src', 'connect-src']) {
+      assert.doesNotMatch(new RegExp(`(?:^|; )${directive} ([^;]*)`).exec(page)![1], /https:( |$)|\*/, directive);
+    }
   });
 });
 

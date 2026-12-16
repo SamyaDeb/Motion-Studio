@@ -1,6 +1,4 @@
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { cp, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pluginRoot, resolveTemplateDefaultFps, runHyperframesIsolated, snapshotExportExpectationIsolated } from '../../hyperframes.ts';
 import { isTextProjectPath, projectPath } from '../../shared/project-validation.ts';
@@ -9,6 +7,7 @@ import {
   extractValidFpsSetting, resolveRenderCaptureTuning,
 } from '../workers/render-operations.ts';
 import { buildRenderSubprocessEnv, injectStudioRenderParityIntoHydratedDir } from '../workers/render-env.ts';
+import { withLocalGsap } from '../workers/local-gsap.ts';
 import { bakeVirtualCompositionsWithChromium } from '../workers/filmstrip-renderer.ts';
 import type { ExecutionManifest } from './contract.ts';
 import type { ExecutionCompletion } from './results.ts';
@@ -41,47 +40,6 @@ async function writableCopy(source: string, target: string): Promise<void> {
     await chmod(path.join(entry.parentPath, entry.name), entry.isDirectory() ? 0o700 : 0o600);
   }
   await chmod(target, 0o700);
-}
-
-async function withLocalGsap<T>(workRoot: string, run: (base: string) => Promise<T>): Promise<T> {
-  const gsapDir = path.join(pluginRoot, 'node_modules/gsap/dist');
-  const names = new Set(await readdir(gsapDir));
-  const version = JSON.parse(await readFile(path.join(pluginRoot, 'node_modules/gsap/package.json'), 'utf8')).version;
-  const prefix = `/gsap@${version}/dist/`;
-  const server = createServer(async (req, res) => {
-    try {
-      const route = req.url ?? '';
-      const name = route.startsWith(prefix) ? route.slice(prefix.length) : '';
-      if (req.method !== 'GET' || !names.has(name) || path.basename(name) !== name || !name.endsWith('.js')) {
-        res.writeHead(404); res.end(); return;
-      }
-      const bytes = await readFile(path.join(gsapDir, name));
-      res.writeHead(200, { 'Content-Type': 'text/javascript', 'Access-Control-Allow-Origin': '*', 'Content-Length': bytes.length });
-      res.end(bytes);
-    } catch {
-      res.writeHead(500); res.end();
-    }
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  try {
-    // Only the pinned bundled GSAP version is localized; other URLs are never fetched by the broker.
-    for (const entry of await readdir(workRoot, { recursive: true, withFileTypes: true })) {
-      if (!entry.isFile() || !isTextProjectPath(entry.name)) continue;
-      const file = path.join(entry.parentPath, entry.name);
-      if ((await stat(file)).size > 16 * 1024 * 1024) continue;
-      const before = await readFile(file, 'utf8');
-      const after = before.replaceAll(`https://cdn.jsdelivr.net/npm${prefix}`, base + prefix);
-      if (after !== before) await writeFile(file, after);
-    }
-    return await run(base);
-  } finally {
-    server.closeAllConnections();
-    await new Promise<void>(resolve => server.close(() => resolve()));
-  }
 }
 
 async function renderFilmstrip(input: LocalOperationInput): Promise<LocalOperationResult> {
@@ -151,7 +109,8 @@ export async function executeRunnerOperation(input: LocalOperationInput): Promis
     return { files: new Map(), yielded: false, expectation: applyRenderSettingsToExpectation(base, op.settings) };
   }
 
-  return withLocalGsap(projectDir, async gsapBase => {
+  // Only the pinned bundled GSAP version is localized; other URLs are never fetched by the broker.
+  return withLocalGsap(pluginRoot, projectDir, async gsapBase => {
     env.HYPERFRAMES_GSAP_BASE_URL = gsapBase;
     if (op.kind === 'thumbnail') {
       const outputPngPath = path.join(input.outputRoot, 'slot-0.png');
@@ -179,5 +138,5 @@ export async function executeRunnerOperation(input: LocalOperationInput): Promis
     });
     if (result.code !== 0) throw new Error('Isolated Hyperframes render failed');
     return { files: new Map([[0, output]]), yielded: false, log: result.stdout + '\n' + result.stderr };
-  });
+  }, { pinnedOnly: true });
 }

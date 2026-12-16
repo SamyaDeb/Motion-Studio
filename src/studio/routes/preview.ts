@@ -243,7 +243,7 @@ export function createStudioPreviewRoutes(deps: DisklessStudioDeps): Hono<{ Vari
     const origin = assetBase && new URL(assetBase).origin;
     const localBase = `/api/projects/${encodeURIComponent(projectId)}/preview/`;
     const variant = createHash('sha256').update(JSON.stringify([
-      auth.workspaceId, projectId, compPath, origin, capture, variables, origin ? PREVIEW_BRIDGE_VERSION : null,
+      auth.workspaceId, projectId, compPath, origin, capture, variables, origin ? PREVIEW_BRIDGE_VERSION : null, ...(deps.offline ? ['offline'] : []),
     ])).digest('hex');
     const tag = (revision: string) => previewEtag(documentSignature(revision, assetBase), {
       gsapBaseUrl, rawVariables: sceneFile ? JSON.stringify([variant, sceneFile]) : variant, capture, compPath,
@@ -276,7 +276,7 @@ export function createStudioPreviewRoutes(deps: DisklessStudioDeps): Hono<{ Vari
             setFontCss: deps.hotTextCache.setFontCss.bind(deps.hotTextCache),
           } : undefined,
           fetchImpl: deps.fetchImpl,
-          skipDeterministicFonts: deps.skipDeterministicFonts,
+          skipDeterministicFonts: deps.skipDeterministicFonts, offline: deps.offline,
         };
         const html = compPath === undefined
           ? await bundlePreviewInMemory(virtual, options)

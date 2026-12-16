@@ -42,6 +42,9 @@ export const RENDER_ENV_ALLOWLIST: ReadonlySet<string> = new Set([
   'HYPERFRAMES_FFMPEG_PATH',
   'HYPERFRAMES_FFPROBE_PATH',
   'FONTCONFIG_PATH',
+  // Set by `withLocalRender` for renders on a person's own computer.
+  'MOTION_RENDER_ROOT',
+  'MOTION_RENDER_MEMORY_MB',
   'TZ',
   'LANG',
 ]);

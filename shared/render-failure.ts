@@ -29,6 +29,7 @@ export function classifyRenderFailure(output: string): RenderFailureReason {
   if (/Error while opening encoder|Unknown encoder|Error initializing output stream/i.test(output)) return 'encoder';
   if (/\bPage\.captureScreenshot timed out\b/i.test(output)) return 'screenshot_timeout';
   if (/\bnet::ERR_NO_BUFFER_SPACE\b/i.test(output)) return 'socket_buffer_exhausted';
+  if (/^RENDER_MEMORY_LIMIT:/m.test(output)) return 'memory_exhausted';
   if (/\b(?:JavaScript heap out of memory|Reached heap limit)\b/i.test(output)) return 'memory_exhausted';
   return 'unclassified';
 }

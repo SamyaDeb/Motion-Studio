@@ -67,6 +67,8 @@ export interface DisklessStudioDeps {
   readonly fontsDir?: string;
   readonly runtimeRoot?: string;
   readonly studioOrigin?: string;
+  /** The app runs on a person's own computer, where previews and exports use no internet. */
+  readonly offline?: boolean;
   readonly resolveAuth?: (c: Context<{ Variables: StudioVariables }>) => AuthContext | Promise<AuthContext>;
   readonly skipDeterministicFonts?: boolean;
   readonly fetchImpl?: typeof fetch;
