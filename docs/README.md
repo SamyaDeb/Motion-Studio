@@ -9,6 +9,7 @@
 
 - [English](../README.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 - [使用与首次体验](usage.md)
+- [Motion Studio on your Mac: setup, export, backup and recovery](motion-studio-local.md)
 - [All-in-One Studio 产品蓝图与 Super Motion Video Agent](product/studio-vision.md)
 - [创作者与媒体 Agent 事实包](media-kit.md)
 - [七个 AI editing 场景与创作简报](examples.zh-CN.md) / [English briefs](examples.md)

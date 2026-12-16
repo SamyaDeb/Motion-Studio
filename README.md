@@ -112,6 +112,18 @@ npm start
 Open the actual `studioUrl` or `previewUrl` printed at startup, then choose **Template library**. Studio and MCP read the templates in this checkout. To connect your agent to this same copy, follow [source setup and MCP configuration](#agent-setup). [Clone size and optional media](docs/repository-storage.md)
 
 
+### Run Motion Studio privately on a Mac
+
+Keep films, media and exports on your own computer. One command starts the app with its database, storage and video renderer:
+
+```sh
+brew install postgresql@16 redis minio
+npm ci && NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio
+npm run motion:start
+```
+
+`npm run motion:status` shows what is running and `npm run motion:stop` stops it. [Setup, editing, export, backup and recovery](docs/motion-studio-local.md).
+
 ### Start from an existing project
 
 Import a **HyperFrames project ZIP** into OpenMotion to continue editing its composition and local assets. Compress the project folder, open **All projects → Import projects**, then select the imported copy to edit in Studio or with your Agent. Import creates an independent copy and requires a supported native project structure.
@@ -783,7 +795,7 @@ This repository was renamed from `nexu-io/html-anything` to [`nexu-io/openmotion
 
 The template previews come from the current online catalog. Detail pages identify the reference brand; [preview sources and hashes](docs/readme/live-templates/manifest.json) record the assets used here. [Agent and model marks](docs/readme/models/README.md)
 
-OpenMotion is licensed under [Apache-2.0](LICENSE). Third-party code, templates, media and fonts retain their own licenses and attribution.
+OpenMotion is licensed under [Apache-2.0](LICENSE). Third-party code, templates, media and fonts retain their own licenses and attribution, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 | Source | Connection |
 | --- | --- |
