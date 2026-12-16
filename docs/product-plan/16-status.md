@@ -7,7 +7,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M0 | PASS | Audit, runtime, persistence, four interactive checks, real MP4 verification, and native Codex MCP reads passed on `e71c2b`. See [M0 audit](audit-local.md). |
 | M1 | PASS | Motion Studio profile on `codex/motion-studio-shell`. T02 and the T01 regression passed. |
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
-| M3 | NOT STARTED | — |
+| M3 | Main gate PASS; live restart check NOT RUN | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
 | M4 | NOT STARTED | — |
 | M5 | NOT STARTED | — |
 | M6 | NOT STARTED | — |
@@ -129,12 +129,45 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Commit SHA: none; no commit requested.
 - Next incomplete milestone: M3, after the decision above.
 
+## M3 log — 16 December 2026
+
+- Milestone / date / engineer: M3 browser-started Codex run / 16 December 2026 / Claude Code. Branch `codex/motion-m3-agent-bridge` from `codex/motion-studio-shell`. Local commits only.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| T16 local API security | PASS | `tests/cloud/local-request-security.test.ts`. 17 of 21 cases failed before the fix and all pass after it. |
+| T17 preview isolation | PASS, preview only | Generated code in real Chrome could not call the app API or `/mcp`, read the Studio page, or frame it. Renderer isolation stays in M8. |
+| T06 failure, approval, cancel | PASS, scripted model | Fake app-server tests, then the real Codex 0.176.0-alpha.10 binary with a local scripted model and a throwaway Codex home: allow, deny, cancel, SIGKILL and SIGTERM after a save. Both stops restored the starting revision and left no Codex process. |
+| T22 off, no key, empty, unavailable | PASS | `tests/cloud/memory-service.test.ts`. One real Geniffy briefing for a new opaque space returned `empty` and the run still succeeded. The key was absent from the API log, database, model requests and Codex home. |
+| Open, play, edit, export | PASS, scripted model | Browser-started run, opened and played in the editor, title changed in the inspector, then exported. All verifier checks passed: 1920×1080, 30 fps, 150 frames, SHA-256 `1b9a7a2e…d5cd09`. |
+| Live Codex generation, allow, open, play, edit, export | PASS | Run `58d159c7…`, project `958af037-beb6-4a46-892b-9f9bde459247`. Codex's version 2 was changed in the editor (title text) and exported as version 3, `deaa600c…`. All 14 verifier checks passed: 1920×1080, 30 fps, 150 frames, silent, SHA-256 `0422adb14bd55fb361ba7df85125db5922954b71e03ded685fd8880357889d79`. The edit survived reopening. |
+| Live deny and cancel | PASS | One run, `e33cfc51…`: the save was denied, then the run was cancelled. No new version, starting revision intact, no Codex process left. |
+| Live server restart | NOT RUN | All approved live runs were used. Passed with the real Codex binary and a scripted model, for SIGKILL and SIGTERM. |
+| Recall of a real saved preference in a run | NOT RUN | Nothing saves preferences until M6. Covered only with the fake service. |
+| Claude Code request from the browser | NOT RUN live | Copyable request and new-version detection are covered by component tests. |
+
+- Commands: `node --test tests/cloud/*.test.ts` (630 passed, 23 skipped); `OPENMOTION_TEST_DATABASE_URL=… node --test tests/cloud/agent-run-store.test.ts` on real PostgreSQL; `node --test tests/codex-app-server-probe.test.mjs` (20 passed); `npm run test:studio` (11,901 passed, 1 failed: the new stylesheet was not registered with the token gate; fixed, and the affected files pass on a rerun); `npm run check`; Studio, backend and cloud typechecks; `NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio`.
+- Project boundary: PATs cover a workspace, so a run gets its own in-memory token. It works only on `/mcp`, for two tools and one project, and ends with the run. Arguments are checked before any tool code. Each save spends one user approval on the server.
+- Found in the code, beyond the plan: a forged `X-Forwarded-Host` bypassed preview isolation; the local identity accepted cross-origin simple requests; `BIND_HOST` defaulted to `0.0.0.0`; and the user's other MCP servers were available to a Codex run until overridden. All are fixed or blocked.
+- Reuse: the app-server client came from this project's M2 probe. No code was taken from `gateway/asset-chat.ts` (`74a3d1e79`). `geniffy@0.8.0` (MIT) is a new dependency.
+- Gaps: the published default `DEV_PAT` still works on `/mcp` for programs on this computer; the Codex settings were checked with one version only, and a version that does not confirm them is refused; `HTTP_PROXY` settings are not passed to Codex; Windows was not tested.
+- Live runs: five in total. Three failed first, and each left the project at its starting revision:
+  1. `b823d4ec…`, `NO_CHANGES`. The bridge had turned off `code_mode_host`, which `gpt-5.6-sol` needs to call any tool.
+  2. `d3b8a787…`, `USAGE_LIMIT`. The user's plan limit was reached before the first save. No other account or API key was used.
+  3. `5ba207e2…`, `INVALID_RESULT`. The film loaded `assets/gsap.min.js`. The authoring guide says new projects contain it, but projects created in the app do not. The preview hid this and the export failed. The check had rejected the film only for a layout finding.
+- Fixes from the live runs: `code_mode_host` stays on; both agents are told which GSAP URL to load; the result check fails on missing scripts and ignores that one layout finding; runs are offered only the tool options they may use, after a refused option caused a second approval request.
+- Open upstream issue: the preview supplies GSAP when a project lacks it, but the renderer does not. `references/native.md` describes a file that app-created projects do not get. Films still load GSAP from a public CDN (M8 risk).
+- Code mode check: with the real Codex binary and `gpt-5.6-sol` selected, but a local scripted provider, the script host had no process, file, network or import access, its patch tool was refused, and a save still asked the user.
+- Lesson: the first scripted tests selected `gpt-5.5`, which calls tools directly, so they missed this defect. Test the bridge with the model the user has configured.
+- Next: the live restart check, then M4.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
 | M0 baseline and audit | Existing Studio, MCP, project/version services, templates, HyperFrames renderer | Target specification import, exact architecture inventory, native loopback baseline evidence and status ledger | Working tree on `e71c2b`; `audit-local.md`; export SHA above | Eligibility not checked; M9 gate |
 | M1 independent shell | Existing routes, Projects dialog, editor, template library, Settings, MCP onboarding, export | Local product profile, Motion Studio identity, focused navigation, About credits and regression evidence | Working tree on `codex/motion-studio-shell`; M1 fixture and export above | Eligibility not checked; M9 gate |
 | M2 native agent proof | Existing MCP, project and version services, production Skills, renderer, user-installed Codex and Claude Code | App-server probe and tests, two agent-authored films, compatibility matrix and runbook | Working tree on `codex/motion-studio-shell`; [M2 record](m2-native-agents.md) | Eligibility not checked; M9 gate |
+| M3 browser-started agent runs | M2 probe, MCP tools, project, version and lint services, renderer, user-installed Codex, Geniffy SDK | Request guard, run-scoped token, approvals, validation and rollback, event replay, Codex panel, optional memory read | `codex/motion-m3-agent-bridge`; M3 log above | Eligibility not checked; M9 gate |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |
@@ -142,9 +175,9 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | Clone differs from public main | M0 | Verify source and pin actual SHA |
 | Native embedded subscription integration unsupported | M2 | Codex proven for a local prototype; not permitted for commercial or hosted use with this login. Claude Code uses external MCP handoff, pending acceptance |
 | Authored films load GSAP from a public CDN | M8 | Offline playback and rendering fail, and slow loads delay Studio controls. Bundle or vendor the runtime before a local release |
-| Foreign `Host` accepted, and CSRF check skipped, in `AUTH_MODE=dev` | M3a | Reject both before the browser can start an agent |
-| Geniffy is hosted and untested here | M3/M6 | Opt-in, short statements only, generation works without it; confirm filtering and learning delay with a test key |
-| Tokenless `/mcp` access in `AUTH_MODE=dev` | M3a | Require a scoped token for agent runs; do not rely on the dev bypass |
+| Foreign `Host` accepted, and CSRF check skipped, in `AUTH_MODE=dev` | M3a | Fixed in `a7da22c35`, with tests |
+| Geniffy is hosted, and `briefing()` does not separate projects | M3/M6 | Opt-in, general preferences only, project decisions stay local, generation works without it. SDK tested with a key on 16 December 2026; read-only integration added in M3 (see 06) |
+| Tokenless `/mcp` access in `AUTH_MODE=dev` | M3a | Fixed in `a7da22c35`. The default `DEV_PAT` is public, so set your own |
 | Agent permissions unsafe | M3 | No bypass; native external handoff until resolved |
 | Website capture unsafe | M4 | Enforce network isolation; manual input fallback |
 | Arbitrary generated code not visually editable | M5/M7 | Native supported controls only; source/AI edit |

@@ -43,7 +43,7 @@ Read 03, 06, 09, 10.
 
 **M3b, one real run.** Prompt in the browser -> Codex app-server -> saved, validated project, with events, approval and cancel. The bridge runs as the signed-in user on the host; a containerized API cannot launch the host's Codex. Backing services may stay in containers. Start from `scripts/codex-app-server-probe.mjs`. OpenMotion's removed `gateway/asset-chat.ts` (commit `74a3d1e79`) is a reference for Codex conversations and approvals; credit any reuse. Claude Code uses a copyable brief and revision detection, with no simulated progress.
 
-**M3c, memory read.** Call Geniffy `briefing()` before each run when memory is enabled (see 06). Confirm the open Geniffy questions in 06 with a test key.
+**M3c, memory read.** Call Geniffy `briefing()` before each run when memory is enabled (see 06). Follow the tested limits and decision in 06.
 
 Gate T06, T16, the preview part of T17, the off, no-key, empty and unavailable cases of T22, and one real browser-initiated run. Stop if the embedded path fails and the user requires one-click generation.
 
@@ -54,7 +54,7 @@ Read 04, 07. Build one composer for prompt, website, reference clip, logo and as
 Build after M6. Read 05. Skills, templates, engine and validation already exist; do not rebuild them. Route original, reference-led and template briefs to the matching skill, and label instruction-only entries. Produce two original demos in distinct genres, the second showing memory learned from the first. Gate T10, T11 and T21. Output project files and real MP4s. Storyboard review stays P1.
 
 ## M6 — Shared memory with Geniffy
-Build after M4. Read 06, 08, 09, 10. Versions, history and restore already exist; reuse them and add a single-writer guard for agent runs. Save only approvals, rejections, corrections and decisions to Geniffy. Add a memory panel showing what was remembered, with correct, forget and off controls. Pass the approved brief and current memory to whichever agent runs next. External-mode limits stay explicit. Gate T13, T14, T21, T22.
+Build after M4. Read 06, 08, 09, 10. Versions, history and restore already exist; reuse them and add a single-writer guard for agent runs. Save only general preferences learned from approvals, rejections and corrections to Geniffy; keep project-only decisions in the project store. Add a memory panel showing what was remembered, with correct, forget and off controls. Pass the approved brief and current memory to whichever agent runs next. External-mode limits stay explicit. Gate T13, T14, T21, T22.
 
 ## M7 — AI panel in the current editor
 Read 07, 08. Keep the existing canvas, timeline and inspector. Add one panel that sends the selection, playhead and instruction to the agent, shows real progress and approvals, then lets the user keep or restore the result. Use the shared design system. Gate T12, T18 and baseline frame regression. The full editor redesign is deferred until after V1.

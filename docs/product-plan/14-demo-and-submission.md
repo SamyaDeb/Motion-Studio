@@ -21,7 +21,7 @@ Supplied by the user on 16 December 2026; the official rules have not been check
 | Guidance | How the product meets it |
 |---|---|
 | Build it with Geniffy | Server-side memory service using the official SDK |
-| Save only what the product needs to work better next time | Approvals, rejections, corrections and decisions only |
+| Save only what the product needs to work better next time | General preferences learned from approvals, rejections and corrections only |
 | `briefing()` before the AI responds or the product acts | Called before every agent run and handoff |
 | Show memory changing what the product does | Film 2 against the memory-off comparison |
 

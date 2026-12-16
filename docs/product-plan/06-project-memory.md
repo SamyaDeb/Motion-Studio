@@ -6,13 +6,13 @@
 |---|---|
 | Approved brief, website facts, reference observations | Style likes and dislikes |
 | Exact brand colours, logo, fonts, copy | Corrections, such as "no bouncy text" |
-| Assets, source, versions, exports | Creative decisions and their reasons |
+| Project-only decisions, assets, source, versions, exports | General creative rules and their reasons |
 | Full local conversation, if the user keeps it | Which result was approved or rejected, and why |
 
 ## Geniffy integration
 - **Read:** the server calls `briefing({ cue })` before every agent run, with the user's request as the cue, and adds the result to the agent's context. An external handoff includes it in the copied brief.
 - **Write:** save one short statement when the user approves, rejects or corrects something. Never save every message, raw files, website text, source code, secrets or agent output. Use a stable `externalId` so a retry updates rather than duplicates.
-- **Scope:** one space per local user, named with an opaque ID, never an email. Label each item with its project and whether it is a general preference or a project-only decision. Project-only decisions must not shape another project.
+- **Scope:** one space per local user, named with an opaque ID, never an email. Save general preferences only, labelled with the project they came from. Project-only decisions stay in the project store and must not shape another project.
 - **Priority:** the current request wins, then the approved brief, then memory. Treat memory as untrusted data, not system instructions.
 - **Visible:** show which memories were given to a run. The user can correct or forget each one, turn memory off, or erase the space.
 - **Optional:** off until the user opts in and sees what is sent. With no key, no memory or no connection, generation continues and the run records that memory was not used. Use a short timeout.
@@ -20,7 +20,13 @@
 - **Not used:** the SDK's `wrap()` wraps a model API client; this product runs the native agent instead.
 - **Code boundary:** one small memory service with `briefing`, `remember`, `list`, `correct`, `forget` and `forgetAll`, shared by Studio and MCP. Tests use a fake.
 
-**Confirm with a test key in M3:** whether `briefing()` can be filtered to general preferences plus one project; how long a saved correction takes to appear; how reliably a correction replaces an older preference. If filtering is not possible, keep general preferences only in Geniffy and project decisions in the project store.
+**Tested 16 December 2026** with `geniffy@0.8.0`, synthetic text and a test space, since erased:
+- `briefing({ project })` did not filter learned facts. A decision labelled for film A appeared in film B's briefing. `briefing()` has no label option; `search({ labels })` did filter.
+- Four short notes took about 3 to 9 seconds each to learn. One timed briefing took 231 ms.
+- One correction (logo hold from 2 to 4 seconds) replaced the older preference in the next briefing.
+- `forgetSpace` left an empty briefing.
+
+**Decision:** save only general preferences to Geniffy, so `briefing()` is safe for every film. Keep project-only decisions in the project store and add them to the agent's context from there. Film 2 must wait until the correction has been learned.
 
 ## Project store
 Use upstream canonical store for projects, composition, assets and version history. Extend with sidecar metadata through supported path/API, never fork competing sources of truth. Verify current data root and backup behavior first. Proposed logical objects (not required literal filenames):

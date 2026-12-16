@@ -24,7 +24,7 @@ Public documentation checked 16 December 2026. Local clone not supplied or execu
 - https://code.claude.com/docs/en/settings — settings and permission behavior.
 
 ## Geniffy memory
-Public pages and the `geniffy@0.8.0` package README read on 16 December 2026. Not yet tested with a key.
+Public pages and the `geniffy@0.8.0` package README read on 16 December 2026. SDK tested with a key the same day; results in 06.
 - https://docs.geniffy.com/recall/briefing — `briefing()` contents, project, cue and cost.
 - https://docs.geniffy.com/sdks/typescript — official TypeScript SDK (MIT, Node 18+).
 - https://docs.geniffy.com/keys-and-spaces — server-side keys and per-user spaces.
