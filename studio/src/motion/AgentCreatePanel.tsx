@@ -68,9 +68,9 @@ const REPAIRS: Record<FilmRepair, string> = {
 
 function Frames({ runId, frames, label }: { runId: string; frames: FilmFrame[]; label: string }) {
   const { t } = useI18n();
-  return <ul className="om-brief-frames" tabIndex={0} aria-label={label}>{frames.map(frame => <li key={frame.key}>
-    <img src={`/motion-api/agent-runs/${encodeURIComponent(runId)}/frames/${encodeURIComponent(frame.key)}`} alt={t('{subject} at {time} s', { subject: t(SUBJECTS[frame.shows]), time: frame.timeSec })} loading="lazy" />
-    <span className="om-muted">{t(SUBJECTS[frame.shows])} · {frame.timeSec} s{frame.flat && ` · ${t('one flat color')}`}</span></li>)}</ul>;
+  return <ul className="om-brief-frames om-agent-frames" aria-label={label}>{frames.map(frame => { const url = `/motion-api/agent-runs/${encodeURIComponent(runId)}/frames/${encodeURIComponent(frame.key)}`; return <li key={frame.key}>
+    <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={t('{subject} at {time} s', { subject: t(SUBJECTS[frame.shows]), time: frame.timeSec })} loading="lazy" /></a>
+    <span className="om-muted">{t(SUBJECTS[frame.shows])} · {frame.timeSec} s{frame.flat && ` · ${t('one flat color')}`}</span></li>; })}</ul>;
 }
 
 function CheckedFrames({ runId, check, active }: { runId: string; check: FilmCheck; active: boolean }) {
