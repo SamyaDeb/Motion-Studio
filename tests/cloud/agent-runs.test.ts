@@ -200,6 +200,29 @@ describe('Agent runs — restart', () => {
     assert.deepEqual(next.store.events.get(orphan.id)!.map(event => event.seq), [1, 2]);
     await next.start({ projectId: project.projectId });
   });
+
+  for (const owner of ['this server, after a slow lock', 'another server, when the lock is never acquired']) {
+    it(`sends the final state to a page that connected before recovery by ${owner}`, async t => {
+      const f = await agentFixture(t, 'wait', { open: false });
+      const project = (await f.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
+      const orphan = (await f.store.create({ workspaceId: f.config.DEV_WORKSPACE_ID, userId: f.config.DEV_USER_ID, projectId: project.projectId,
+        requestId: randomUUID(), prompt: 'x', memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+      await f.store.transition(orphan.id, 'queued', 'running');
+      await f.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
+      const res = await fetch(`${f.origin}/motion-api/agent-runs/${orphan.id}/events`, { signal: AbortSignal.timeout(5_000) });
+      const text = res.text();
+      await new Promise(resolve => setTimeout(resolve, 150)); // The page is connected and nothing owns the run yet.
+      if (owner.startsWith('this')) await f.runs.open();
+      else {
+        await f.store.transition(orphan.id, 'running', 'interrupted');
+        await new Promise(resolve => setTimeout(resolve, 600)); // The state is stored before its event.
+        await f.store.appendEvent(orphan.id, { type: 'state', state: 'interrupted', seq: 2, at: new Date().toISOString() });
+      }
+      const seen = [...(await text).matchAll(/^data: (.*)$/gm)].map(match => JSON.parse(match[1]) as AgentRunEvent);
+      assert.deepEqual(seen.map(event => event.seq), [1, 2]);
+      assert.deepEqual(states(seen), ['running', 'interrupted']);
+    });
+  }
 });
 
 describe('Agent runs — browser API', () => {

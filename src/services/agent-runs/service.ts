@@ -57,6 +57,11 @@ interface LiveRun {
 }
 
 const MAX_ACTIVE_RUNS = 2;
+const POLL_MS = 500;
+/** How long a stored final state may wait for its event before the page is told directly. */
+const FINAL_EVENT_POLLS = 10;
+
+const isFinal = (event: AgentRunEvent | undefined): boolean => event?.type === 'state' && !isActiveAgentRun(event.state);
 
 function invalid(message: string): CloudError {
   return new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
@@ -208,14 +213,19 @@ export class AgentRunService {
     approval.settle(allow ? 'allowed' : 'denied');
   }
 
-  /** Replays stored events after `afterSeq`, then follows live ones. Every event is delivered once, in order. */
+  /**
+   * Replays stored events after `afterSeq`, then follows new ones. Every event is delivered once, in order.
+   * A run this server does not hold yet, or that another server settles, is followed through the store.
+   */
   async subscribe(auth: AuthContext, id: string, afterSeq: number, deliver: (event: AgentRunEvent) => void): Promise<{ ended: boolean; close(): void }> {
     const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
     const run = this.live.get(id);
     let last = afterSeq;
+    let ended = false;
     const forward = (event: AgentRunEvent) => {
       if (event.seq <= last) return;
       last = event.seq;
+      ended ||= isFinal(event);
       deliver(event);
     };
     let waiting: AgentRunEvent[] | null = [];
@@ -228,13 +238,43 @@ export class AgentRunService {
     for (const event of await this.deps.store.eventsAfter(id, afterSeq)) forward(event);
     for (const event of waiting) forward(event);
     waiting = null;
+    // A page that already has the final event gets nothing new, but its run is over.
+    if (!ended && !isActiveAgentRun(row.state)) ended = isFinal((await this.deps.store.eventsAfter(id, 0)).at(-1));
+    const unfollow = ended ? () => {} : this.followStore(id, () => last, () => ended, forward);
     return {
-      ended: !run && !isActiveAgentRun((await this.deps.store.get(id))?.state ?? row.state),
+      ended,
       close: () => {
+        unfollow();
         if (!run?.listeners.delete(listener)) return;
         this.watchConnection(run);
       },
     };
+  }
+
+  private followStore(id: string, position: () => number, ended: () => boolean, forward: (event: AgentRunEvent) => void): () => void {
+    let misses = 0;
+    let stopped = false;
+    let timer: NodeJS.Timeout;
+    const poll = async () => {
+      try {
+        if (!this.live.has(id)) {
+          const row = await this.deps.store.get(id);
+          const events = await this.deps.store.eventsAfter(id, position());
+          if (stopped) return;
+          for (const event of events) forward(event);
+          // The server that ended the run may have died between storing the state and its event.
+          if (!ended() && row && !isActiveAgentRun(row.state) && ++misses >= FINAL_EVENT_POLLS) {
+            forward({ type: 'state', state: row.state, seq: position() + 1, at: (row.finishedAt ?? new Date()).toISOString(),
+              ...(row.errorCode && { error: row.errorCode }), ...(row.rollback && { rollback: row.rollback }) });
+          }
+        }
+      } catch (error) {
+        this.deps.logger.warn('Agent run events could not be read; trying again', { runId: id, error });
+      }
+      if (!stopped && !ended()) timer = setTimeout(poll, POLL_MS);
+    };
+    timer = setTimeout(poll, POLL_MS);
+    return () => { stopped = true; clearTimeout(timer); };
   }
 
   private track(row: AgentRunRow, seq: number): LiveRun {

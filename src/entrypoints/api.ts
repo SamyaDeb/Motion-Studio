@@ -3986,16 +3986,33 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
   // Closes before the HTTP server, so open event streams end and runs settle while PostgreSQL is available.
   if (services.agentRuns) {
     const { agentRuns } = services;
-    const lock = await acquireBridgeLock(dbHandle.pool);
-    if (lock) {
-      shutdown.register('agent-runs', async () => {
-        await agentRuns.close();
-        lock.release();
-      });
-      void lock.lost.then(() => agentRuns.close());
+    let lock = await acquireBridgeLock(dbHandle.pool);
+    let stopping = false;
+    shutdown.register('agent-runs', async () => {
+      stopping = true;
+      await agentRuns.close();
+      lock?.release();
+    });
+    const own = async (held: NonNullable<typeof lock>) => {
+      void held.lost.then(() => agentRuns.close());
       await agentRuns.open();
+    };
+    if (lock) {
+      await own(lock);
     } else {
-      logger.error('Agent runs are off: another server already owns them for this database');
+      logger.error('Agent runs are off: another server already owns them for this database. Waiting for it to stop.');
+      // If that server dies, its unfinished runs still have to be settled.
+      const retry = setInterval(() => {
+        if (stopping || lock) return clearInterval(retry);
+        void acquireBridgeLock(dbHandle.pool, 0).then(async held => {
+          if (!held) return;
+          if (stopping || lock) return held.release();
+          lock = held;
+          await own(held);
+          logger.info('Agent runs are on');
+        }).catch(error => logger.warn('Could not take over agent runs; trying again', { error }));
+      }, 5_000);
+      retry.unref();
     }
   }
 
