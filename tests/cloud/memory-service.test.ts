@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { AgentRunEvent } from '../../shared/agent-runs.ts';
-import { runInput } from '../../src/services/agent-runs/prompt.ts';
+import { recalledInput } from '../../src/services/agent-runs/prompt.ts';
 import { createMemoryService, memorySpaceId, type MemoryService } from '../../src/services/memory-service.ts';
 import { assertRenderSubprocessEnvClean } from '../../src/workers/render-env.ts';
 import { agentFixture } from './agent-run-fixture.ts';
@@ -76,10 +76,10 @@ describe('Memory in agent runs', () => {
     assert.equal(record.input![1].text.match(/<\/remembered_preferences>/g)!.length, 1, 'recalled text cannot close its block');
     const instructions = String(record.thread!.developerInstructions);
     assert.ok(!instructions.includes('calm blue'));
-    assert.ok(instructions.indexOf('current request') < instructions.indexOf('saved requirements') &&
-      instructions.indexOf('saved requirements') < instructions.indexOf('remembered preferences'));
+    assert.ok(instructions.indexOf('current request') < instructions.indexOf('approved brief') &&
+      instructions.indexOf('approved brief') < instructions.indexOf('remembered preferences'));
     const shown = await f.api('GET', `/motion-api/agent-runs/${run.id}`);
     assert.ok(!JSON.stringify([f.store.events.get(run.id), shown.body]).includes('calm blue'));
-    assert.deepEqual(runInput('x'), ['x']);
+    assert.deepEqual(recalledInput(), []);
   });
 });

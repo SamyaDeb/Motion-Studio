@@ -17,6 +17,7 @@ import {
 import {
   computeProjectRevision,
   isSha256Hex,
+  isTextProjectPath,
   isUuid,
   projectPath,
   validateStableRequestId,
@@ -265,7 +266,6 @@ const FONT_EXTENSIONS: ReadonlySet<string> = new Set(['.woff2', '.woff', '.ttf',
 
 function extensionFromMimeOrFilename(filename: string, mimeType: string): string {
   const fromFile = path.posix.extname(filename).toLowerCase().replace(/^\./, '');
-  if (/^[a-z0-9]{1,8}$/.test(fromFile)) return fromFile;
   const map: Record<string, string> = {
     'image/png': 'png',
     'image/jpeg': 'jpg',
@@ -291,7 +291,11 @@ function extensionFromMimeOrFilename(filename: string, mimeType: string): string
     'application/x-font-ttf': 'ttf',
     'application/x-font-otf': 'otf',
   };
-  return map[mimeType.toLowerCase()] ?? 'bin';
+  const fromContent = map[mimeType.toLowerCase()];
+  // A picture uploaded as "logo.html" must not become an .html file in the project.
+  const misleading = fromContent !== undefined && isTextProjectPath(`file.${fromFile}`);
+  if (/^[a-z0-9]{1,8}$/.test(fromFile) && !misleading) return fromFile;
+  return fromContent ?? 'bin';
 }
 
 function sanitizeFontBasename(filename: string, fallbackId: string, ext: string): string {

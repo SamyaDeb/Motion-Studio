@@ -1,0 +1,59 @@
+import { randomUUID } from 'node:crypto';
+import { and, eq } from 'drizzle-orm';
+import sharp from 'sharp';
+import { BRIEF_ROLE_RULES } from '../../../shared/creative-brief.ts';
+import type { AuthContext } from '../../contracts/auth.ts';
+import { CloudError } from '../../contracts/errors.ts';
+import type { StoragePort } from '../../contracts/storage.ts';
+import type { Database } from '../../db/client.ts';
+import { projectFiles } from '../../db/schema/index.ts';
+import { briefAnalysisKey } from '../../infra/storage.ts';
+import type { CloudImportAssetsService } from '../../mcp/import-assets.ts';
+import type { AssetLibraryService } from '../asset-library-service.ts';
+import { loadProjectOrThrow } from '../project-files-service.ts';
+import type { BriefProjects } from './service.ts';
+
+const AGENT_IMAGE_EDGE = 1_024;
+
+export function createBriefProjects(deps: {
+  db: Database; storage: StoragePort; assets: AssetLibraryService; importAssets: CloudImportAssetsService;
+}): BriefProjects {
+  return {
+    async assertAccess(auth, projectId) {
+      await loadProjectOrThrow(deps.db, auth.workspaceId, projectId, { auth });
+    },
+    async asset(auth, assetId, versionId) {
+      const found = await deps.assets.getAssetVersionMetadata(auth, { assetId, versionId }).catch(error => {
+        if (error instanceof CloudError && error.status === 404) return null;
+        throw error;
+      });
+      return found && { name: found.filename, mimeType: found.mimeType, sizeBytes: found.sizeBytes, durationSec: found.metadata?.durationSec ?? null };
+    },
+    async attach(auth: AuthContext, projectId, { assetId, versionId, name }) {
+      const { sha256 } = await deps.assets.getAssetVersionMetadata(auth, { assetId, versionId });
+      const files = await deps.db.select({ path: projectFiles.path, sha256: projectFiles.sha256 }).from(projectFiles)
+        .where(and(eq(projectFiles.workspaceId, auth.workspaceId), eq(projectFiles.projectId, projectId)));
+      const present = files.find(file => file.path.startsWith(`assets/imported/${assetId}.`) && file.sha256.trim() === sha256.trim());
+      if (present) return present.path;
+      const { items } = await deps.importAssets.importItems(auth, {
+        projectId, requestId: randomUUID(), items: [{ itemId: 'brief', name, source: { kind: 'library_asset', assetId, versionId } }],
+      });
+      const [item] = items;
+      if (item?.status !== 'imported' || !item.path) {
+        throw new CloudError('ASSET_VERSION_UNAVAILABLE', 'A file could not be copied into the project.', { status: 409, applied: false });
+      }
+      return item.path;
+    },
+    async imageForAgent(auth, assetId, versionId) {
+      const { s3Key } = await deps.assets.getAssetVersionMetadata(auth, { assetId, versionId });
+      const source = await deps.storage.getObjectBuffer(s3Key, BRIEF_ROLE_RULES.image.maxBytes);
+      const small = await sharp(source).rotate().resize({ width: AGENT_IMAGE_EDGE, height: AGENT_IMAGE_EDGE, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
+      return `data:image/png;base64,${small.toString('base64')}`;
+    },
+    async analysisImage(workspaceId, analysisId, name) {
+      const objectKey = briefAnalysisKey(workspaceId, analysisId, name);
+      if (!await deps.storage.headObject(objectKey)) return null;
+      return { bytes: await deps.storage.getObjectBuffer(objectKey, 8 * 1024 * 1024), mimeType: name.endsWith('.png') ? 'image/png' : 'image/jpeg' };
+    },
+  };
+}

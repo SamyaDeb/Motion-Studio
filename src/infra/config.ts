@@ -173,6 +173,8 @@ const rawConfigSchema = z.object({
   STUDIO_PROFILE: z.enum(['full', 'motion']).default('full'),
 
   // Lets Studio start the signed-in user's own Codex on this machine. Local single-user use only.
+  /** Lets a person read a public website into a brief. Off unless this server may open websites. */
+  WEBSITE_CAPTURE: booleanEnv.default(false),
   AGENT_BRIDGE: z.enum(['off', 'codex']).default('off'),
   // Absolute path to Codex when it is not on PATH or in a standard location.
   CODEX_BIN: optionalNonEmptyString.refine(value => !value || value.startsWith('/'), 'must be an absolute path'),

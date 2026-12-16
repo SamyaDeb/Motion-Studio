@@ -2,6 +2,10 @@ export const CLOUD_ERROR_CODES = [
   'FEATURE_DEFERRED_P2',
   'REVISION_CONFLICT',
   'VERSION_CONFLICT',
+  'BRIEF_NOT_READY',
+  'BRIEF_NOT_APPROVED',
+  'ANALYSIS_BUSY',
+  'FEATURE_DISABLED',
   'WORKSPACE_FORBIDDEN',
   'QUOTA_EXCEEDED',
   'UNAUTHORIZED',
@@ -94,7 +98,12 @@ export function defaultStatusForErrorCode(code: CloudErrorCode): number {
     case 'REQUEST_ID_CONFLICT':
     case 'BLOB_GC_IN_PROGRESS':
     case 'AGENT_RUN_ACTIVE':
+    case 'BRIEF_NOT_APPROVED':
+    case 'ANALYSIS_BUSY':
       return 409;
+    case 'BRIEF_NOT_READY':
+    case 'FEATURE_DISABLED':
+      return 422;
     case 'UNAUTHORIZED':
       return 401;
     case 'WORKSPACE_FORBIDDEN':

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
-  FILM_LAYOUT_RULE, FILM_SCRIPT_RULE, isActiveAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
+  isActiveAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
   type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
 import { motionApi } from './useWorkspace';
@@ -104,7 +104,7 @@ export function useAgentRun() {
     return () => stream.close();
   }, [runId]);
 
-  const start = useCallback(async (input: { prompt: string; memory: boolean }) => {
+  const start = useCallback(async (input: { projectId: string; briefRevision: number; memory: boolean }) => {
     // Repeating a request that may have been received must not start a second run.
     const key = JSON.stringify(input);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
@@ -122,17 +122,4 @@ export function useAgentRun() {
   const close = useCallback(() => { setRun(null); dispatch({ type: 'close' }); }, []);
 
   return { status, statusFailed, refresh, run, progress, connected, start, cancel, decide, close };
-}
-
-/** Text for the user to paste into Claude Code in their own terminal. The app does not start or watch Claude Code. */
-export function claudeCodeBrief(prompt: string, projectId: string): string {
-  return `Use the connected OpenMotion tools to make this film.
-
-Project ID: ${projectId}
-Change only this project.
-
-What I want:
-${prompt}
-
-Read openmotion://workflow/production/start, openmotion://workflow/production/native and openmotion://engine/SKILL.md first. Read the project with openmotion_get_project, then save with openmotion_edit_project using the exact revision and version you read. Unless I asked for something else, make it 1920x1080, 30 fps and 5 to 10 seconds, with real, separately editable text and no generated or remote media. ${FILM_SCRIPT_RULE} ${FILM_LAYOUT_RULE} Do not export.`;
 }

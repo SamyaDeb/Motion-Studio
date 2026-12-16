@@ -12,6 +12,8 @@ import {
 import type { CreateApiAppDeps } from '../../src/entrypoints/api.ts';
 import { CodexRunner } from '../../src/services/agent-runs/codex-runner.ts';
 import type { AgentRunRow, AgentRunStore } from '../../src/services/agent-runs/store.ts';
+import { emptyBrief, type CreativeBrief } from '../../shared/creative-brief.ts';
+import type { BriefAnalysisRow, BriefRow, BriefStore, BriefVersionRow } from '../../src/services/briefs/store.ts';
 import { createApiFixture, type ApiTestPgClient } from './api-fixture.ts';
 
 /** In-memory counterpart of the PostgreSQL store; the real one is covered by agent-run-store.test.ts. */
@@ -55,6 +57,46 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       return { mine: pick(true), others: pick(false) };
     },
   };
+}
+
+/** In-memory counterpart of the PostgreSQL brief store; the real one is covered by brief-store.test.ts. */
+export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = () => false) {
+  const drafts = new Map<string, BriefRow>();
+  const versions: BriefVersionRow[] = [];
+  const checks: BriefAnalysisRow[] = [];
+  const mine = <T extends { projectId: string; workspaceId: string }>(key: { projectId: string; workspaceId: string }) =>
+    (row: T) => row.projectId === key.projectId && row.workspaceId === key.workspaceId;
+  const store: BriefStore = {
+    get: async key => structuredClone([...drafts.values()].find(mine(key)) ?? null),
+    async save(key, base, draft) {
+      if ((drafts.get(key.projectId)?.revision ?? 0) !== base) return null;
+      drafts.set(key.projectId, structuredClone({ ...key, revision: base + 1, draft }));
+      return base + 1;
+    },
+    async approve(key, revision, brief, approvedBy) {
+      if (drafts.get(key.projectId)?.revision !== revision) return false;
+      if (!versions.some(row => mine(key)(row) && row.revision === revision)) versions.push(structuredClone({ ...key, revision, brief, approvedBy, approvedAt: new Date() }));
+      return true;
+    },
+    approved: async (key, revision) => structuredClone(versions.filter(mine(key)).filter(row => revision === undefined || row.revision === revision)
+      .sort((a, b) => b.revision - a.revision)[0] ?? null),
+    hasActiveRun: async key => hasActiveRun(key.projectId),
+    analyses: async key => checks.filter(mine(key)).map(row => ({ ...row })).reverse(),
+    async startAnalysis(input) {
+      if (checks.some(row => row.status === 'processing' && ((row.projectId === input.projectId && row.inputId === input.inputId) ||
+        (row.kind === 'website' && input.kind === 'website' && row.workspaceId === input.workspaceId)))) return null;
+      const row: BriefAnalysisRow = { ...input, id: randomUUID(), status: 'processing', errorCode: null, result: null, createdAt: new Date(), finishedAt: null };
+      checks.push(row);
+      return { ...row };
+    },
+    getAnalysis: async id => structuredClone(checks.find(row => row.id === id) ?? null),
+    async finishAnalysis(id, end) {
+      const row = checks.find(item => item.id === id && item.status === 'processing');
+      if (row) Object.assign(row, end, { finishedAt: new Date() });
+      return Boolean(row);
+    },
+  };
+  return { ...store, drafts, versions, checks };
 }
 
 /**
@@ -153,7 +195,7 @@ async function freePort(): Promise<number> {
 
 export interface FakeRecord {
   argv: string[]; env: Record<string, string>; cwd: string; pid: number; declined: number; error?: string;
-  thread?: Record<string, unknown>; input?: { text: string }[];
+  thread?: Record<string, unknown>; input?: { type: string; text: string; url?: string }[];
   calls: { method?: string; name?: string; status?: number; http?: string; body?: never; reply?: unknown }[];
 }
 
@@ -169,11 +211,12 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const origin = `http://127.0.0.1:${port}`;
   let client!: ApiTestPgClient;
   const store = memoryRunStore(() => client);
+  const briefStore = memoryBriefStore(projectId => [...store.rows.values()].some(row => row.projectId === projectId && isActiveAgentRun(row.state)));
   const makeRunner = () => new CodexRunner({ executable, killGraceMs: 250, env: { ...process.env, ...options.env } });
   const fixture = createApiFixture({
     config: { AUTH_MODE: 'dev', AGENT_BRIDGE: 'codex', PORT: String(port), APP_PUBLIC_ORIGIN: origin,
       PREVIEW_PUBLIC_ORIGIN: `http://preview.localhost:${port}`, ...options.config },
-    deps: { agentRunStore: store, agentRunner: makeRunner(),
+    deps: { agentRunStore: store, briefStore, agentRunner: makeRunner(),
       agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000 }, ...options.deps },
   });
   client = fixture.pgClient;
@@ -193,8 +236,24 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
     const text = await res.text();
     return { status: res.status, body: (text ? JSON.parse(text) : null) as Record<string, never> & { code?: string } };
   };
+  const newProject = async (title = 'Film') =>
+    (await api('POST', '/motion-api/projects', { title })).body as unknown as { projectId: string; versionId: string; revision: string };
+  /** Save and approve a brief the way the page does. */
+  const approveBrief = async (projectId: string, changes: Partial<CreativeBrief> = {}) => {
+    const base = (await api('GET', `/motion-api/projects/${projectId}/brief`)).body as unknown as { revision: number };
+    const saved = await api('PUT', `/motion-api/projects/${projectId}/brief`, { baseRevision: base.revision, brief: { ...emptyBrief('Make a title film'), ...changes } });
+    if (saved.status !== 200) throw new Error(`save returned ${saved.status} ${JSON.stringify(saved.body)}`);
+    const { revision } = saved.body as unknown as { revision: number };
+    const approved = await api('POST', `/motion-api/projects/${projectId}/brief/approve`, { revision });
+    if (approved.status !== 200) throw new Error(`approve returned ${approved.status} ${JSON.stringify(approved.body)}`);
+    return revision;
+  };
+  const startBody = async ({ prompt, projectId, ...input }: Record<string, unknown> = {}) => {
+    const id = (projectId as string | undefined) ?? (await newProject()).projectId;
+    return { requestId: randomUUID(), projectId: id, briefRevision: await approveBrief(id, prompt ? { prompt: String(prompt) } : {}), ...input };
+  };
   const start = async (input: Record<string, unknown> = {}) => {
-    const res = await api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'Make a title film', ...input });
+    const res = await api('POST', '/motion-api/agent-runs', await startBody(input));
     if (res.status !== 202) throw new Error(`start returned ${res.status} ${JSON.stringify(res.body)}`);
     return res.body as unknown as AgentRunView;
   };
@@ -219,5 +278,5 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const readRecord = async () => JSON.parse(await readFile(recordFile, 'utf8')) as FakeRecord;
   const project = async (id: string) => (await api('GET', `/motion-api/projects/${id}`)).body as unknown as { revision: string; currentVersionId: string };
   const file = async (id: string) => (await fetch(`${origin}/api/projects/${id}/files/index.html`)).text();
-  return { ...fixture, origin, store, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
+  return { ...fixture, origin, store, briefStore, newProject, approveBrief, startBody, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
 }

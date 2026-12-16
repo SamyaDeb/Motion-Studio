@@ -17,6 +17,7 @@ export interface NewAgentRun {
   readonly projectId: string;
   readonly requestId: string;
   readonly prompt: string;
+  readonly briefRevision: number;
   readonly memoryEnabled: boolean;
   readonly baseVersionId: string;
   readonly baseRevision: string;
@@ -46,7 +47,7 @@ export interface AgentRunStore {
   versions(run: Pick<AgentRunRow, 'id' | 'workspaceId' | 'projectId'>): Promise<{ mine: RunVersion | null; others: RunVersion | null }>;
 }
 
-function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown): boolean {
   const seen = error as { code?: string; cause?: { code?: string } };
   return seen?.code === '23505' || seen?.cause?.code === '23505';
 }

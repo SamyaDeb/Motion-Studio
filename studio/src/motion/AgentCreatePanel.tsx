@@ -1,15 +1,16 @@
 import { Button } from 'open-design-ui/button';
 import { useEffect, useId, useState } from 'react';
 import {
-  MAX_AGENT_PROMPT_LENGTH, isActiveAgentRun, type AgentActivity, type AgentBridgeStatus, type AgentMemoryStatus,
+  isActiveAgentRun, type AgentActivity, type AgentBridgeStatus, type AgentMemoryStatus,
   type AgentRunError, type AgentRunRollback, type AgentRunState,
 } from '../../../shared/agent-runs';
+import { BRIEF_LIMITS, claudeCodeBrief, emptyBrief, type ApprovedBrief, type BriefView } from '../../../shared/creative-brief';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { copyTextToClipboard } from '../utils/clipboard';
-import { claudeCodeBrief, useAgentRun, type AgentRunProgress } from './agentRuns';
+import { useAgentRun, type AgentRunProgress } from './agentRuns';
 import { Toggle } from './settingsPrimitives';
 import { motionApi } from './useWorkspace';
 import { projectHref } from './workspaceRouting';
@@ -112,12 +113,22 @@ function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }
   </>;
 }
 
-type SavedProject = { projectId: string; versionId: string };
+type SavedProject = { projectId: string; versionId: string; approved: ApprovedBrief };
 
-function ClaudeCodeView({ project, prompt, onClose, onCopied }: { project: SavedProject; prompt: string; onClose: () => void; onCopied: (ok: boolean) => void }) {
+async function approvedProject(prompt: string): Promise<SavedProject> {
+  const send = <T,>(path: string, body: unknown, method = 'POST') =>
+    motionApi<T>(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const project = await send<{ projectId: string; versionId: string }>('/projects', {
+    title: prompt.replace(/\s+/g, ' ').slice(0, 60), projectType: 'natural_language', requestId: crypto.randomUUID() });
+  const saved = await send<BriefView>(`/projects/${project.projectId}/brief`, { baseRevision: 0, brief: emptyBrief(prompt) }, 'PUT');
+  const view = await send<BriefView>(`/projects/${project.projectId}/brief/approve`, { revision: saved.revision });
+  return { ...project, approved: view.approved! };
+}
+
+function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject; onClose: () => void; onCopied: (ok: boolean) => void }) {
   const { t } = useI18n();
   const [saved, setSaved] = useState(false);
-  const brief = claudeCodeBrief(prompt, project.projectId);
+  const brief = claudeCodeBrief(project.projectId, project.approved);
   useEffect(() => {
     if (saved) return;
     const timer = setInterval(() => {
@@ -173,11 +184,14 @@ export function AgentCreatePanel() {
     body = <RunView progress={progress} projectId={run.projectId} connected={connected} onClose={() => { if (progress.state === 'succeeded') setPrompt(''); else if (!prompt) setPrompt(run.prompt); close(); }}
       onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} />;
   } else if (external) {
-    body = <ClaudeCodeView project={external} prompt={request} onClose={() => setExternal(null)}
+    body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}
       onCopied={ok => { if (ok) toast.showToast(t('Copied'), 'info'); else fail('Could not copy. Select the text and copy it.'); }} />;
   } else {
-    body = <form className="om-agent-form" onSubmit={event => { event.preventDefault(); void submit(() => start({ prompt: request, memory }), 'Could not start Codex. Try again.'); }}>
-      <div className="om-field"><textarea rows={4} maxLength={MAX_AGENT_PROMPT_LENGTH} value={prompt} aria-label={t('Describe your film')} aria-describedby={hint}
+    body = <form className="om-agent-form" onSubmit={event => { event.preventDefault(); void submit(async () => {
+      const project = await approvedProject(request);
+      await start({ projectId: project.projectId, briefRevision: project.approved.revision, memory });
+    }, 'Could not start Codex. Try again.'); }}>
+      <div className="om-field"><textarea rows={4} maxLength={BRIEF_LIMITS.prompt} value={prompt} aria-label={t('Describe your film')} aria-describedby={hint}
         placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => setPrompt(event.target.value)} /></div>
       <div className="om-agent-status" id={hint}>
         <p className={problem ? undefined : 'om-muted'} role="status">{problem ? t(PROBLEMS[problem]) : status
@@ -192,8 +206,7 @@ export function AgentCreatePanel() {
       <div className="om-agent-actions">
         <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || !status || Boolean(problem)}>{t('Create film')}</Button>
         <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || !request} onClick={() => void submit(async () => {
-          setExternal(await motionApi<SavedProject>('/projects', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: request.replace(/\s+/g, ' ').slice(0, 60), requirements: request, projectType: 'natural_language', requestId: crypto.randomUUID() }) }));
+          setExternal(await approvedProject(request));
         }, 'Could not create the project. Try again.')}>{t('Use Claude Code instead')}</Button>
       </div>
     </form>;

@@ -150,7 +150,7 @@ import { createOnboardingRoutes } from '../routes/onboarding.ts';
 import { renderCloudInstallGuide } from '../services/cloud-onboarding.ts';
 import { createProjectsRouter } from '../routes/projects.ts';
 import { createSessionsRouter } from '../routes/sessions.ts';
-import { AssetLibraryService } from '../services/asset-library-service.ts';
+import { AssetLibraryService, validatePublicImportUrl } from '../services/asset-library-service.ts';
 import { AssetNamesService } from '../services/asset-names-service.ts';
 import { CatalogService } from '../services/catalog-service.ts';
 import { ExportService } from '../services/export-service.ts';
@@ -172,11 +172,16 @@ import { WorkRoundsService } from '../services/work-rounds-service.ts';
 import { WorkspaceService } from '../services/workspace-service.ts';
 import { AgentRunGrants } from '../auth/agent-run-grants.ts';
 import { createAgentRunRoutes } from '../routes/agent-runs.ts';
+import { createBriefRoutes } from '../routes/briefs.ts';
 import { acquireBridgeLock } from '../services/agent-runs/bridge-lock.ts';
 import { CodexRunner, type AgentRunner } from '../services/agent-runs/codex-runner.ts';
 import { createAgentRunProjects } from '../services/agent-runs/projects.ts';
 import { AgentRunService, type AgentRunServiceDeps } from '../services/agent-runs/service.ts';
 import { createAgentRunStore, type AgentRunStore } from '../services/agent-runs/store.ts';
+import { brandWebsite } from '../../gateway/brand-network.ts';
+import { createBriefProjects } from '../services/briefs/projects.ts';
+import { BriefService } from '../services/briefs/service.ts';
+import { createBriefStore, type BriefStore } from '../services/briefs/store.ts';
 import { createMemoryService, type MemoryService } from '../services/memory-service.ts';
 import {
   createDisklessStudioApp,
@@ -387,6 +392,7 @@ export interface CreateApiAppDeps {
   /** Used only when AGENT_BRIDGE is on. Tests supply fakes. */
   readonly agentRunner?: AgentRunner;
   readonly agentRunStore?: AgentRunStore;
+  readonly briefStore?: BriefStore;
   readonly memory?: MemoryService;
   readonly agentRunTimeouts?: Pick<AgentRunServiceDeps, 'timeoutMs' | 'approvalTimeoutMs' | 'disconnectGraceMs'>;
   readonly logger?: Logger;
@@ -424,6 +430,7 @@ export interface ApiAppServices {
   readonly mcpDispatcher: McpToolDispatcher;
   /** Present only when AGENT_BRIDGE is on. Refuses runs until `open()` succeeds. */
   readonly agentRuns?: AgentRunService;
+  readonly briefs: BriefService;
 }
 
 export interface ApiServerHandle {
@@ -1459,6 +1466,7 @@ function createMcpDomainPorts(deps: {
   assetNames: AssetNamesService;
   archives: ProjectArchiveService;
   importAssets: CloudImportAssetsService;
+  briefs: BriefService;
   gateway: PlatformModelGateway;
   mediaJobs: MediaJobPort & {
     handleMediaAction(auth: AuthContext, args: Record<string, unknown>): Promise<Record<string, unknown>>;
@@ -1550,7 +1558,10 @@ function createMcpDomainPorts(deps: {
           }
           project = head; // A retained export or pagination snapshot can advance the version ID with identical bytes.
         }
+        // The approved copy only, and only with the whole project: file reads stay small.
+        const brief = query ? null : await deps.briefs.forAgent(auth, projectId);
         const projectState = {
+          ...(brief && { approvedBrief: brief }),
           projectId, sessionId: project.sessionId, project, revision: project.revision,
           currentVersionId: project.currentVersionId,
           version: { versionId: project.currentVersionId, versionNumber: project.currentVersionNumber },
@@ -2442,10 +2453,23 @@ export function createApiApp(deps: CreateApiAppDeps): {
   });
   const mediaJobs = createCloudMediaJobsPort({ db, queues, eventBus, assets, cloudTracking });
 
+  const briefs = new BriefService({
+    store: deps.briefStore ?? createBriefStore(db),
+    projects: createBriefProjects({ db, storage, assets, importAssets }),
+    enqueue: async (kind, payload) => {
+      // One attempt: the person decides whether to try a failed check again.
+      await queues.enqueueMediaIngest(kind === 'reference' ? 'analyze_reference' : 'capture_website', payload, { attempts: 1 });
+    },
+    websiteCapture: config.WEBSITE_CAPTURE,
+    normalizeUrl: raw => validatePublicImportUrl(brandWebsite(raw)),
+    logger,
+  });
+
   const agentRunGrants = config.AGENT_BRIDGE === 'codex' ? new AgentRunGrants() : undefined;
   const agentRuns = agentRunGrants && new AgentRunService({
     store: deps.agentRunStore ?? createAgentRunStore(db),
-    projects: createAgentRunProjects({ workspace, catalog, files, history }),
+    projects: createAgentRunProjects({ workspace, files, history }),
+    briefs,
     runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
     grants: agentRunGrants,
     memory: deps.memory ?? createMemoryService(undefined),
@@ -2474,6 +2498,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       assetNames,
       archives,
       importAssets,
+      briefs,
       gateway,
       mediaJobs,
       cloudTracking,
@@ -2500,6 +2525,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     mediaJobs,
     mcpDispatcher,
     agentRuns,
+    briefs,
   };
 
   const amrIdentity =
@@ -3414,6 +3440,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
   app.use('/motion-api/agent-runs/*', authWithWelcome);
   app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns));
   app.use('/motion-api/projects/*', authWithWelcome);
+  app.route('/motion-api/projects', createBriefRoutes(briefs));
   app.use('/motion-api/project/*', authWithWelcome);
   app.use('/motion-api/preview/*', authWithWelcome);
   app.use('/motion-api/sessions/*', authWithWelcome);

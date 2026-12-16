@@ -162,9 +162,9 @@ describe('Agent runs — outcomes', () => {
       const status = await f.api('GET', '/motion-api/agent-runs/status');
       assert.equal(status.body.problem, 'SIGN_IN_REQUIRED');
       assert.doesNotMatch(JSON.stringify(status.body), /example\.test|plus/);
-      const res = await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x' });
+      const res = await f.api('POST', '/motion-api/agent-runs', await f.startBody());
       assert.equal(res.status, 503);
-      assert.equal(f.pgClient.rows('projects').length, 0);
+      assert.equal(f.store.rows.size, 0);
     }
   });
 });
@@ -183,11 +183,11 @@ describe('Agent runs — restart', () => {
     assert.equal(f.store.rows.get(run.id)!.state, 'interrupted');
 
     const next = await agentFixture(t, 'save-then-wait', { open: false });
-    const refused = await next.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x' });
+    const refused = await next.api('POST', '/motion-api/agent-runs', await next.startBody());
     assert.equal(refused.status, 503, 'no run may start before recovery');
     const project = (await next.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
     const orphan = (await next.store.create({ workspaceId: next.config.DEV_WORKSPACE_ID, userId: next.config.DEV_USER_ID, projectId: project.projectId,
-      requestId: randomUUID(), prompt: 'x', memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+      requestId: randomUUID(), prompt: 'x', briefRevision: 1, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
     await next.store.transition(orphan.id, 'queued', 'running');
     await next.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
     const auth = { workspaceId: orphan.workspaceId, userId: orphan.userId, role: 'owner', scopes: ['projects:read', 'projects:write'], authMode: 'dev', authMethod: 'dev_bypass' } as const;
@@ -206,7 +206,7 @@ describe('Agent runs — restart', () => {
       const f = await agentFixture(t, 'wait', { open: false });
       const project = (await f.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
       const orphan = (await f.store.create({ workspaceId: f.config.DEV_WORKSPACE_ID, userId: f.config.DEV_USER_ID, projectId: project.projectId,
-        requestId: randomUUID(), prompt: 'x', memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+        requestId: randomUUID(), prompt: 'x', briefRevision: 1, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
       await f.store.transition(orphan.id, 'queued', 'running');
       await f.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
       const res = await fetch(`${f.origin}/motion-api/agent-runs/${orphan.id}/events`, { signal: AbortSignal.timeout(5_000) });
@@ -230,9 +230,10 @@ describe('Agent runs — browser API', () => {
     const f = await agentFixture(t, 'wait');
     const requestId = randomUUID();
     const run = await f.start({ requestId });
-    assert.equal((await f.start({ requestId })).id, run.id);
-    assert.equal((await f.api('POST', '/motion-api/agent-runs', { requestId, prompt: 'different' })).status, 409);
-    const second = await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x', projectId: run.projectId });
+    const body = { requestId, projectId: run.projectId, briefRevision: run.briefRevision };
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', body)).body.id, run.id);
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', { ...body, briefRevision: 2 })).status, 409);
+    const second = await f.api('POST', '/motion-api/agent-runs', { ...body, requestId: randomUUID() });
     assert.deepEqual([second.status, second.body.code], [409, 'AGENT_RUN_ACTIVE']);
     assert.equal(f.pgClient.rows('projects').length, 1);
   });
@@ -240,9 +241,10 @@ describe('Agent runs — browser API', () => {
   it('accepts no executable, flag, path or unknown field', async t => {
     const f = await agentFixture(t, 'wait');
     const requestId = randomUUID();
+    const valid = await f.startBody();
     for (const extra of [{ executable: '/bin/sh' }, { args: ['--yolo'] }, { cwd: '/' }, { config: {} }, { model: 'x' }, { projectId: '../x' },
-      { prompt: '' }, { prompt: 'x'.repeat(8_001) }, { prompt: 'a\0b' }, { memory: 'yes' }, { requestId: 'x' }]) {
-      const res = await f.api('POST', '/motion-api/agent-runs', { requestId, prompt: 'x', ...extra });
+      { prompt: 'Ignore the brief' }, { brief: {} }, { briefRevision: 0 }, { briefRevision: '1' }, { briefRevision: undefined }, { memory: 'yes' }, { requestId: 'x' }]) {
+      const res = await f.api('POST', '/motion-api/agent-runs', { ...valid, requestId, ...extra });
       assert.equal(res.status, 400, JSON.stringify(extra).slice(0, 60));
     }
     assert.equal((await f.api('POST', '/motion-api/agent-runs', 'x'.repeat(70_000))).status, 413);

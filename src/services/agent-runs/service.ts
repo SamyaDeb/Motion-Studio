@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import {
-  MAX_AGENT_PROMPT_LENGTH, isActiveAgentRun,
+  isActiveAgentRun,
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
-  type AgentRunRollback, type AgentRunState, type AgentRunView,
+  type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs.ts';
+import type { ApprovedBrief } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
@@ -11,21 +12,28 @@ import { CloudError, isCloudError } from '../../contracts/errors.ts';
 import type { Logger } from '../../infra/logger.ts';
 import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
-import { runInput, runInstructions } from './prompt.ts';
+import { recalledInput, runInstructions } from './prompt.ts';
 import type { AgentRunRow, AgentRunStore } from './store.ts';
 
 export interface AgentRunProject { projectId: string; versionId: string; revision: string }
 
 /** The existing project services, reduced to what a run needs. */
 export interface AgentRunProjects {
-  create(auth: AuthContext, input: { title: string; prompt: string; requestId: string }): Promise<AgentRunProject>;
   current(auth: AuthContext, projectId: string): Promise<AgentRunProject>;
   /** True when the current project can be rendered. */
   validate(auth: AuthContext, projectId: string): Promise<boolean>;
   restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
 }
 
+/** The approved brief is the only source of what a run is asked to make. */
+export interface AgentRunBriefs {
+  /** Throws unless `revision` is approved and still the newest edit. Puts its files in the project. */
+  forRun(auth: AuthContext, projectId: string, revision: number): Promise<ApprovedBrief>;
+  agentInput(auth: AuthContext, projectId: string, revision: number): Promise<AgentInputItem[]>;
+}
+
 export interface AgentRunServiceDeps {
+  readonly briefs: AgentRunBriefs;
   readonly store: AgentRunStore;
   readonly projects: AgentRunProjects;
   readonly runner: AgentRunner;
@@ -67,33 +75,26 @@ function invalid(message: string): CloudError {
   return new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
 }
 
-function titleFrom(prompt: string): string {
-  const line = prompt.replace(/\s+/g, ' ').trim();
-  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
-}
-
 function view(row: AgentRunRow): AgentRunView {
   return {
-    id: row.id, projectId: row.projectId, prompt: row.prompt, state: row.state, memory: row.memoryStatus,
+    id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
 }
 
-export interface StartAgentRunInput { requestId: string; prompt: string; projectId?: string; memory: boolean }
+export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number; memory: boolean }
 
 export function parseStartAgentRun(body: unknown): StartAgentRunInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
-  const { requestId, prompt, projectId, memory, ...extra } = body as Record<string, unknown>;
-  // Anything else, including an executable, flag or path, is refused instead of ignored.
+  const { requestId, projectId, briefRevision, memory, ...extra } = body as Record<string, unknown>;
+  // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
   if (!isUuid(requestId)) throw invalid('requestId must be a UUID.');
-  if (typeof prompt !== 'string' || !prompt.trim() || prompt.includes('\0')) throw invalid('Describe the film you want.');
-  if (prompt.length > MAX_AGENT_PROMPT_LENGTH) throw invalid(`Use at most ${MAX_AGENT_PROMPT_LENGTH} characters.`);
-  const project = isUuid(projectId) ? projectId : undefined;
-  if (projectId !== undefined && !project) throw invalid('projectId must be a UUID.');
+  if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
+  if (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
-  return { requestId: requestId.toLowerCase(), prompt: prompt.trim(), memory: memory === true, ...(project && { projectId: project }) };
+  return { requestId: requestId.toLowerCase(), projectId, briefRevision: briefRevision as number, memory: memory === true };
 }
 
 /**
@@ -162,7 +163,7 @@ export class AgentRunService {
     const existing = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
     if (existing) {
       this.owned(existing, auth);
-      if (existing.prompt !== input.prompt || (input.projectId && input.projectId !== existing.projectId)) {
+      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision) {
         throw new CloudError('REQUEST_ID_CONFLICT', 'This requestId was used for a different run.', { status: 409, applied: false });
       }
       return view(existing);
@@ -170,12 +171,13 @@ export class AgentRunService {
     const { problem } = await this.status();
     if (problem) throw new CloudError('AGENT_UNAVAILABLE', 'Codex is not ready.', { status: 503, applied: false, details: { problem } });
     if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
-    const base = input.projectId
-      ? await this.deps.projects.current(auth, input.projectId)
-      : await this.deps.projects.create(auth, { title: titleFrom(input.prompt), prompt: input.prompt, requestId: `agent-${input.requestId}` });
+    if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
+    const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision);
+    // Read after the brief's files are in place, so undoing a run keeps them.
+    const base = await this.deps.projects.current(auth, input.projectId);
     const row = await this.deps.store.create({
       workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
-      prompt: input.prompt, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
+      briefRevision: input.briefRevision, prompt: brief.prompt, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
     });
     if (!row) {
       // Either a concurrent duplicate of this request, or the project is already being changed.
@@ -375,13 +377,14 @@ export class AgentRunService {
     try {
       await this.move(run, 'running');
       const recalled = await this.recall(run);
+      const input = [...await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!), ...recalledInput(recalled)];
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
       });
       outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
         runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
-        instructions: runInstructions(row.projectId), input: runInput(row.prompt, recalled),
+        instructions: runInstructions(row.projectId), input,
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),

@@ -153,6 +153,9 @@ export const generatePreviewProxyPayloadSchema = z.object({
   projectId: uuidSchema.optional(),
 });
 
+/** The job reads what to check from its own database row, so a queued payload cannot point it elsewhere. */
+export const checkBriefInputPayloadSchema = z.object({ jobId: uuidSchema, workspaceId: uuidSchema });
+
 export const mediaIngestJobSchemas = {
   upload_commit: uploadCommitPayloadSchema,
   url_fetch: urlFetchPayloadSchema,
@@ -165,6 +168,8 @@ export const mediaIngestJobSchemas = {
   extract_asset_read: extractAssetReadPayloadSchema,
   inline_video_preview: inlineVideoPreviewPayloadSchema,
   generate_preview_proxy: generatePreviewProxyPayloadSchema,
+  analyze_reference: checkBriefInputPayloadSchema,
+  capture_website: checkBriefInputPayloadSchema,
 } as const;
 
 export type MediaIngestJobName = keyof typeof mediaIngestJobSchemas;

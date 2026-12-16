@@ -149,6 +149,8 @@ function defaultMediaIngestPriority(name: MediaIngestJobName): number {
   switch (name) {
     case 'upload_commit':
     case 'url_fetch':
+    case 'analyze_reference':
+    case 'capture_website':
       return 1;
     case 'media_probe':
       return 2;

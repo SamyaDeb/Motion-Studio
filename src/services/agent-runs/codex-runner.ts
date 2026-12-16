@@ -4,7 +4,7 @@ import { access, mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import type { AgentActivity, AgentRunError } from '../../../shared/agent-runs.ts';
+import type { AgentActivity, AgentInputItem, AgentRunError } from '../../../shared/agent-runs.ts';
 import { AppServerClient, CodexClientError, type ApprovalQuestion, type ProtocolParams } from './codex-client.ts';
 
 const run = promisify(execFile);
@@ -94,7 +94,7 @@ export interface AgentRunInput {
   mcpUrl: string;
   projectId: string;
   instructions: string;
-  input: string[];
+  input: AgentInputItem[];
   timeoutMs: number;
   approvalTimeoutMs: number;
   signal: AbortSignal;
@@ -242,7 +242,8 @@ export class CodexRunner implements AgentRunner {
         let last = '';
         const result = await client.runTurn({
           threadId, signal: input.signal, timeoutMs: input.timeoutMs, approvalsReviewer: 'user',
-          input: input.input.map(text => ({ type: 'text', text, text_elements: [] })),
+          // Pictures travel inside the request, so Codex needs no file access to see them.
+          input: input.input.map(item => item.type === 'text' ? { ...item, text_elements: [] } : { ...item, detail: 'high' }),
           onNotification: (method, params) => {
             const item = params.item as ProtocolParams | undefined;
             if (!item) return;

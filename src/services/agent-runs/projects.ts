@@ -3,7 +3,6 @@ import type { AuthContext } from '../../contracts/auth.ts';
 import { CloudError } from '../../contracts/errors.ts';
 import { lintProjectInMemory } from '../../studio/engine/lint-project.ts';
 import type { VirtualProjectReader } from '../../studio/virtual-project-store.ts';
-import { createOrCloneProject, type ProjectCreationDeps } from '../project-creation.ts';
 import type { ProjectFilesService } from '../project-files-service.ts';
 import type { VersionHistoryService } from '../version-history-service.ts';
 import type { WorkspaceService } from '../workspace-service.ts';
@@ -30,7 +29,6 @@ export async function isPlayableFilm(project: VirtualProjectReader): Promise<boo
 
 export function createAgentRunProjects(deps: {
   workspace: WorkspaceService;
-  catalog?: ProjectCreationDeps['catalog'];
   files: ProjectFilesService;
   history: VersionHistoryService;
 }): AgentRunProjects {
@@ -43,12 +41,6 @@ export function createAgentRunProjects(deps: {
   };
   return {
     current,
-    async create(auth, { title, prompt, requestId }) {
-      const created = await createOrCloneProject({ workspace: deps.workspace, catalog: deps.catalog }, auth, {
-        title, requirements: prompt, requestId, projectType: 'natural_language',
-      });
-      return { projectId: created.projectId, versionId: created.versionId, revision: created.revision.trim() };
-    },
     async validate(auth, projectId) {
       return isPlayableFilm(await deps.files.loadVirtualProject(auth, projectId));
     },

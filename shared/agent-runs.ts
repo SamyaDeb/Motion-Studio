@@ -54,9 +54,14 @@ export type AgentRunEventBody =
   | { type: 'cancel_requested' };
 export type AgentRunEvent = AgentRunEventBody & { seq: number; at: string };
 
+/** What is sent to the agent for one turn. */
+export type AgentInputItem = { type: 'text'; text: string } | { type: 'image'; url: string };
+
 export interface AgentRunView {
   id: string;
   projectId: string;
+  /** The approved brief it was built from. Null only for runs older than briefs. */
+  briefRevision: number | null;
   prompt: string;
   state: AgentRunState;
   memory: AgentMemoryStatus;
@@ -82,5 +87,3 @@ export interface AgentBridgeStatus {
 export const FILM_SCRIPT_RULE = 'This project has no assets/gsap.min.js, whatever the guide says. Load GSAP with '
   + '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script> and reference no other script files.';
 export const FILM_LAYOUT_RULE = 'Put every text directly inside the root as its own timed clip, without wrapper elements, so each one can be edited on the timeline.';
-
-export const MAX_AGENT_PROMPT_LENGTH = 8_000;

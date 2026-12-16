@@ -1,11 +1,12 @@
 import { sql } from 'drizzle-orm';
 import {
-  boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
+  boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import type {
   AgentMemoryStatus, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState,
 } from '../../../shared/agent-runs.ts';
 import { workspaces } from './auth.ts';
+import { projectBriefVersions } from './briefs.ts';
 import { projects } from './projects.ts';
 
 /** One browser-started run of the signed-in user's own agent. Holds no credentials or agent output. */
@@ -21,6 +22,8 @@ export const agentRuns = pgTable(
     state: varchar('state', { length: 24 }).$type<AgentRunState>().notNull().default('queued'),
     memoryEnabled: boolean('memory_enabled').notNull().default(false),
     memoryStatus: varchar('memory_status', { length: 16 }).$type<AgentMemoryStatus>().notNull().default('pending'),
+    /** The approved brief this run was built from. Null only for runs older than briefs. */
+    briefRevision: integer('brief_revision'),
     baseVersionId: uuid('base_version_id').notNull(),
     baseRevision: varchar('base_revision', { length: 64 }).notNull(),
     resultVersionId: uuid('result_version_id'),
@@ -34,6 +37,8 @@ export const agentRuns = pgTable(
     uniqueIndex('uq_agent_runs_active_per_project')
       .on(t.projectId)
       .where(sql`${t.state} IN ('queued', 'running', 'awaiting_approval', 'validating')`),
+    foreignKey({ name: 'fk_agent_runs_brief', columns: [t.projectId, t.briefRevision],
+      foreignColumns: [projectBriefVersions.projectId, projectBriefVersions.revision] }).onDelete('cascade'),
     index('idx_agent_runs_recent').on(t.workspaceId, t.userId, t.createdAt.desc()),
     check(
       'chk_agent_runs_state',
