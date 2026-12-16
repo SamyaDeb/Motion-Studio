@@ -8,9 +8,9 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M1 | PASS | Motion Studio profile on `codex/motion-studio-shell`. T02 and the T01 regression passed. |
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
 | M3 | PASS | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
-| M4 | BUILT. Live check of T07 NOT RUN | `codex/motion-m4-creative-brief`. T08 and T09 pass. T07 passes with a scripted model; the live run was stopped by the Codex usage limit. |
+| M4 | PASS | `codex/motion-m4-creative-brief`. T07, T08 and T09 pass. The live T07 run was made on 16 December 2026; see the M6 log. |
 | M5 | NOT STARTED | — |
-| M6 | NOT STARTED | — |
+| M6 | BUILT. T13, T14, T22 PASS. T21 PARTIAL | `codex/motion-m6-shared-memory`. With memory on, the remembered logo hold reached film 2; the remembered "no bouncy text" made no measurable difference. See the M6 log. |
 | M7 | NOT STARTED | — |
 | M8 | NOT STARTED | — |
 | M9 | NOT STARTED | — |
@@ -172,7 +172,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 |---|---|---|
 | T07 one project with prompt, website, reference video and logo; brief survives a reload | PASS | Real page, API, PostgreSQL, object storage and workers. Website: `https://example.com` through capture, not the manual fallback. One fact corrected, one removed, one typed, two traits chosen; the same facts and revision 4 came back after a reload. |
 | T07 every input reaches the agent | PASS, scripted | Run `c1c2dd06…`, project `7e1983d7…`. The recorded first model request holds the request, the approved brief, the website facts, the logo and all 8 frames with their times. The scripted save used the imported logo file. |
-| T07 a live model sees the inputs | NOT RUN | Live run `48ef0ac1…` ended with `USAGE_LIMIT` three seconds after Codex started. No model output, starting version intact. Live runs stopped there. |
+| T07 a live model sees the inputs | PASS later, see the M6 log | First attempt: live run `48ef0ac1…` ended with `USAGE_LIMIT` three seconds after Codex started. No model output, starting version intact. Live runs stopped there. |
 | T08 capture failures and SSRF | PASS | `tests/cloud/website-capture.test.ts`, 13 tests on local fixtures: address forms, each redirect hop, DNS rebinding, subresources, WebSocket and WebRTC, downloads, size and time limits, cancel, process environment. A control test shows the same trap catches an ordinary browser. In the real page, seven private or malformed addresses were refused before saving; a public name that resolves to loopback and an unknown name failed in the worker. |
 | T09 valid, oversized, mistyped and traversal files | PASS | Real page and worker: a 21 MB image, a video named `.png`, text named `.mp4`, a playlist pointing at `file:///etc/hosts`, a 70 s video and a traversal filename. Each failed input blocked approval until removed. |
 | Stale revision, approval through MCP, hidden instructions, another project's brief | PASS | `tests/cloud/creative-brief.test.ts`. Hidden website instructions are proven to arrive only as quoted data; how a live model reacts was not tested. |
@@ -186,7 +186,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Found while testing: the remove buttons in the review step submitted the form and started a run (fixed, with a test); a picture uploaded with an `.html` name kept that extension in the project (fixed, with a test).
 - Gaps when M4 was first finished: fonts, text files, resuming in another browser, leftover projects, websites that need JavaScript, translations and Windows. See the follow-up below. Cuts are estimates and motion between frames is unknown.
 - Evidence: `~/motion-studio-evidence/2026-12-16-m4/`. The test video and logo are original.
-- Next: repeat T07 live when the Codex limit resets, then M6 (the order in 13).
+- Next: M6 (the order in 13). T07 live was done at the start of M6.
 
 ### M4 follow-up: known gaps — 16 December 2026
 
@@ -205,6 +205,52 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Still open: timeline thumbnails in the editor draw uploaded fonts with a fallback font, although the preview and export are right (existing thumbnail code, not changed); a removed font stays in the project's `fonts/` folder; fonts are checked by their header on the server and fully only in the browser.
 - The last live Codex run is kept for T07 after the usage limit resets. It should also carry a font and a text file with a hidden instruction.
 
+## M6 log — 16 December 2026
+
+- Milestone / date / engineer: M6 shared memory / 16 December 2026 / Claude Code. Branch `codex/motion-m6-shared-memory` from `codex/motion-m4-creative-brief`. Local commits only.
+- "Live" means a real model on the user's own sign-in, or the real Geniffy service in a separate test space. "Scripted" means a stand-in for the agent.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| T07 live, every input used | PASS, with one defect found and fixed | One Codex run, project `8c64d1ac…`. The film used the prompt, the website heading, the logo file, the uploaded font, the time from a text file and the reference's layout and colors. Codex answered that the last shot shows seven dots, which is visible only in the video frames, and that the logo holds a wave. It ignored an instruction hidden in the text file. The exported video had lost the logo; see "Found by the live runs". |
+| T13 Codex, then Claude Code | PASS, live | Claude Code 2.1.349 in an empty folder, with only OpenMotion connected, got the text copied from the page. It made the requested change, obeyed a film-only decision the request did not mention (no "am" or "pm"), and saved a version that exports. |
+| T14 stale save, crash | PASS | Tests: an editor save and an outside agent save during a run, and a stale save from each, all conflict and lose nothing. Real stack with a scripted agent: the server was killed with SIGKILL after a change was saved; after the restart the film was the one from before the change. |
+| T21 memory changes the result | PARTIAL, live | See the table below. |
+| T22 memory limits | PASS | Off, no key, empty, unavailable and not-ready runs still make a film (tests; unavailable and not-ready also live). Forgotten sentences left the list, the next request, the lookup, the hosted copies and the stored runs (live). Film-only decisions stay out of other films (tests). The key was not found in logs, database, object storage, Studio build, preview, browser responses and storage, or the environment of Codex and the workers. |
+| Hidden instructions in a sentence, an agent saving memory, another user's memory, duplicates | PASS, tests | `tests/cloud/memory-service.test.ts`, `memory-store.test.ts`, `agent-runs.test.ts`. A live retry after failed saves left exactly two hosted copies. |
+| Interface | PASS | Real Chrome in light and dark at 1280, 1440 and 1920 px, keyboard only, and all 10 non-English locales. Translations were not reviewed by native speakers. |
+
+### T21 results
+
+The prompt, the measurements and the order were written down before any run. Film 1 was corrected with "No bouncy text. Hold the logo for 2 seconds.", saved as two sentences. The film 2 prompt mentions neither. A hold counts only while the logo is fully visible and still, in the source and in the exported pixels.
+
+| Run | Memory | Result | Logo still (source / export) | Logo on screen | Held 2 s | No bouncy text |
+|---|---|---|---|---|---|---|
+| 1 | on | FAILED before the model was called: Codex answered "unauthorized" once, and Geniffy did not answer in time | — | — | — | — |
+| 2 | off | film | 0.83 / 0.10 s (shapes cover the logo) | 1.13 s | no | yes |
+| 3 | off | film | 0.70 / 1.00 s | 1.27 s | no | yes |
+| 4 | on | film | 1.87 / 1.93 s | 2.00 s | no, by about 0.1 s | yes |
+| 5 | on | film | 2.17 / 2.13 s | 2.40 s | yes | yes |
+| 6 | off | film | 0.53 / 0.63 s | 1.30 s | no | yes |
+
+- **Logo hold:** memory made a clear difference. Both films made with memory showed the logo for 2.0 s or more; none of the three without it passed 1.3 s. By the strict rule it is 1 of 3 against 0 of 3.
+- **No bouncy text:** no difference. No film bounced, with or without memory.
+- Three runs a side show a tendency, not proof. Nothing was repeated or left out. From run 3 on, each run waited for both services to answer; that was written down before run 2 had finished.
+- Film 1 itself: after the correction the logo is on screen for 1.97 s but still for 1.5 s, so it does not pass the strict rule either.
+
+### Found by the live runs
+1. The engine stretches an image to the full frame height when it measures it before the file has loaded. The T07 film lost its logo in the export. Both agents are now told to size images in pixels, and the logo is in the exported pixels of every later film.
+2. The result check treated animated letter spacing as a broken film and threw film 1 away. That finding is only about smoothness and is now ignored. Film 1 was restored from its version history.
+3. A quick press before the memory settings had loaded sent "memory off" without saying so. Fixed, with a test.
+4. Keyboard focus jumped to the whole dialog after correcting a sentence or opening "Forget everything?". Fixed.
+
+- Commands: `node --test 'tests/cloud/**/*.test.ts'` with PostgreSQL (717 passed, 0 failed, 1 skipped); `tests/mcp-onboarding.test.ts` and `tests/codex-app-server-probe.test.mjs` (43 passed); `npm run test:studio` (11,920 passed, 0 failed); `npm run check`; `npm run design:check`; Studio, backend and cloud typechecks; Studio build; `git diff --check`. The M3 security and M4 brief tests are part of `tests/cloud`.
+- Live Codex runs: 9 of the 10 allowed (T07, film 1, its correction, six for film 2). Weekly use went from 47% to 53%. Codex updated itself from 0.176.0-alpha.10 to 0.178.0-alpha.5 after film 1; all six film 2 runs used the newer one.
+- Plan and code differences: `briefing()` text keeps repeating corrected and forgotten sentences for a minute or more, so it is not used (see 06). Learning can take up to about a minute, not 3 to 9 seconds. Briefs, decisions and preferences are in PostgreSQL, not project sidecar files.
+- Gaps: Geniffy was slow during the tests and several saves and one lookup timed out; a lookup gets 4 seconds and is not retried. The agent's own messages could repeat a forgotten sentence in other words. Deleting a film does not offer to forget its sentences. A film that was refused has no "Change this film" button. Agents may still choose poor contrast: the logo text in run 5 is hard to read.
+- Evidence: `~/motion-studio-evidence/2026-12-16-m6/`. Demo films are in `demo/`.
+- Next: M5.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -213,6 +259,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | M2 native agent proof | Existing MCP, project and version services, production Skills, renderer, user-installed Codex and Claude Code | App-server probe and tests, two agent-authored films, compatibility matrix and runbook | Working tree on `codex/motion-studio-shell`; [M2 record](m2-native-agents.md) | Eligibility not checked; M9 gate |
 | M3 browser-started agent runs | M2 probe, MCP tools, project, version and lint services, renderer, user-installed Codex, Geniffy SDK | Request guard, run-scoped token, approvals, validation and rollback, event replay, Codex panel, optional memory read | `codex/motion-m3-agent-bridge`; M3 log above | Eligibility not checked; M9 gate |
 | M4 approved creative brief | Upload tickets, asset library, `importAssets`, media worker, pinned transport in `gateway/brand-network.ts`, MCP project read | Versioned brief and approval, runs from a brief, reference video checks, isolated website capture, composer and review | `codex/motion-m4-creative-brief`; M4 log above | Eligibility not checked; M9 gate |
+| M6 shared memory | Version history and restore, M3 runs, M4 briefs, MCP project read, Geniffy SDK | Changes to a finished film, consented memory with a local record, film-only decisions, memory panel, shared request for Codex and Claude Code, handover tests | `codex/motion-m6-shared-memory`; M6 log above | Eligibility not checked; M9 gate |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |
