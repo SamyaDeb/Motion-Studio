@@ -12,7 +12,7 @@ import { browserOnly, readJson } from './browser-only.ts';
 export function createBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>();
   app.use('/:projectId/brief/*', browserOnly);
-  app.use('/:projectId/brief/*', bodyLimit({ maxSize: 256 * 1024, onError: c => c.json({ code: 'INVALID_ARGUMENT', error: 'Request is too large.' }, 413) }));
+  app.use('/:projectId/brief/*', bodyLimit({ maxSize: 512 * 1024, onError: c => c.json({ code: 'INVALID_ARGUMENT', error: 'Request is too large.' }, 413) }));
 
   const revisionOf = (body: unknown): unknown => {
     const { revision, ...extra } = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;

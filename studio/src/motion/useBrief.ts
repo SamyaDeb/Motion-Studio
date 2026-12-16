@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, removeInput,
-  type ApprovedBrief, type BriefAnalysisView, type BriefInputRole, type BriefView, type CreativeBrief,
+  BRIEF_DOCUMENTS, BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, readDocument, removeInput,
+  type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
 import { uploadLibraryAsset } from './assetClient';
@@ -9,7 +9,7 @@ import { AssetUploadError, type AssetUploadReason } from './assetUploadError';
 import { motionApi } from './useWorkspace';
 
 const STORED = 'om-creative-brief';
-export type FileRole = Exclude<BriefInputRole, 'website'>;
+export type FileRole = BriefFileRole | 'document';
 
 /** What this page last typed, kept in the browser so an error or reload loses nothing. */
 interface Local {
@@ -164,15 +164,26 @@ export function useBrief() {
     putUploads(items => [...items.filter(other => other.id !== item.id), { ...item, status: 'uploading', reason: undefined }]);
     let added = false;
     try {
+      const finish = (input: Pick<BriefInput, 'assetId' | 'versionId' | 'text'>) => {
+        if (!uploadsNow.current.some(other => other.id === item.id)) return; // Removed while it was uploading.
+        update(brief => ({ ...brief, inputs: [...brief.inputs, { id: item.id, role: item.role, name: item.name, notes: '', ...input }] }));
+        added = true;
+      };
+      if (item.role === 'document') {
+        if (item.file.size > BRIEF_DOCUMENTS.maxBytes) throw new AssetUploadError('rejected', 'size');
+        const text = readDocument(new Uint8Array(await item.file.arrayBuffer()));
+        if (text === null) throw new AssetUploadError('rejected', 'unreadable');
+        finish({ text });
+        putUploads(items => items.filter(other => other.id !== item.id));
+        return;
+      }
       const svg = item.file.type === 'image/svg+xml' || /\.svg$/i.test(item.file.name);
       if (svg && !['logo', 'image', 'screenshot'].includes(item.role)) throw new AssetUploadError('rejected', 'unsupported');
       if (item.file.size > BRIEF_ROLE_RULES[item.role].maxBytes) throw new AssetUploadError('rejected', 'size');
       const asset = await uploadLibraryAsset(svg ? await svgToPng(item.file) : item.file);
       const version = assetVersion(asset);
       if (!version || !BRIEF_ROLE_RULES[item.role].mimeTypes.includes(version.mimeType)) throw new AssetUploadError('rejected', 'unsupported');
-      if (!uploadsNow.current.some(other => other.id === item.id)) return; // Removed while it was uploading.
-      update(brief => ({ ...brief, inputs: [...brief.inputs, { id: item.id, role: item.role, name: item.name, notes: '', assetId: asset.id, versionId: version.id }] }));
-      added = true;
+      finish({ assetId: asset.id, versionId: version.id });
     } catch (error) {
       putUploads(items => items.map(other => other.id === item.id ? { ...other, status: 'failed', reason: error instanceof AssetUploadError ? error.reason : undefined } : other));
       return;

@@ -176,6 +176,7 @@ export function AgentCreatePanel() {
     const { code, details } = error as { code?: string; details?: { problem?: BriefProblem } };
     fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.'
       : code === 'BRIEF_NOT_READY' && details?.problem ? PROBLEM_MESSAGES[details.problem]
+        : code === 'TOO_MANY_DOCUMENTS' ? 'Use at most two text files.'
         : code === 'ANALYSIS_BUSY' ? 'Another check is still running. Try again when it finishes.'
           : code === 'VERSION_CONFLICT' || code === 'BRIEF_NOT_APPROVED' ? 'This request was changed in another window.' : fallback);
   };

@@ -274,6 +274,39 @@ describe('AgentCreatePanel', () => {
     expect(button('Approve and create film')!.disabled).toBe(false);
   });
 
+  it('takes two text files, shows their words for review and refuses anything else', async () => {
+    await mount();
+    await type('A film');
+    const pick = (...files: File[]) => act(async () => {
+      const field = host.querySelector<HTMLInputElement>('input[type=file][aria-label="Assets"]')!;
+      Object.defineProperty(field, 'files', { configurable: true, value: files });
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    await pick(new File([new Uint8Array([0, 1, 2])], 'program.txt'));
+    expect(host.textContent).toContain('This file could not be read.');
+    await act(async () => labelled<HTMLButtonElement>('Remove program.txt').click());
+    await pick(new File(['Open from 7'], 'menu.txt'), new File(['# Tea'], 'tea.md'), new File(['x'], 'third.txt'));
+    expect(document.body.textContent).toContain('Use at most two text files.');
+    await click('Review');
+    expect([...host.querySelectorAll<HTMLTextAreaElement>('section[aria-label="Text files"] textarea')].map(field => field.value)).toEqual(['Open from 7', '# Tea']);
+    await click('Approve and create film');
+    expect(server.approved!.brief.inputs.map(input => [input.role, input.name, input.text])).toEqual([['document', 'menu.txt', 'Open from 7'], ['document', 'tea.md', '# Tea']]);
+  });
+
+  it('says so when a website showed little text', async () => {
+    vi.useFakeTimers();
+    await mount();
+    await type('A film');
+    await click('Add website');
+    await type('example.com', labelled('Website address'));
+    await click('Add');
+    const ready = website('ready', server.draft.inputs[0].id);
+    server.analyses = [{ ...ready, result: { ...ready.result!, limited: true } }];
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(host.textContent).toContain('little text was found');
+  });
+
   it('says so when this server does not read websites', async () => {
     status = { ...ready, websiteCapture: false };
     await mount();

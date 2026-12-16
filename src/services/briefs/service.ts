@@ -109,7 +109,7 @@ export class BriefService {
   }
 
   private async attach(auth: AuthContext, projectId: string, input: BriefInput): Promise<BriefInput> {
-    // A website has no file, and the reference video is guidance: it never enters the film's project.
+    // A website or document has no library file, and the reference video is guidance: it never enters the film's project.
     if (input.role === 'website' || input.role === 'reference' || !input.assetId || !input.versionId) return input;
     return { ...input, path: await this.deps.projects.attach(auth, projectId, { assetId: input.assetId, versionId: input.versionId, name: input.name }) };
   }
@@ -132,7 +132,8 @@ export class BriefService {
         // Approve only results the person has been shown.
         if (input.analysisId !== latest.id) throw notReady('INPUT_NOT_CHECKED', input.id);
       }
-      if (input.role === 'website') { inputs.push(input); continue; }
+      if (input.role === 'document' && !input.text?.trim()) throw notReady('INPUT_INVALID', input.id);
+      if (input.role === 'website' || input.role === 'document') { inputs.push(input); continue; }
       const asset = await this.deps.projects.asset(auth, input.assetId!, input.versionId!);
       if (!asset) throw notReady('INPUT_MISSING', input.id);
       const rule = BRIEF_ROLE_RULES[input.role];

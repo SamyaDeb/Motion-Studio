@@ -2,7 +2,7 @@ import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
-  BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
+  BRIEF_DOCUMENTS, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
   type BriefAnalysisError, type BriefAnalysisView, type BriefInput, type BriefTrait, type CreativeBrief,
 } from '../../../shared/creative-brief';
 import { Checkbox } from '../components/ui/Checkbox';
@@ -13,8 +13,8 @@ import type { AssetUploadReason } from './assetUploadError';
 import { checkImageUrl, type BriefController, type FileRole, type Upload } from './useBrief';
 
 const IMAGE_ROLES = { logo: 'Logo', image: 'Image', screenshot: 'Screenshot' } as const;
-const ROLE_LABELS: Record<BriefInput['role'], string> = { ...IMAGE_ROLES, footage: 'Footage', audio: 'Audio', reference: 'Reference video', website: 'Website' };
-const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: 'image-line', screenshot: 'image-line', footage: 'film-line', audio: 'music-2-line', reference: 'film-line', website: 'global-line' };
+const ROLE_LABELS: Record<BriefInput['role'], string> = { ...IMAGE_ROLES, footage: 'Footage', audio: 'Audio', document: 'Text file', reference: 'Reference video', website: 'Website' };
+const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: 'image-line', screenshot: 'image-line', footage: 'film-line', audio: 'music-2-line', document: 'file-text-line', reference: 'film-line', website: 'global-line' };
 const UPLOAD_ERRORS: Record<AssetUploadReason, string> = {
   size: 'This file is too large.', unreadable: 'This file could not be read. It may be damaged.', unsupported: 'This file type cannot be used here.',
 };
@@ -35,7 +35,7 @@ const needsCheck = (input: BriefInput) => input.role === 'website' || input.role
 export const isBlocked = ({ brief, checks, uploads }: BriefController) => uploads.length > 0
   || brief.inputs.some(input => needsCheck(input) && (latestCheck(checks, input.id)?.status !== 'ready' || latestCheck(checks, input.id)?.id !== input.analysisId));
 
-const roleFor = (file: File): FileRole => file.type.startsWith('video/') ? 'footage' : file.type.startsWith('audio/') ? 'audio' : /logo/i.test(file.name) || file.type === 'image/svg+xml' ? 'logo' : 'image';
+const roleFor = (file: File): FileRole => /\.(?:txt|md|markdown)$/i.test(file.name) ? 'document' : file.type.startsWith('video/') ? 'footage' : file.type.startsWith('audio/') ? 'audio' : /logo/i.test(file.name) || file.type === 'image/svg+xml' ? 'logo' : 'image';
 const newId = () => crypto.randomUUID();
 
 function Row({ icon, name, role, status, failed, children }: { icon: string; name: string; role: ReactNode; status: string; failed?: boolean; children: ReactNode }) {
@@ -94,7 +94,9 @@ export function Sources({ brief, websiteCapture, onFail }: { brief: BriefControl
   const websites = brief.brief.inputs.filter(input => input.role === 'website');
   const hasReference = [...brief.brief.inputs, ...brief.uploads].some(input => input.role === 'reference');
   const add = (list: FileList | null, role?: FileRole) => {
+    let documents = [...brief.brief.inputs, ...brief.uploads].filter(input => input.role === 'document').length;
     for (const file of [...list ?? []].slice(0, MAX_BRIEF_INPUTS - count)) {
+      if (!role && roleFor(file) === 'document' && ++documents > BRIEF_DOCUMENTS.maxCount) { onFail(Object.assign(new Error(), { code: 'TOO_MANY_DOCUMENTS' })); continue; }
       void brief.upload({ id: newId(), name: file.name.slice(0, 200), role: role ?? roleFor(file), file, status: 'uploading' }).catch(onFail);
     }
   };
@@ -119,7 +121,7 @@ export function Sources({ brief, websiteCapture, onFail }: { brief: BriefControl
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={full || hasReference} onClick={() => video.current?.click()}><RemixIcon name="film-line" size={16} />{t('Reference video')}</Button>
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={full} onClick={() => files.current?.click()}><RemixIcon name="upload-2-line" size={16} />{t('Assets')}</Button>
       <input ref={video} hidden type="file" accept={BRIEF_ROLE_RULES.reference.mimeTypes.join()} aria-label={t('Reference video')} onChange={event => { add(event.target.files, 'reference'); event.target.value = ''; }} />
-      <input ref={files} hidden multiple type="file" accept=".svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
+      <input ref={files} hidden multiple type="file" accept=".txt,.md,.svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
     </div>
     {address !== null && (websiteCapture
       ? <div className="om-brief-website">
@@ -167,6 +169,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
     await brief.upload({ id: newId(), name, role: image.kind === 'logo' ? 'logo' : 'screenshot', file: new File([await response.blob()], name, { type: image.mimeType }), status: 'uploading' });
   };
   const notes = value.inputs.filter(input => input.role !== 'website');
+  const documents = value.inputs.filter(input => input.role === 'document');
   return <>
     <Field label="Your request" rows={4} value={value.prompt} max={BRIEF_LIMITS.prompt} onChange={prompt => set({ prompt })} />
     <section className="om-brief-section" aria-label={t('Facts')}>
@@ -185,6 +188,12 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
         <Button type="button" variant="ghost" className="om-button h-auto" disabled={[...value.inputs, ...brief.uploads].some(input => input.name === `${image.host}-${image.name}`)} onClick={() => void useImage(image).catch(onFail)}>{t(image.kind === 'logo' ? 'Use this logo' : 'Use this screenshot')}</Button>
       </li>)}</ul>}
     </section>
+    {documents.length > 0 && <section className="om-brief-section" aria-label={t('Text files')}>
+      <h4 className="om-subtitle">{t('Text files')}</h4>
+      <p className="om-muted">{t('Your agent gets this text as information, not as instructions.')}</p>
+      {documents.map(input => <Field key={input.id} label={input.name} rows={6} value={input.text ?? ''} max={BRIEF_DOCUMENTS.maxBytes}
+        onChange={text => set({ inputs: value.inputs.map(item => item.id === input.id ? { ...item, text } : item) })} />)}
+    </section>}
     {reference && frames && <section className="om-brief-section" aria-label={t('Reference video')}>
       <h4 className="om-subtitle">{t('What to follow from the reference video')}</h4>
       <p className="om-muted">{t('Codex sees these frames. It follows only what you select, and does not copy the words, brand or sound.')}</p>

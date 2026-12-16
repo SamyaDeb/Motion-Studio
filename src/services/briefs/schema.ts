@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
-  BRIEF_FACT_KINDS, BRIEF_INPUT_ROLES, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, BRIEF_SCHEMA_VERSION, BRIEF_TRAITS,
-  MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES, type BriefAnalysisView, type BriefProvenance, type CreativeBrief,
+  BRIEF_DOCUMENTS, BRIEF_FACT_KINDS, BRIEF_INPUT_ROLES, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, BRIEF_SCHEMA_VERSION, BRIEF_TRAITS,
+  MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES, isPlainText, type BriefAnalysisView, type BriefProvenance, type CreativeBrief,
 } from '../../../shared/creative-brief.ts';
 import { CloudError } from '../../contracts/errors.ts';
 
@@ -32,6 +32,7 @@ const schema = z.strictObject({
     assetId: uuid.optional(),
     versionId: uuid.optional(),
     url: string(2_048).optional(),
+    text: string(BRIEF_DOCUMENTS.maxBytes).optional(),
     analysisId: uuid.optional(),
   })).max(MAX_BRIEF_INPUTS),
   websiteFacts: z.array(z.strictObject({ id, kind: z.enum(BRIEF_FACT_KINDS), text: string(L.fact), provenance })).max(L.facts),
@@ -61,11 +62,17 @@ export function parseBrief(value: unknown, analyses: readonly BriefAnalysisView[
   const ids = brief.inputs.map(input => input.id);
   if (new Set(ids).size !== ids.length) throw invalid('Two inputs have the same ID.');
   for (const input of brief.inputs) {
-    const website = input.role === 'website';
-    if (website ? !input.url || input.assetId || input.versionId : input.url || !input.assetId || !input.versionId) {
+    const { role, url, text, assetId, versionId } = input;
+    const matches = role === 'website' ? url && text === undefined && !assetId && !versionId
+      : role === 'document' ? text !== undefined && !url && !assetId && !versionId && !input.analysisId
+        : assetId && versionId && !url && text === undefined;
+    if (!matches) {
       throw invalid(`Input ${input.id} does not match its role.`);
     }
   }
+  const documents = brief.inputs.filter(input => input.role === 'document');
+  if (documents.length > BRIEF_DOCUMENTS.maxCount) throw invalid(`Use at most ${BRIEF_DOCUMENTS.maxCount} text files.`);
+  if (documents.some(input => !isPlainText(input.text!))) throw invalid('A text file contains characters that are not text.');
   if (brief.inputs.filter(input => input.role === 'website').length > MAX_BRIEF_WEBSITES) throw invalid(`Use at most ${MAX_BRIEF_WEBSITES} websites.`);
   for (const [role, rule] of Object.entries(BRIEF_ROLE_RULES)) {
     if (brief.inputs.filter(input => input.role === role).length > rule.maxCount) throw invalid(`Too many files are marked as ${role}.`);
