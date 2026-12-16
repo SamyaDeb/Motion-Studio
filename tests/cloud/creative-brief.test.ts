@@ -10,6 +10,7 @@ import { phase1Tools } from '../../shared/phase1-tools.ts';
 import type { AuthContext } from '../../src/contracts/auth.ts';
 import { CloudError } from '../../src/contracts/errors.ts';
 import { BriefService, type BriefAsset, type BriefProjects } from '../../src/services/briefs/service.ts';
+import { agentChildEnv } from '../../src/services/agent-runs/codex-runner.ts';
 import { agentFixture, memoryBriefStore } from './agent-run-fixture.ts';
 
 const auth = { workspaceId: randomUUID(), userId: randomUUID(), role: 'owner', scopes: ['projects:read'], authMode: 'dev', authMethod: 'dev_bypass' } as unknown as AuthContext;
@@ -288,7 +289,7 @@ describe('Creative brief — sources and authority', () => {
   });
 });
 
-describe('Creative brief — who can reach it', () => {
+describe('Creative brief — who can reach it', { skip: process.platform === 'win32' && 'The scripted Codex is a Unix script.' }, () => {
   it('is read by MCP as the approved copy only, and cannot be changed or approved there', async t => {
     const f = await agentFixture(t, 'save');
     const { projectId: id } = await f.newProject();
@@ -373,6 +374,12 @@ describe('Creative brief — who can reach it', () => {
     assert.deepEqual([again.status, again.body.projectId], [202, body.projectId]);
     assert.equal(f.pgClient.rows('projects').length, 2);
   });
+});
+
+it('gives Codex only what it needs to start, on either system', () => {
+  const env = { HOME: '/h', PATH: '/p', USERPROFILE: 'C:\\Users\\a', SystemRoot: 'C:\\Windows', DATABASE_URL: 'secret', S3_SECRET_ACCESS_KEY: 'secret', GENIFFY_API_KEY: 'secret' };
+  assert.deepEqual(agentChildEnv(env, undefined, 'darwin'), { HOME: '/h', PATH: '/p' });
+  assert.deepEqual(Object.keys(agentChildEnv(env, undefined, 'win32')).sort(), ['HOME', 'PATH', 'SystemRoot', 'USERPROFILE']);
 });
 
 it('a file keeps its own extension only when that does not turn a known type into a page', () => {

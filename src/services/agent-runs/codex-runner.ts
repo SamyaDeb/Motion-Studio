@@ -17,6 +17,8 @@ const STATUS_CACHE_MS = 20_000;
 
 /** Codex's own sign-in needs HOME; nothing else from the server environment, including app secrets, is passed on. */
 const CHILD_ENV = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'CODEX_HOME'] as const;
+/** Windows keeps the same things under other names, and no program starts there without SystemRoot. */
+const WINDOWS_CHILD_ENV = ['SystemRoot', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'TEMP', 'TMP'] as const;
 
 /**
  * Features a film does not need. The shell and sub-agents are off, so Codex can only use OpenMotion's tools.
@@ -44,9 +46,9 @@ const PROCESS_CONFIG = [
   'shell_environment_policy.inherit="none"',
 ];
 
-export function agentChildEnv(env: NodeJS.ProcessEnv, runToken?: string): NodeJS.ProcessEnv {
+export function agentChildEnv(env: NodeJS.ProcessEnv, runToken?: string, platform = process.platform): NodeJS.ProcessEnv {
   const child: NodeJS.ProcessEnv = {};
-  for (const name of CHILD_ENV) if (env[name]) child[name] = env[name];
+  for (const name of [...CHILD_ENV, ...platform === 'win32' ? WINDOWS_CHILD_ENV : []]) if (env[name]) child[name] = env[name];
   if (runToken) child[RUN_TOKEN_ENV] = runToken;
   return child;
 }
@@ -54,7 +56,7 @@ export function agentChildEnv(env: NodeJS.ProcessEnv, runToken?: string): NodeJS
 /** The executable comes from the server's own configuration or well-known locations, never from a request. */
 export async function findCodexExecutable(env: NodeJS.ProcessEnv = process.env, configured?: string): Promise<string | null> {
   const candidates = configured ? [configured] : [
-    ...(env.PATH ?? '').split(path.delimiter).filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, 'codex')),
+    ...(env.PATH ?? '').split(path.delimiter).filter(dir => path.isAbsolute(dir)).map(dir => path.join(dir, process.platform === 'win32' ? 'codex.exe' : 'codex')),
     '/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex',
     '/opt/homebrew/bin/codex',
     '/usr/local/bin/codex',
@@ -65,7 +67,8 @@ export async function findCodexExecutable(env: NodeJS.ProcessEnv = process.env, 
       const resolved = await realpath(candidate);
       const info = await stat(resolved);
       // A file anyone can rewrite is not the user's installed agent.
-      if (!info.isFile() || (info.mode & 0o002) !== 0) continue;
+      // Windows has no such bits: Node reports every file there as writable by everyone.
+      if (!info.isFile() || (process.platform !== 'win32' && (info.mode & 0o002) !== 0)) continue;
       await access(resolved, constants.X_OK);
       return candidate;
     } catch { /* Try the next location. */ }

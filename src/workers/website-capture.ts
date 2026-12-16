@@ -20,6 +20,13 @@ export interface CaptureDeps {
 }
 export interface RawCapture { url: string; facts: { kind: BriefFactKind; text: string }[]; logo: boolean; blocked: number; limited?: boolean }
 
+/** All that the capture process and its browser are told about this computer: where system programs are, and one empty folder. */
+export function closedEnv(directory: string, platform = process.platform, systemRoot = process.env.SystemRoot ?? 'C:\\Windows'): Record<string, string> {
+  return platform === 'win32'
+    ? { SystemRoot: systemRoot, PATH: `${systemRoot}\\System32`, USERPROFILE: directory, LOCALAPPDATA: directory, TEMP: directory, TMP: directory }
+    : { PATH: '/usr/bin:/bin', HOME: directory, TMPDIR: directory };
+}
+
 /** Runs in the page. Page scripts are off, so this reads the document exactly as it was downloaded and laid out. */
 function readPage(limit: number) {
   const clean = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
@@ -126,7 +133,7 @@ export async function captureWebsite(raw: string, directory: string, browserPath
   const browser = await puppeteer.launch({
     executablePath: browserPath, headless: true, timeout: 15_000,
     pipe: true, // No debugging port, and the browser ends with this process.
-    env: { HOME: directory, TMPDIR: directory, PATH: '/usr/bin:/bin' }, userDataDir: path.join(directory, 'profile'),
+    env: closedEnv(directory), userDataDir: path.join(directory, 'profile'),
     args: [`--proxy-server=http://127.0.0.1:${port}`, '--proxy-bypass-list=<-loopback>', '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
       '--disable-background-networking', '--disable-quic', '--disable-extensions', '--deny-permission-prompts',
       '--force-webrtc-ip-handling-policy=disable_non_proxied_udp'],
@@ -186,7 +193,7 @@ export async function runWebsiteCapture(url: string, workDir: string, browserPat
   const directory = path.join(workDir, 'site');
   await mkdir(directory, { mode: 0o700 });
   const { code } = await executeIsolated(process.execPath, [child, url, directory, browserPath], directory, {
-    env: { PATH: '/usr/bin:/bin', HOME: directory, TMPDIR: directory }, timeoutMs: WEBSITE_LIMITS.timeoutMs + 8_000, signal,
+    env: closedEnv(directory), timeoutMs: WEBSITE_LIMITS.timeoutMs + 8_000, signal,
   }).catch(error => { throw (error as { code?: string }).code === 'COMMAND_TIMEOUT' ? new BriefCheckError('TIMED_OUT') : error; });
   const file = path.join(directory, 'result.json');
   if ((await stat(file).catch(() => null))?.size! > 256 * 1024) throw new BriefCheckError('TOO_LARGE');
