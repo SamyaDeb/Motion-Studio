@@ -23,7 +23,7 @@ export interface BriefProjects {
   attach(auth: AuthContext, projectId: string, input: { assetId: string; versionId: string; name: string }): Promise<string>;
   /** A small copy of an image for the agent to look at. */
   imageForAgent(auth: AuthContext, assetId: string, versionId: string): Promise<string>;
-  analysisImage(workspaceId: string, analysisId: string, name: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
+  analysisImage(workspaceId: string, projectId: string, analysisId: string, name: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
 }
 
 export interface BriefServiceDeps {
@@ -180,7 +180,7 @@ export class BriefService {
       const frames = analysis?.workspaceId === auth.workspaceId ? analysis.result?.images.filter(image => image.kind === 'frame') ?? [] : [];
       if (frames.length === 0) throw new Error('The reference frames are missing');
       for (const frame of frames) {
-        const image = await this.deps.projects.analysisImage(auth.workspaceId, reference.analysisId, frame.name);
+        const image = await this.deps.projects.analysisImage(auth.workspaceId, projectId, reference.analysisId, frame.name);
         if (!image) throw new Error('A reference frame is missing');
         items.push({ type: 'text', text: `Reference video frame at ${frame.timeSec}s${frame.sceneChange ? ' (a new shot starts here)' : ''}:` },
           { type: 'image', url: `data:${image.mimeType};base64,${Buffer.from(image.bytes).toString('base64')}` });
@@ -236,7 +236,7 @@ export class BriefService {
     const row = await this.ownAnalysis(auth, projectId, id);
     // Only names the server recorded itself, so a request can never choose a storage key.
     const known = row.result?.images.some(image => image.name === name) && path.basename(name) === name;
-    const image = known ? await this.deps.projects.analysisImage(auth.workspaceId, row.id, name) : null;
+    const image = known ? await this.deps.projects.analysisImage(auth.workspaceId, projectId, row.id, name) : null;
     if (!image) throw new CloudError('NOT_FOUND', 'Image not found.', { status: 404, applied: false });
     return image;
   }

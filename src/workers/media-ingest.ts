@@ -18,6 +18,7 @@ import {
 import { and, eq, gt, sql } from 'drizzle-orm';
 import sharp, { type OverlayOptions } from 'sharp';
 import { resolveBrandAddresses } from '../../gateway/brand-network.ts';
+import { handleBriefCheckJob } from './brief-checks.ts';
 import { execute, pluginRoot } from '../../hyperframes.ts';
 import { verificationBinaries } from '../../scripts/verify-export.ts';
 import { MAX_ASSET_BYTES } from '../../shared/asset-limits.ts';
@@ -462,7 +463,7 @@ function toBlobMetadata(media: ProbedMediaInfo, extra: Partial<BlobMetadata> = {
   };
 }
 
-async function defaultRunFfmpegCommand(
+export async function defaultRunFfmpegCommand(
   binary: 'ffmpeg' | 'ffprobe',
   args: string[],
   cwd: string,
@@ -472,6 +473,15 @@ async function defaultRunFfmpegCommand(
   const bins = verificationBinaries();
   return execute(binary === 'ffmpeg' ? bins.ffmpeg : bins.ffprobe, args, cwd, timeoutMs, {}, signal);
 }
+
+/**
+ * An uploaded file may be a playlist or script in disguise. FFmpeg may read only that file, and only as plain media,
+ * so it can never be made to open another local file or an address.
+ */
+export const UNTRUSTED_MEDIA_ARGS = [
+  '-protocol_whitelist', 'file',
+  '-format_whitelist', 'mov,matroska,webm,wav,mp3,ogg,flac,aac,gif,image2,png_pipe,jpeg_pipe,webp_pipe',
+] as const;
 
 /**
  * Inspect media bytes using `ffprobe` + 1-frame `ffmpeg` decode check (matching `gateway/asset-probe.ts`
@@ -490,7 +500,7 @@ export async function probeMediaFile(
 
   const probe = await runCmd(
     'ffprobe',
-    ['-v', 'error', '-show_streams', '-show_format', '-of', 'json', filePath],
+    ['-v', 'error', ...UNTRUSTED_MEDIA_ARGS, '-show_streams', '-show_format', '-of', 'json', filePath],
     path.dirname(filePath),
     60_000,
   );
@@ -568,6 +578,7 @@ export async function probeMediaFile(
       '-xerror',
       '-err_detect',
       'explode',
+      ...UNTRUSTED_MEDIA_ARGS,
       '-i',
       filePath,
       '-map',
@@ -886,7 +897,7 @@ export async function safePublicHttpsFetchToFile(
   }
 }
 
-async function streamS3ObjectToFile(
+export async function streamS3ObjectToFile(
   storage: StoragePort,
   s3Key: string,
   destPath: string,
@@ -3455,6 +3466,9 @@ export async function processMediaIngestJob<K extends MediaIngestJobName>(
       return handleExtractAssetReadJob(deps, payload as MediaIngestPayloadMap['extract_asset_read']);
     case 'inline_video_preview':
       return handleInlineVideoPreviewJob(deps, payload as MediaIngestPayloadMap['inline_video_preview']);
+    case 'analyze_reference':
+    case 'capture_website':
+      return handleBriefCheckJob(deps, name, payload as MediaIngestPayloadMap['analyze_reference']);
     case 'generate_preview_proxy':
       return handleGeneratePreviewProxyJob(deps, payload as MediaIngestPayloadMap['generate_preview_proxy']);
   }

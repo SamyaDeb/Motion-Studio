@@ -50,8 +50,8 @@ export function createBriefProjects(deps: {
       const small = await sharp(source).rotate().resize({ width: AGENT_IMAGE_EDGE, height: AGENT_IMAGE_EDGE, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
       return `data:image/png;base64,${small.toString('base64')}`;
     },
-    async analysisImage(workspaceId, analysisId, name) {
-      const objectKey = briefAnalysisKey(workspaceId, analysisId, name);
+    async analysisImage(workspaceId, projectId, analysisId, name) {
+      const objectKey = briefAnalysisKey(workspaceId, projectId, analysisId, name);
       if (!await deps.storage.headObject(objectKey)) return null;
       return { bytes: await deps.storage.getObjectBuffer(objectKey, 8 * 1024 * 1024), mimeType: name.endsWith('.png') ? 'image/png' : 'image/jpeg' };
     },

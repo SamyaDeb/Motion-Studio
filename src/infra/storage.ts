@@ -174,11 +174,16 @@ export function derivedAssetKey(workspaceId: string, sha256: string, name: strin
 }
 
 /** Frames and pictures found by one brief check. They are not project files. */
-export function briefAnalysisKey(workspaceId: string, analysisId: string, name: string): string {
-  assertUuid(workspaceId, 'workspaceId');
+export function briefAnalysisKey(workspaceId: string, projectId: string, analysisId: string, name: string): string {
   assertUuid(analysisId, 'analysisId');
   assertSafeSegment(name, 'analysis image name');
-  return `workspaces/${workspaceId}/brief-analyses/${analysisId}/${name}`;
+  return `${projectBriefAnalysesPrefix(workspaceId, projectId)}${analysisId}/${name}`;
+}
+
+export function projectBriefAnalysesPrefix(workspaceId: string, projectId: string): string {
+  assertUuid(workspaceId, 'workspaceId');
+  assertUuid(projectId, 'projectId');
+  return `workspaces/${workspaceId}/brief-analyses/${projectId}/`;
 }
 
 export function compThumbnailKey(workspaceId: string, projectId: string, key: string): string {

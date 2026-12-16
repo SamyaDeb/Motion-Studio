@@ -178,7 +178,7 @@ export function briefSections({ revision, brief }: Pick<ApprovedBrief, 'revision
     .map(({ role, name, notes, path, mimeType }) => ({ role, path, mimeType, name, ...(notes && { notes }) }));
   const reference = brief.inputs.find(input => input.role === 'reference');
   const traits = brief.referenceObservations.filter(item => item.follow)
-    .map(({ trait, text, frames, certainty }) => ({ trait, text, certainty, ...(frames.length && { frameSeconds: frames }) }));
+    .map(({ trait, text, frames, certainty }) => ({ trait, text: text || 'Not measured. Judge it from the frames.', certainty, ...(frames.length && { frameSeconds: frames }) }));
   return {
     request: brief.prompt,
     brief: Object.keys(own).length ? block('approved_brief', `Revision ${revision}, approved by the person. The request above wins.`, own) : null,
