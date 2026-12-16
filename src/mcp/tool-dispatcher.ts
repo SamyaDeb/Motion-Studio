@@ -264,6 +264,10 @@ export class McpToolDispatcher {
     );
   }
 
+  noteGuideOpened(auth: AuthContext, uri: string): void {
+    if (auth.agentRun) this.agentRunGrants?.noteOpened(auth.agentRun.runId, uri);
+  }
+
   async dispatch(
     rawToolName: string,
     rawArgs: unknown,

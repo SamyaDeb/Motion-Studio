@@ -1,4 +1,5 @@
 import type { AgentMemoryStatus, RecalledPreference } from './agent-runs.ts';
+import type { FilmRoute } from './film-route.ts';
 import { isPlainText } from './creative-brief.ts';
 
 export const MAX_MEMORY_SENTENCE = 300;
@@ -32,7 +33,7 @@ export interface MemoryView {
   removing: number;
 }
 /** The text for another agent, built by the server from the same parts as a Codex run. */
-export interface HandoffView { text: string; memory: AgentMemoryStatus; recalled: RecalledPreference[] }
+export interface HandoffView { text: string; route: FilmRoute; memory: AgentMemoryStatus; recalled: RecalledPreference[] }
 
 /** Exactly what will be saved: one line of plain text, or null when it cannot be used. */
 export function memorySentence(value: unknown): string | null {

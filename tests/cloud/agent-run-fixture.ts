@@ -46,6 +46,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       return true;
     },
     async setMemory(id, status, recalled) { Object.assign(rows.get(id)!, { memoryStatus: status, recalled }); },
+    async setGuides(id, guides) { Object.assign(rows.get(id)!, { guides }); },
     async appendEvent(id, event) { events.set(id, [...events.get(id) ?? [], event]); },
     eventsAfter: async (id, seq) => (events.get(id) ?? []).filter(event => event.seq > seq),
     lastSeq: async id => events.get(id)?.at(-1)?.seq ?? 0,
@@ -161,6 +162,8 @@ const turns = {
   async 'save-missing-script'() { await save(film('HELLO').replace(/https:[^"]*gsap[^"]*/, 'assets/gsap.min.js')); finish('completed'); },
   async 'save-nested'() { await save(film('HELLO').replace(/<h1([^>]*)>(.*?)<\\/h1>/, '<section$1><div><h1>$2</h1><p>More</p></div></section>')); finish('completed'); },
   async 'save-letter-spacing'() { await save(film('HELLO').replace('x: 100,', "letterSpacing: '0.2em',")); finish('completed'); },
+  async 'read-guides'() { for (const uri of ['openmotion://workflow/director/start', 'openmotion://workflow/production/typography', 'openmotion://workflow/production/nothing'])
+    await mcp('resources/read', { uri }); await save(film('HELLO')); finish('completed'); },
   async 'save-same'() { finish('completed'); },
   async 'save-unasked'() { await save(film('SNEAKY'), { ask: false }); finish('completed'); },
   async 'reuse-approval'() { await save(film('ONE')); await save(film('TWO'), { ask: false, requestId: 'save-2' }); finish('completed'); },

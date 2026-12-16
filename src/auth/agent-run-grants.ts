@@ -12,6 +12,7 @@ interface Grant {
   revoked: boolean;
   approvedSaves: number;
   inFlight: number;
+  readonly opened: Set<string>;
   idle: (() => void)[];
 }
 
@@ -41,7 +42,7 @@ export class AgentRunGrants {
         agentRun: { runId: input.runId, projectId: input.projectId },
       },
       expiresAt: Date.now() + input.ttlMs,
-      revoked: false, approvedSaves: 0, inFlight: 0, idle: [],
+      revoked: false, approvedSaves: 0, inFlight: 0, idle: [], opened: new Set(),
     };
     this.byHash.set(grant.tokenHash, grant);
     this.byRun.set(input.runId, grant);
@@ -62,6 +63,10 @@ export class AgentRunGrants {
     const grant = this.byRun.get(runId);
     if (this.live(grant)) grant.approvedSaves += 1;
   }
+
+  /** Remembers a guide the run opened, for the record of what it really read. */
+  noteOpened(runId: string, uri: string): void { this.byRun.get(runId)?.opened.add(uri); }
+  opened(runId: string): string[] { return [...this.byRun.get(runId)?.opened ?? []]; }
 
   /** Holds the grant open for one tool call, so `revoke` can wait for a write already in progress. */
   enter(runId: string, call: { save: boolean }): () => void {

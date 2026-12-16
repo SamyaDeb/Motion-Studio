@@ -1,3 +1,5 @@
+import type { FilmRoute, RunGuide } from './film-route.ts';
+
 /** Contract between the local agent bridge and Studio. Starting or approving a run is never an MCP tool. */
 export const AGENT_RUN_STATES = [
   'queued', 'running', 'awaiting_approval', 'validating', 'succeeded', 'failed', 'cancelled', 'interrupted',
@@ -71,6 +73,9 @@ export interface AgentRunView {
   prompt: string;
   /** The person's correction, when this run changed a finished film. Null when it made the film. */
   change: string | null;
+  /** Which guidance it used. Null only for runs older than routing. */
+  route: FilmRoute | null;
+  guides: RunGuide[];
   /** Exactly what this run was given from memory, without anything forgotten since. */
   recalled: RecalledPreference[];
   /** The version this run started from, so the person can go back to it. */

@@ -48,7 +48,7 @@ it('keeps preferences, deletions, run records and film decisions consistent', { 
 
     await briefs.save({ workspaceId, projectId }, 0, emptyBrief('A film'));
     await briefs.approve({ workspaceId, projectId }, 1, emptyBrief('A film'), userId);
-    const run = (await runs.create({ workspaceId, userId, projectId, requestId: randomUUID(), briefRevision: 1, prompt: 'A film', changeRequest: null, memoryEnabled: true, baseVersionId: randomUUID(), baseRevision: 'a'.repeat(64) }))!;
+    const run = (await runs.create({ workspaceId, userId, projectId, requestId: randomUUID(), briefRevision: 1, prompt: 'A film', changeRequest: null, route: 'original' as const, guides: [], memoryEnabled: true, baseVersionId: randomUUID(), baseRevision: 'a'.repeat(64) }))!;
     assert.deepEqual(run.recalled, []);
     const [bouncy, logo] = (await mine()).map(item => item.id);
     const given = [{ preferenceId: bouncy, text: 'a' }, { preferenceId: logo, text: 'b "quoted"' }, { preferenceId: logo, text: 'c' }];

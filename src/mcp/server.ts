@@ -185,6 +185,7 @@ export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOpti
       templatePresentation,
       publicOrigin: options.publicOrigin,
     });
+    options.dispatcher.noteGuideOpened(options.auth, request.params.uri);
     return { contents: [content] };
   });
 

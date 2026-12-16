@@ -344,7 +344,7 @@ describe('Agent runs — restart', () => {
     assert.equal(refused.status, 503, 'no run may start before recovery');
     const project = (await next.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
     const orphan = (await next.store.create({ workspaceId: next.config.DEV_WORKSPACE_ID, userId: next.config.DEV_USER_ID, projectId: project.projectId,
-      requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+      requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, route: 'original' as const, guides: [], memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
     await next.store.transition(orphan.id, 'queued', 'running');
     await next.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
     const auth = { workspaceId: orphan.workspaceId, userId: orphan.userId, role: 'owner', scopes: ['projects:read', 'projects:write'], authMode: 'dev', authMethod: 'dev_bypass' } as const;
@@ -363,7 +363,7 @@ describe('Agent runs — restart', () => {
       const f = await agentFixture(t, 'wait', { open: false });
       const project = (await f.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
       const orphan = (await f.store.create({ workspaceId: f.config.DEV_WORKSPACE_ID, userId: f.config.DEV_USER_ID, projectId: project.projectId,
-        requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+        requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, route: 'original' as const, guides: [], memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
       await f.store.transition(orphan.id, 'queued', 'running');
       await f.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
       const res = await fetch(`${f.origin}/motion-api/agent-runs/${orphan.id}/events`, { signal: AbortSignal.timeout(5_000) });

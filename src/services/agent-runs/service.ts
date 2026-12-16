@@ -4,7 +4,8 @@ import {
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
   MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs.ts';
-import { claudeCodeBrief, isPlainText, type ApprovedBrief, type RunRequest } from '../../../shared/creative-brief.ts';
+import { claudeCodeBrief, emptyBrief, isPlainText, type ApprovedBrief, type CreativeBrief, type RunRequest } from '../../../shared/creative-brief.ts';
+import { filmRoute } from '../../../shared/film-route.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
@@ -13,6 +14,7 @@ import type { Logger } from '../../infra/logger.ts';
 import type { HandoffView } from '../../../shared/memory.ts';
 import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
+import { routeGuides, withOpened } from './guides.ts';
 import { runInstructions } from './prompt.ts';
 import type { AgentRunRow, AgentRunStore } from './store.ts';
 
@@ -57,6 +59,7 @@ interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): v
 
 interface LiveRun {
   readonly row: AgentRunRow;
+  readonly brief: CreativeBrief;
   readonly auth: AuthContext;
   state: AgentRunState;
   seq: number;
@@ -84,7 +87,7 @@ function invalid(message: string): CloudError {
 function view(row: AgentRunRow): AgentRunView {
   return {
     id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
-    change: row.changeRequest, recalled: row.recalled, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
+    change: row.changeRequest, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
@@ -193,11 +196,13 @@ export class AgentRunService {
     if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
     if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
     const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
+    const route = filmRoute(brief, input.change !== null);
+    const guides = await routeGuides(route);
     // Read after the brief's files are in place, so undoing a run keeps them.
     const base = await this.deps.projects.current(auth, input.projectId);
     const row = await this.deps.store.create({
       workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
-      briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
+      briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, memoryEnabled: input.memory, route, guides, baseVersionId: base.versionId, baseRevision: base.revision,
     });
     if (!row) {
       // Either a concurrent duplicate of this request, or the project is already being changed.
@@ -205,7 +210,7 @@ export class AgentRunService {
       if (duplicate) return view(this.owned(duplicate, auth));
       throw this.busy();
     }
-    const run = this.track(row, 0);
+    const run = this.track(row, 0, brief);
     run.done = this.execute(run).catch(error => {
       this.deps.logger.error('Agent run could not be settled', { runId: row.id, error });
     }).finally(() => { this.live.delete(row.id); });
@@ -224,7 +229,7 @@ export class AgentRunService {
     const text = claudeCodeBrief(input.projectId, approved, {
       change: input.change, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
     });
-    return { text, memory: status, recalled };
+    return { text, route: filmRoute(approved.brief, input.change !== null), memory: status, recalled };
   }
 
   async cancel(auth: AuthContext, id: string): Promise<AgentRunView> {
@@ -310,9 +315,9 @@ export class AgentRunService {
     return () => { stopped = true; clearTimeout(timer); };
   }
 
-  private track(row: AgentRunRow, seq: number): LiveRun {
+  private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief()): LiveRun {
     const run: LiveRun = {
-      row, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
+      row, brief, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
       approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
@@ -420,7 +425,7 @@ export class AgentRunService {
       });
       outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
         runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
-        instructions: runInstructions(row.projectId, row.changeRequest !== null), input,
+        instructions: runInstructions(row.projectId, run.brief, row.changeRequest !== null), input,
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),
@@ -429,8 +434,11 @@ export class AgentRunService {
       this.deps.logger.error('Agent run failed', { runId: row.id, error });
       outcome = { status: 'failed', error: 'SERVER_ERROR' };
     }
+    const opened = this.deps.grants.opened(row.id);
     // From here the agent can no longer change the project, so the result below is final.
     await this.deps.grants.revoke(row.id);
+    await withOpened(row.guides, opened).then(guides => this.deps.store.setGuides(row.id, guides))
+      .catch(error => { this.deps.logger.warn('The guides a run opened could not be stored', { runId: row.id, error }); });
     if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
     if (outcome.status === 'failed') return this.finish(run, 'failed', outcome.error);
     if (outcome.status === 'interrupted') return this.finish(run, 'failed', 'AGENT_STOPPED');

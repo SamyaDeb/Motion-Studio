@@ -14,7 +14,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, recalled: [], baseVersionId: 'v1', state: 'queued', memory: 'pending',
+const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, route: 'original', guides: [], recalled: [], baseVersionId: 'v1', state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
 const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
@@ -97,7 +97,7 @@ beforeEach(() => {
       else if (method === 'DELETE') memory = { ...memory, decisions: [] };
       return reply(memory);
     }
-    if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
+    if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, route: 'original', memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
     if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
@@ -148,6 +148,7 @@ describe('AgentCreatePanel', () => {
     expect(body).toMatchObject({ projectId: 'project-2', briefRevision: 1, memory: false });
     expect(host.textContent).toContain('Waiting to start');
     expect(host.querySelector('.om-agent-steps')).toBeNull();
+    expect(host.textContent).toContain('Planned as an original film from your request.');
     expect(host.textContent).not.toMatch(/\d+\s*%/);
     await emit({ type: 'state', state: 'running' }, { type: 'activity', activity: 'reading_project' });
     expect(host.querySelector('[aria-current="step"]')!.textContent).toContain('Looking at the project');

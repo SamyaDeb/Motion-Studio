@@ -14,7 +14,7 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
   const [workspaceId, userId, session, projectId, otherProject] = Array.from({ length: 5 }, () => randomUUID());
   const store = createAgentRunStore(db);
   const baseVersionId = randomUUID();
-  const input = (project = projectId) => ({ workspaceId, userId, projectId: project, requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, memoryEnabled: true, baseVersionId, baseRevision: 'a'.repeat(64) });
+  const input = (project = projectId) => ({ workspaceId, userId, projectId: project, requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, route: 'original' as const, guides: [], memoryEnabled: true, baseVersionId, baseRevision: 'a'.repeat(64) });
   try {
     await pool.query('INSERT INTO users(id,oidc_sub,display_name) VALUES ($1,$2,$2)', [userId, userId]);
     await pool.query('INSERT INTO workspaces(id,slug,name,owner_user_id) VALUES ($1,$2,$2,$3)', [workspaceId, workspaceId, userId]);
@@ -37,6 +37,9 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
     const starts = await Promise.all([store.transition(run.id, 'queued', 'running'), store.transition(run.id, 'queued', 'running')]);
     assert.deepEqual(starts.sort(), [false, true]);
     await store.setMemory(run.id, 'empty', []);
+    const guides = [{ id: 'openmotion://engine/SKILL.md', version: 'a1', named: true, opened: true }];
+    await store.setGuides(run.id, guides);
+    assert.deepEqual([(await store.get(run.id))!.route, (await store.get(run.id))!.guides], ['original', guides]);
     for (const seq of [1, 2, 3]) await store.appendEvent(run.id, { type: 'memory', status: 'empty', seq, at: new Date().toISOString() });
     await assert.rejects(store.appendEvent(run.id, { type: 'cancel_requested', seq: 3, at: new Date().toISOString() }));
     assert.deepEqual((await store.eventsAfter(run.id, 1)).map(event => [event.seq, event.type]), [[2, 'memory'], [3, 'memory']]);

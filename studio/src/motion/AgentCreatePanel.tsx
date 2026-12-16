@@ -5,6 +5,7 @@ import {
   type AgentRunError, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
 import { BRIEF_LIMITS, type BriefProblem, type BriefView } from '../../../shared/creative-brief';
+import type { FilmRoute } from '../../../shared/film-route';
 import type { HandoffView } from '../../../shared/memory';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
@@ -54,6 +55,10 @@ const ROLLBACKS: Record<AgentRunRollback, string | null> = {
   kept_newer_changes: 'The project was changed during this run, so those newer changes were kept.',
   failed: 'The unfinished changes could not be undone. Open the project and restore an earlier version from its history.',
 };
+const ROUTES: Record<FilmRoute, string> = {
+  original: 'Planned as an original film from your request.', reference: 'Guided by what you chose to follow in your reference video.',
+  template: 'Built from the template you chose.', change: 'Changes your finished film and keeps the rest.',
+};
 function RunView({ progress, run, connected, starting, onCancel, onDecide, onChange, onHandoff, onFail, onClose, children }: {
   progress: AgentRunProgress; run: AgentRunView; connected: boolean; starting: boolean;
   onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>;
@@ -74,6 +79,7 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
       {error && <p>{t(error)}</p>}
       {rollback && <p className="om-muted">{t(rollback)}</p>}
     </div>
+    {run.route && <p className="om-muted">{t(ROUTES[run.route])}</p>}
     {approval
       ? <section className="om-card om-card-stack om-agent-approval" aria-label={t('Allow Codex to save this change?')}>
           <h4 className="om-subtitle">{t('Allow Codex to save this change?')}</h4>
@@ -138,6 +144,7 @@ function ClaudeCodeView({ project, onClose, onCopied, children }: { project: Han
         ? 'Open the film to check it. Claude Code may still be working.'
         : 'Paste this into Claude Code, connected to OpenMotion. Progress and cancelling stay in Claude Code; this page only checks for a saved version.')}</p>
     </div>
+    <p className="om-muted">{t(ROUTES[project.route])}</p>
     <div className="om-field"><textarea readOnly rows={8} value={brief} aria-label={t('Request for Claude Code')} /></div>
     <GivenFromMemory status={project.memory} recalled={project.recalled} />
     {saved && children}

@@ -3,6 +3,7 @@ import {
   ACTIVE_AGENT_RUN_STATES, canTransitionAgentRun,
   type AgentMemoryStatus, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState,
 } from '../../../shared/agent-runs.ts';
+import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
 import type { Database } from '../../db/client.ts';
 import { asInsert, asUpdate } from '../../db/helpers.ts';
@@ -20,6 +21,8 @@ export interface NewAgentRun {
   readonly briefRevision: number;
   readonly changeRequest: string | null;
   readonly memoryEnabled: boolean;
+  readonly route: FilmRoute;
+  readonly guides: RunGuide[];
   readonly baseVersionId: string;
   readonly baseRevision: string;
 }
@@ -41,6 +44,7 @@ export interface AgentRunStore {
   /** Applies only if the stored state is still `from`, so a finished run can never change. */
   transition(id: string, from: AgentRunState, to: AgentRunState, patch?: AgentRunPatch): Promise<boolean>;
   setMemory(id: string, status: AgentMemoryStatus, recalled: RecalledPreference[]): Promise<void>;
+  setGuides(id: string, guides: RunGuide[]): Promise<void>;
   appendEvent(runId: string, event: AgentRunEvent): Promise<void>;
   eventsAfter(runId: string, seq: number): Promise<AgentRunEvent[]>;
   lastSeq(runId: string): Promise<number>;
@@ -82,6 +86,7 @@ export function createAgentRunStore(db: Database): AgentRunStore {
     async setMemory(id, memoryStatus, recalled) {
       await db.update(agentRuns).set(asUpdate(agentRuns, { memoryStatus, recalled })).where(eq(agentRuns.id, id));
     },
+    async setGuides(id, guides) { await db.update(agentRuns).set(asUpdate(agentRuns, { guides })).where(eq(agentRuns.id, id)); },
     async appendEvent(runId, { seq, at, ...body }) {
       await db.insert(agentRunEvents).values({ runId, seq, at: new Date(at), body });
     },

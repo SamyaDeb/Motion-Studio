@@ -5,6 +5,7 @@ import {
 import type {
   AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState,
 } from '../../../shared/agent-runs.ts';
+import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { workspaces } from './auth.ts';
 import { projectBriefVersions } from './briefs.ts';
 import { projects } from './projects.ts';
@@ -28,6 +29,9 @@ export const agentRuns = pgTable(
     memoryStatus: varchar('memory_status', { length: 16 }).$type<AgentMemoryStatus>().notNull().default('pending'),
     /** The approved brief this run was built from. Null only for runs older than briefs. */
     briefRevision: integer('brief_revision'),
+    /** Which guidance the approved brief called for, and the exact texts. Null for runs older than routing. */
+    route: varchar('route', { length: 16 }).$type<FilmRoute>(),
+    guides: jsonb('guides').$type<RunGuide[]>().notNull().default([]),
     baseVersionId: uuid('base_version_id').notNull(),
     baseRevision: varchar('base_revision', { length: 64 }).notNull(),
     resultVersionId: uuid('result_version_id'),
