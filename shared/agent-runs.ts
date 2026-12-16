@@ -78,6 +78,8 @@ export interface AgentBridgeStatus {
   problem: 'NOT_INSTALLED' | 'SIGN_IN_REQUIRED' | 'UNAVAILABLE' | null;
   version: string | null;
   memoryAvailable: boolean;
+  /** Whether this server may read a public website into a brief. */
+  websiteCapture: boolean;
 }
 
 /**

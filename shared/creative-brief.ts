@@ -115,8 +115,6 @@ export interface BriefView {
   draft: CreativeBrief;
   approved: ApprovedBrief | null;
   analyses: BriefAnalysisView[];
-  /** False when this server may not read websites. */
-  websiteCapture: boolean;
 }
 
 /** What an agent may see: the approved copy only, and whether the person has since started changing it. */
@@ -170,8 +168,8 @@ export function briefSections({ revision, brief }: Pick<ApprovedBrief, 'revision
     ...(brief.styleTags.length && { style: brief.styleTags }), ...(brief.pace !== 'auto' && { pace: brief.pace }),
     ...(brief.brandRules && { brandRules: brief.brandRules }), ...(brief.avoid.length && { avoid: brief.avoid }),
   };
-  const typedFacts = brief.websiteFacts.filter(fact => fact.provenance.source === 'user').map(({ kind, text }) => ({ kind, text }));
-  const foundFacts = brief.websiteFacts.flatMap(({ kind, text, provenance }) => provenance.source === 'user' ? []
+  const typedFacts = brief.websiteFacts.filter(fact => fact.provenance.source === 'user' && fact.text.trim()).map(({ kind, text }) => ({ kind, text }));
+  const foundFacts = brief.websiteFacts.flatMap(({ kind, text, provenance }) => provenance.source === 'user' || !text.trim() ? []
     : [{ kind, text, from: provenance.url ?? provenance.source, ...(provenance.edited && { correctedByPerson: true }) }]);
   const own = { ...choices, ...(typedFacts.length && { facts: typedFacts }) };
   const files = brief.inputs.filter(input => input.path)

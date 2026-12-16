@@ -1,0 +1,216 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, removeInput,
+  type ApprovedBrief, type BriefAnalysisView, type BriefInputRole, type BriefView, type CreativeBrief,
+} from '../../../shared/creative-brief';
+import { assetVersion } from '../../../shared/asset-library';
+import { uploadLibraryAsset } from './assetClient';
+import { AssetUploadError, type AssetUploadReason } from './assetUploadError';
+import { motionApi } from './useWorkspace';
+
+const STORED = 'om-creative-brief';
+export type FileRole = Exclude<BriefInputRole, 'website'>;
+
+/** What this page last typed, kept in the browser so an error or reload loses nothing. */
+interface Local {
+  /** Names the project request, so repeating it after a lost answer cannot create a second project. */
+  requestId: string;
+  projectId: string | null;
+  versionId: string | null;
+  revision: number;
+  brief: CreativeBrief;
+  dirty: boolean;
+}
+export interface Upload { id: string; name: string; role: FileRole; file: File; status: 'uploading' | 'failed'; reason?: AssetUploadReason }
+
+const fresh = (): Local => ({ requestId: crypto.randomUUID(), projectId: null, versionId: null, revision: 0, brief: emptyBrief(), dirty: false });
+function stored(): Local {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORED) ?? 'null') as Partial<Local> | null;
+    if (saved?.brief && saved.requestId) return { ...fresh(), ...saved, brief: { ...emptyBrief(), ...saved.brief } };
+  } catch { /* Unreadable or not allowed. */ }
+  return fresh();
+}
+
+/** Drawn by the browser as a picture, which runs no scripts and loads nothing. The server accepts no SVG at all. */
+export async function svgToPng(file: File): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    const scale = 1024 / Math.max(image.naturalWidth || 1024, image.naturalHeight || 1024);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.naturalWidth || 1024) * scale));
+    canvas.height = Math.max(1, Math.round((image.naturalHeight || 1024) * scale));
+    canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('empty');
+    return new File([blob], file.name.replace(/\.svg$/i, '') + '.png', { type: 'image/png' });
+  } catch {
+    throw new AssetUploadError('rejected', 'unreadable');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+export const checkImageUrl = (projectId: string, checkId: string, name: string) =>
+  `/motion-api/projects/${encodeURIComponent(projectId)}/brief/checks/${encodeURIComponent(checkId)}/images/${encodeURIComponent(name)}`;
+
+export function useBrief() {
+  const [local, setLocal] = useState<Local>(stored);
+  const [approved, setApproved] = useState<ApprovedBrief | null>(null);
+  const [checks, setChecks] = useState<BriefAnalysisView[]>([]);
+  const [uploads, setUploads] = useState<Upload[]>([]);
+  /** Somebody saved this brief elsewhere. The person chooses which one to keep. */
+  const [other, setOther] = useState<BriefView | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const now = useRef(local);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const uploadsNow = useRef<Upload[]>([]);
+
+  const put = useCallback((next: Local) => {
+    now.current = next;
+    setLocal(next);
+    try { localStorage.setItem(STORED, JSON.stringify(next)); } catch { /* Kept in memory. */ }
+  }, []);
+  const putUploads = useCallback((change: (items: Upload[]) => Upload[]) => setUploads(uploadsNow.current = change(uploadsNow.current)), []);
+
+  const update = useCallback((change: (brief: CreativeBrief) => CreativeBrief) => {
+    const brief = change(now.current.brief);
+    if (brief !== now.current.brief) put({ ...now.current, brief, dirty: true });
+  }, [put]);
+
+  /** Take in a fresh copy from the server. Unsaved typing always stays. */
+  const receive = useCallback((view: BriefView) => {
+    if (view.projectId !== now.current.projectId) return;
+    setApproved(view.approved);
+    setChecks(view.analyses);
+    if (!now.current.dirty && view.revision >= now.current.revision) put({ ...now.current, revision: view.revision, brief: view.revision ? view.draft : now.current.brief });
+    // Show finished checks by adding what they found to the draft.
+    update(brief => brief.inputs.reduce((result, input) => {
+      const latest = view.analyses.find(item => item.inputId === input.id);
+      return latest ? mergeAnalysis(result, latest) : result;
+    }, brief));
+  }, [put, update]);
+
+  const url = (path = '') => `/projects/${encodeURIComponent(now.current.projectId!)}/brief${path}`;
+  const send = <T,>(path: string, body: unknown, method = 'POST') =>
+    motionApi<T>(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  const refresh = useCallback(async () => {
+    const { projectId } = now.current;
+    if (!projectId) return;
+    try { receive(await motionApi<BriefView>(url())); } catch (error) {
+      if ((error as { status?: number }).status !== 404 || now.current.projectId !== projectId) return;
+      // The project is gone. Keep what was typed and start a new one; its website and video checks went with it.
+      const { brief } = now.current;
+      put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.map(({ analysisId: _, ...input }) => input),
+        websiteFacts: brief.websiteFacts.filter(fact => fact.provenance.source === 'user'), referenceObservations: [] } });
+      setChecks([]); setApproved(null);
+    }
+  }, [put, receive]);
+
+  /** Saves run one after another, so two quick edits cannot conflict with each other. */
+  const save = useCallback((): Promise<void> => {
+    const work = async () => {
+      if (!now.current.projectId) {
+        const title = now.current.brief.prompt.replace(/\s+/g, ' ').trim().slice(0, 60) || 'New film';
+        const project = await send<{ projectId: string; versionId: string }>('/projects', { title, projectType: 'natural_language', requestId: `brief-${now.current.requestId}` });
+        put({ ...now.current, projectId: project.projectId, versionId: project.versionId, revision: 0, dirty: true });
+      }
+      if (!now.current.dirty) return;
+      const { brief, revision } = now.current;
+      try {
+        const view = await send<BriefView>(url(), { baseRevision: revision, brief }, 'PUT');
+        const unchanged = now.current.brief === brief;
+        put({ ...now.current, revision: view.revision, dirty: !unchanged, ...(unchanged && { brief: view.draft }) });
+        receive(view);
+        setSaveFailed(false);
+      } catch (error) {
+        if ((error as { code?: string }).code === 'VERSION_CONFLICT') setOther(await motionApi<BriefView>(url()));
+        else setSaveFailed(true);
+        throw error;
+      }
+    };
+    const run = queue.current.catch(() => {}).then(work);
+    queue.current = run;
+    return run;
+  }, [put, receive]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!local.dirty || !local.projectId || other) return;
+    const timer = setTimeout(() => void save().catch(() => {}), 800);
+    return () => clearTimeout(timer);
+  }, [local, other, save]);
+
+  const checking = checks.some(check => check.status === 'processing' && local.brief.inputs.some(input => input.id === check.inputId));
+  useEffect(() => {
+    if (!checking) return;
+    const timer = setInterval(() => void refresh(), 1_500);
+    return () => clearInterval(timer);
+  }, [checking, refresh]);
+
+  const check = useCallback(async (inputId: string) => {
+    await save();
+    receive(await send<BriefView>(url(`/inputs/${encodeURIComponent(inputId)}/check`), { revision: now.current.revision }));
+  }, [receive, save]);
+
+  const cancelCheck = useCallback(async (checkId: string) => {
+    receive(await send<BriefView>(url(`/checks/${encodeURIComponent(checkId)}/cancel`), {}));
+  }, [receive]);
+
+  /** Uses the normal library upload. The server decides what the file really is. */
+  const upload = useCallback(async (item: Upload) => {
+    putUploads(items => [...items.filter(other => other.id !== item.id), { ...item, status: 'uploading', reason: undefined }]);
+    let added = false;
+    try {
+      const svg = item.file.type === 'image/svg+xml' || /\.svg$/i.test(item.file.name);
+      if (svg && !['logo', 'image', 'screenshot'].includes(item.role)) throw new AssetUploadError('rejected', 'unsupported');
+      if (item.file.size > BRIEF_ROLE_RULES[item.role].maxBytes) throw new AssetUploadError('rejected', 'size');
+      const asset = await uploadLibraryAsset(svg ? await svgToPng(item.file) : item.file);
+      const version = assetVersion(asset);
+      if (!version || !BRIEF_ROLE_RULES[item.role].mimeTypes.includes(version.mimeType)) throw new AssetUploadError('rejected', 'unsupported');
+      if (!uploadsNow.current.some(other => other.id === item.id)) return; // Removed while it was uploading.
+      update(brief => ({ ...brief, inputs: [...brief.inputs, { id: item.id, role: item.role, name: item.name, notes: '', assetId: asset.id, versionId: version.id }] }));
+      added = true;
+    } catch (error) {
+      putUploads(items => items.map(other => other.id === item.id ? { ...other, status: 'failed', reason: error instanceof AssetUploadError ? error.reason : undefined } : other));
+      return;
+    }
+    putUploads(items => items.filter(other => other.id !== item.id));
+    if (added && item.role === 'reference') await check(item.id);
+  }, [check, putUploads, update]);
+
+  const remove = useCallback((id: string) => {
+    putUploads(items => items.filter(item => item.id !== id));
+    update(brief => removeInput(brief, id));
+  }, [putUploads, update]);
+
+  const approve = useCallback(async (): Promise<{ projectId: string; approved: ApprovedBrief }> => {
+    await save();
+    const { projectId, revision } = now.current;
+    const view = approved?.revision === revision ? null : await send<BriefView>(url('/approve'), { revision });
+    if (view) receive(view);
+    return { projectId: projectId!, approved: view?.approved ?? approved! };
+  }, [approved, receive, save]);
+
+  const resolve = useCallback((keep: 'mine' | 'other') => {
+    if (!other) return;
+    if (keep === 'other') put({ ...now.current, brief: other.draft, revision: other.revision, dirty: false });
+    else put({ ...now.current, revision: other.revision, dirty: true });
+    setOther(null);
+    receive(other);
+  }, [other, put, receive]);
+
+  const reset = useCallback(() => {
+    put(fresh());
+    setApproved(null); setChecks([]); putUploads(() => []); setOther(null); setSaveFailed(false);
+  }, [put, putUploads]);
+
+  const isApproved = !local.dirty && Boolean(approved) && approved!.revision === local.revision;
+  return useMemo(() => ({
+    brief: local.brief, projectId: local.projectId, versionId: local.versionId, checks, uploads, other, saveFailed, isApproved,
+    update, save, check, cancelCheck, upload, remove, approve, resolve, reset,
+  }), [local, checks, uploads, other, saveFailed, isApproved, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
+}
+export type BriefController = ReturnType<typeof useBrief>;

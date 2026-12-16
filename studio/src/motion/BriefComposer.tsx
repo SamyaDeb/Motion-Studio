@@ -1,0 +1,216 @@
+import { Button } from 'open-design-ui/button';
+import { IconButton } from 'open-design-ui/icon-button';
+import { useId, useRef, useState, type ReactNode } from 'react';
+import {
+  BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
+  type BriefAnalysisError, type BriefAnalysisView, type BriefInput, type BriefTrait, type CreativeBrief,
+} from '../../../shared/creative-brief';
+import { Checkbox } from '../components/ui/Checkbox';
+import { Select } from '../components/ui/Select';
+import { useI18n } from '../i18n/I18n';
+import { RemixIcon } from '../icons/RemixIcons';
+import type { AssetUploadReason } from './assetUploadError';
+import { checkImageUrl, type BriefController, type FileRole, type Upload } from './useBrief';
+
+const IMAGE_ROLES = { logo: 'Logo', image: 'Image', screenshot: 'Screenshot' } as const;
+const ROLE_LABELS: Record<BriefInput['role'], string> = { ...IMAGE_ROLES, footage: 'Footage', audio: 'Audio', reference: 'Reference video', website: 'Website' };
+const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: 'image-line', screenshot: 'image-line', footage: 'film-line', audio: 'music-2-line', reference: 'film-line', website: 'global-line' };
+const UPLOAD_ERRORS: Record<AssetUploadReason, string> = {
+  size: 'This file is too large.', unreadable: 'This file could not be read. It may be damaged.', unsupported: 'This file type cannot be used here.',
+};
+const CHECK_ERRORS: Record<BriefAnalysisError, string> = {
+  UNREADABLE: UPLOAD_ERRORS.unreadable, UNSUPPORTED_TYPE: UPLOAD_ERRORS.unsupported, TOO_LARGE: 'This is too large to read.',
+  TOO_LONG: 'Use a video of 60 seconds or less.', BLOCKED: 'This address is not allowed. Use a public website.', UNREACHABLE: 'This website could not be opened.',
+  TIMED_OUT: 'This took too long and was stopped.', BUSY: 'Another check is still running.', SERVER_ERROR: 'Something went wrong while reading this.',
+};
+const TRAITS: Record<BriefTrait, string> = {
+  pacing: 'Pace', cuts: 'Cuts', color: 'Colors', transitions: 'Transitions', typography: 'Type style', composition: 'Layout',
+};
+const CERTAINTY = { measured: 'Measured', estimated: 'Estimated', not_measured: 'Not measured. Codex judges it from the frames.' } as const;
+const PACES: Record<CreativeBrief['pace'], string> = { auto: 'Any', calm: 'Calm', steady: 'Steady', fast: 'Fast' };
+
+export const latestCheck = (checks: BriefAnalysisView[], id: string) => checks.find(check => check.inputId === id);
+const needsCheck = (input: BriefInput) => input.role === 'website' || input.role === 'reference';
+/** Nothing is approved while an input is unfinished or failed. The server checks this again. */
+export const isBlocked = ({ brief, checks, uploads }: BriefController) => uploads.length > 0
+  || brief.inputs.some(input => needsCheck(input) && (latestCheck(checks, input.id)?.status !== 'ready' || latestCheck(checks, input.id)?.id !== input.analysisId));
+
+const roleFor = (file: File): FileRole => file.type.startsWith('video/') ? 'footage' : file.type.startsWith('audio/') ? 'audio' : /logo/i.test(file.name) || file.type === 'image/svg+xml' ? 'logo' : 'image';
+const newId = () => crypto.randomUUID();
+
+function Row({ icon, name, role, status, failed, children }: { icon: string; name: string; role: ReactNode; status: string; failed?: boolean; children: ReactNode }) {
+  return <li className="om-brief-row">
+    <RemixIcon name={icon} size={18} />
+    <div className="om-brief-row-copy"><span className="om-brief-name">{name}</span>
+      <span className={failed ? 'om-field-error' : 'om-muted'} role="status">{status}</span></div>
+    {role}
+    <div className="om-brief-row-actions">{children}</div>
+  </li>;
+}
+
+function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unknown) => void }) {
+  const { t } = useI18n();
+  const attempt = (work: Promise<unknown>) => void work.catch(onFail);
+  const removeButton = (id: string, name: string) =>
+    <IconButton type="button" size="sm" className="motion-icon-button" icon={<RemixIcon name="close-line" size={18} />} aria-label={t('Remove {name}', { name })} onClick={() => brief.remove(id)} />;
+  if (brief.brief.inputs.length + brief.uploads.length === 0) return null;
+  return <ul className="om-brief-list" aria-label={t('Files and links')}>
+    {brief.brief.inputs.map(input => {
+      const check = needsCheck(input) ? latestCheck(brief.checks, input.id) : undefined;
+      const failed = check?.status === 'failed';
+      const status = !needsCheck(input) || check?.status === 'ready' ? 'Ready' : !check ? 'Not checked yet' : check.status === 'cancelled' ? 'Stopped'
+        : failed ? CHECK_ERRORS[check.error ?? 'SERVER_ERROR'] : input.role === 'website' ? 'Reading the website…' : 'Looking at the video…';
+      return <Row key={input.id} icon={ICONS[input.role]} name={input.name} failed={failed} status={t(status)}
+        role={input.role in IMAGE_ROLES
+          ? <Select className="om-brief-role" label={t('Use {name} as', { name: input.name })} value={input.role} options={Object.entries(IMAGE_ROLES).map(([value, label]) => ({ value, label: t(label) }))}
+              onCommit={role => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, role: role as BriefInput['role'] } : item) }))} />
+          : <span className="om-muted">{t(ROLE_LABELS[input.role])}</span>}>
+        {check?.status === 'processing' && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.cancelCheck(check.id))}>{t('Cancel')}</Button>}
+        {needsCheck(input) && check?.status !== 'processing' && check?.status !== 'ready' &&
+          <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.check(input.id))}>{t('Try again')}</Button>}
+        {removeButton(input.id, input.name)}
+      </Row>;
+    })}
+    {brief.uploads.map((upload: Upload) => <Row key={upload.id} icon={ICONS[upload.role]} name={upload.name} failed={upload.status === 'failed'}
+      status={t(upload.status === 'uploading' ? 'Uploading…' : upload.reason ? UPLOAD_ERRORS[upload.reason] : 'The upload did not finish.')} role={<span className="om-muted">{t(ROLE_LABELS[upload.role])}</span>}>
+      {upload.status === 'failed' && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.upload(upload))}>{t('Try again')}</Button>}
+      {removeButton(upload.id, upload.name)}
+    </Row>)}
+  </ul>;
+}
+
+export function Sources({ brief, websiteCapture, onFail }: { brief: BriefController; websiteCapture: boolean; onFail: (error: unknown) => void }) {
+  const { t } = useI18n();
+  const [address, setAddress] = useState<string | null>(null);
+  const [invalid, setInvalid] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const files = useRef<HTMLInputElement>(null);
+  const video = useRef<HTMLInputElement>(null);
+  const error = useId();
+  const count = brief.brief.inputs.length + brief.uploads.length;
+  const full = count >= MAX_BRIEF_INPUTS;
+  const websites = brief.brief.inputs.filter(input => input.role === 'website');
+  const hasReference = [...brief.brief.inputs, ...brief.uploads].some(input => input.role === 'reference');
+  const add = (list: FileList | null, role?: FileRole) => {
+    for (const file of [...list ?? []].slice(0, MAX_BRIEF_INPUTS - count)) {
+      void brief.upload({ id: newId(), name: file.name.slice(0, 200), role: role ?? roleFor(file), file, status: 'uploading' }).catch(onFail);
+    }
+  };
+  const addWebsite = async () => {
+    const typed = (address ?? '').trim();
+    let url: URL;
+    try {
+      url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : `https://${typed}`);
+      if (url.protocol !== 'https:' || !url.hostname.includes('.')) throw new Error();
+    } catch { setInvalid(true); return; }
+    const id = newId();
+    setAdding(true);
+    brief.update(value => ({ ...value, inputs: [...value.inputs, { id, role: 'website', name: url.hostname, notes: '', url: url.href }] }));
+    try { await brief.check(id); setAddress(null); } catch (failure) {
+      if ((failure as { code?: string }).code === 'SSRF_BLOCKED') { brief.remove(id); setInvalid(true); } else { setAddress(null); onFail(failure); }
+    } finally { setAdding(false); }
+  };
+  return <>
+    <div className="om-agent-actions" role="group" aria-label={t('Add to your request')}>
+      <Button type="button" variant="ghost" className="om-button h-auto" aria-expanded={address !== null} disabled={full || websites.length >= MAX_BRIEF_WEBSITES} onClick={() => { setInvalid(false); setAddress(address === null ? '' : null); }}>
+        <RemixIcon name="global-line" size={16} />{t('Add website')}</Button>
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={full || hasReference} onClick={() => video.current?.click()}><RemixIcon name="film-line" size={16} />{t('Reference video')}</Button>
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={full} onClick={() => files.current?.click()}><RemixIcon name="upload-2-line" size={16} />{t('Assets')}</Button>
+      <input ref={video} hidden type="file" accept={BRIEF_ROLE_RULES.reference.mimeTypes.join()} aria-label={t('Reference video')} onChange={event => { add(event.target.files, 'reference'); event.target.value = ''; }} />
+      <input ref={files} hidden multiple type="file" accept=".svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
+    </div>
+    {address !== null && (websiteCapture
+      ? <div className="om-brief-website">
+          <div className="om-field"><input autoFocus type="text" inputMode="url" value={address} placeholder="https://" aria-label={t('Website address')} aria-invalid={invalid} aria-describedby={error} disabled={adding}
+            onChange={event => { setInvalid(false); setAddress(event.target.value); }}
+            onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void addWebsite(); } else if (event.key === 'Escape') setAddress(null); }} /></div>
+          <Button type="button" variant="ghost" className="om-button h-auto" disabled={adding || !address.trim()} onClick={() => void addWebsite()}>{t('Add')}</Button>
+          <p id={error} className={invalid ? 'om-field-error' : 'om-muted'} role={invalid ? 'alert' : undefined}>{t(invalid ? 'Enter a public https:// address.' : 'Reads the visible page once. You choose what to use.')}</p>
+        </div>
+      : <p className="om-muted" role="status">{t('This server does not read websites. Add a screenshot with Assets, and type the facts you need when you check the brief.')}</p>)}
+    <Inputs brief={brief} onFail={onFail} />
+  </>;
+}
+
+function Field({ label, value, onChange, max, rows, type = 'text' }: { label: string; value: string; onChange: (value: string) => void; max: number; rows?: number; type?: string }) {
+  const { t } = useI18n();
+  return <label className="om-brief-field"><span>{t(label)}</span><span className="om-field">
+    {rows ? <textarea rows={rows} value={value} maxLength={max} onChange={event => onChange(event.target.value)} />
+      : <input type={type} value={value} maxLength={max} onChange={event => onChange(event.target.value)} />}</span></label>;
+}
+
+/** Comma-separated words. Keeps the raw text while typing, so a comma does not disappear. */
+function ListField({ label, values, onChange, max, count }: { label: string; values: string[]; onChange: (values: string[]) => void; max: number; count: number }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return <div onBlur={() => setDraft(null)}><Field label={label} value={draft ?? values.join(', ')} max={max * count} onChange={text => {
+    setDraft(text);
+    onChange(text.split(',').map(item => item.trim().slice(0, max)).filter(Boolean).slice(0, count));
+  }} /></div>;
+}
+
+export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail: (error: unknown) => void }) {
+  const { t } = useI18n();
+  const value = brief.brief;
+  const set = (change: Partial<CreativeBrief>) => brief.update(current => ({ ...current, ...change }));
+  const reference = value.inputs.find(input => input.role === 'reference');
+  const frames = reference && latestCheck(brief.checks, reference.id)?.result?.images.filter(image => image.kind === 'frame');
+  const found = value.inputs.filter(input => input.role === 'website').flatMap(input => {
+    const check = latestCheck(brief.checks, input.id);
+    return (check?.result?.images ?? []).map(image => ({ ...image, checkId: check!.id, host: input.name }));
+  });
+  const useImage = async (image: (typeof found)[number]) => {
+    const response = await fetch(checkImageUrl(brief.projectId!, image.checkId, image.name));
+    if (!response.ok) throw new Error('missing');
+    const name = `${image.host}-${image.name}`;
+    await brief.upload({ id: newId(), name, role: image.kind === 'logo' ? 'logo' : 'screenshot', file: new File([await response.blob()], name, { type: image.mimeType }), status: 'uploading' });
+  };
+  const notes = value.inputs.filter(input => input.role !== 'website');
+  return <>
+    <Field label="Your request" rows={4} value={value.prompt} max={BRIEF_LIMITS.prompt} onChange={prompt => set({ prompt })} />
+    <section className="om-brief-section" aria-label={t('Facts')}>
+      <h4 className="om-subtitle">{t('Facts')}</h4>
+      {value.websiteFacts.length > 0 && <ul className="om-brief-list">{value.websiteFacts.map(fact => <li key={fact.id} className="om-brief-fact">
+        <div className="om-field">
+          {fact.kind === 'color' && /^#[0-9a-f]{6}$/i.test(fact.text) && <span className="om-brief-swatch" style={{ background: fact.text }} aria-hidden="true" />}
+          <input value={fact.text} maxLength={BRIEF_LIMITS.fact} aria-label={t('Fact')} placeholder={t('Type a fact')} onChange={event => set({ websiteFacts: value.websiteFacts.map(item => item.id === fact.id ? { ...item, text: event.target.value } : item) })} /></div>
+        <span className="om-muted">{fact.provenance.source === 'user' ? t('Typed by you') : t(fact.provenance.edited || fact.provenance.original !== fact.text ? 'From {site}, changed by you' : 'From {site}', { site: new URL(fact.provenance.url ?? 'https://website').hostname })}</span>
+        <IconButton type="button" size="sm" className="motion-icon-button" icon={<RemixIcon name="close-line" size={18} />} aria-label={t('Remove {name}', { name: fact.text || t('Fact') })} onClick={() => set({ websiteFacts: value.websiteFacts.filter(item => item.id !== fact.id) })} />
+      </li>)}</ul>}
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={value.websiteFacts.length >= BRIEF_LIMITS.facts}
+        onClick={() => set({ websiteFacts: [...value.websiteFacts, { id: newId(), kind: 'detail', text: '', provenance: { source: 'user' } }] })}><RemixIcon name="add-line" size={16} />{t('Add a fact')}</Button>
+      {found.length > 0 && <ul className="om-brief-found">{found.map(image => <li key={image.checkId + image.name}>
+        <img src={checkImageUrl(brief.projectId!, image.checkId, image.name)} alt={t(image.kind === 'logo' ? 'Logo found on {site}' : 'Screenshot of {site}', { site: image.host })} />
+        <Button type="button" variant="ghost" className="om-button h-auto" disabled={[...value.inputs, ...brief.uploads].some(input => input.name === `${image.host}-${image.name}`)} onClick={() => void useImage(image).catch(onFail)}>{t(image.kind === 'logo' ? 'Use this logo' : 'Use this screenshot')}</Button>
+      </li>)}</ul>}
+    </section>
+    {reference && frames && <section className="om-brief-section" aria-label={t('Reference video')}>
+      <h4 className="om-subtitle">{t('What to follow from the reference video')}</h4>
+      <p className="om-muted">{t('Codex sees these frames. It follows only what you select, and does not copy the words, brand or sound.')}</p>
+      <ul className="om-brief-frames" tabIndex={0} aria-label={t('Video frames')}>{frames.map(image => <li key={image.name}>
+        <img src={checkImageUrl(brief.projectId!, reference.analysisId!, image.name)} alt={t('Frame at {time} s', { time: image.timeSec ?? 0 })} loading="lazy" />
+        <span className="om-muted">{image.timeSec} s</span></li>)}</ul>
+      <ul className="om-brief-list">{value.referenceObservations.map(item => {
+        const change = (next: Partial<typeof item>) => set({ referenceObservations: value.referenceObservations.map(other => other.id === item.id ? { ...other, ...next } : other) });
+        return <li key={item.id} className="om-brief-trait">
+          <label className="om-brief-check"><Checkbox aria-label={t('Follow: {trait}', { trait: t(TRAITS[item.trait]) })} checked={item.follow} onCheckedChange={follow => change({ follow })} /><span>{t(TRAITS[item.trait])}</span></label>
+          <div className="om-field"><input value={item.text} maxLength={BRIEF_LIMITS.fact} aria-label={t('Notes: {trait}', { trait: t(TRAITS[item.trait]) })} placeholder={t('Add a note')} onChange={event => change({ text: event.target.value })} /></div>
+          <span className="om-muted">{t(CERTAINTY[item.certainty])}</span>
+        </li>;
+      })}</ul>
+    </section>}
+    <details><summary className="om-text-link">{t('Optional details')}</summary><div className="om-brief-options">
+      <Field label="What should the film achieve?" value={value.objective} max={BRIEF_LIMITS.short} onChange={objective => set({ objective })} />
+      <Field label="Who is it for?" value={value.audience} max={BRIEF_LIMITS.short} onChange={audience => set({ audience })} />
+      <Field label="Length in seconds" type="number" value={value.durationSec === null ? '' : String(value.durationSec)} max={4}
+        onChange={text => { const seconds = Number(text); set({ durationSec: text && seconds >= 1 && seconds <= 300 ? seconds : null }); }} />
+      <div className="om-brief-field"><span>{t('Shape')}</span><Select label={t('Shape')} value={value.aspectRatio ?? 'any'} options={['any', ...BRIEF_RATIOS].map(ratio => ({ value: ratio, label: ratio === 'any' ? t('Any') : ratio }))}
+        onCommit={ratio => set({ aspectRatio: ratio === 'any' ? null : ratio as CreativeBrief['aspectRatio'] })} /></div>
+      <div className="om-brief-field"><span>{t('Pace')}</span><Select label={t('Pace')} value={value.pace} options={BRIEF_PACES.map(pace => ({ value: pace, label: t(PACES[pace]) }))} onCommit={pace => set({ pace: pace as CreativeBrief['pace'] })} /></div>
+      <ListField label="Style words, separated by commas" values={value.styleTags} max={BRIEF_LIMITS.tag} count={BRIEF_LIMITS.tags} onChange={styleTags => set({ styleTags })} />
+      <ListField label="Things to avoid, separated by commas" values={value.avoid} max={BRIEF_LIMITS.tag * 3} count={BRIEF_LIMITS.avoid} onChange={avoid => set({ avoid })} />
+      <Field label="Brand rules" rows={2} value={value.brandRules} max={BRIEF_LIMITS.rules} onChange={brandRules => set({ brandRules })} />
+      {notes.map(input => <label key={input.id} className="om-brief-field"><span>{t('How to use {name}', { name: input.name })}</span><span className="om-field"><input value={input.notes} maxLength={BRIEF_LIMITS.notes}
+        onChange={event => set({ inputs: value.inputs.map(item => item.id === input.id ? { ...item, notes: event.target.value } : item) })} /></span></label>)}
+    </div></details>
+  </>;
+}

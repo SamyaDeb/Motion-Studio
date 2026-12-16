@@ -69,8 +69,7 @@ export class BriefService {
     await this.deps.projects.assertAccess(auth, projectId);
     const project = key(auth, projectId);
     const [row, approved, analyses] = await Promise.all([this.deps.store.get(project), this.deps.store.approved(project), this.analyses(project)]);
-    return { projectId, revision: row?.revision ?? 0, draft: row?.draft ?? emptyBrief(), approved: approved && approvedView(approved), analyses,
-      websiteCapture: this.deps.websiteCapture };
+    return { projectId, revision: row?.revision ?? 0, draft: row?.draft ?? emptyBrief(), approved: approved && approvedView(approved), analyses };
   }
 
   /** The approved copy only. A draft, or the fact that it contains something, is never shown to an agent in detail. */

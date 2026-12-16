@@ -1,17 +1,19 @@
 import { Button } from 'open-design-ui/button';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   isActiveAgentRun, type AgentActivity, type AgentBridgeStatus, type AgentMemoryStatus,
   type AgentRunError, type AgentRunRollback, type AgentRunState,
 } from '../../../shared/agent-runs';
-import { BRIEF_LIMITS, claudeCodeBrief, emptyBrief, type ApprovedBrief, type BriefView } from '../../../shared/creative-brief';
+import { BRIEF_LIMITS, claudeCodeBrief, type ApprovedBrief, type BriefProblem } from '../../../shared/creative-brief';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
+import { isBlocked, ReviewBrief, Sources } from './BriefComposer';
 import { Toggle } from './settingsPrimitives';
+import { useBrief } from './useBrief';
 import { motionApi } from './useWorkspace';
 import { projectHref } from './workspaceRouting';
 import './agentCreatePanel.css';
@@ -113,17 +115,7 @@ function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }
   </>;
 }
 
-type SavedProject = { projectId: string; versionId: string; approved: ApprovedBrief };
-
-async function approvedProject(prompt: string): Promise<SavedProject> {
-  const send = <T,>(path: string, body: unknown, method = 'POST') =>
-    motionApi<T>(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  const project = await send<{ projectId: string; versionId: string }>('/projects', {
-    title: prompt.replace(/\s+/g, ' ').slice(0, 60), projectType: 'natural_language', requestId: crypto.randomUUID() });
-  const saved = await send<BriefView>(`/projects/${project.projectId}/brief`, { baseRevision: 0, brief: emptyBrief(prompt) }, 'PUT');
-  const view = await send<BriefView>(`/projects/${project.projectId}/brief/approve`, { revision: saved.revision });
-  return { ...project, approved: view.approved! };
-}
+type SavedProject = { projectId: string; versionId: string | null; approved: ApprovedBrief };
 
 function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject; onClose: () => void; onCopied: (ok: boolean) => void }) {
   const { t } = useI18n();
@@ -154,65 +146,108 @@ function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject;
   </>;
 }
 
+const PROBLEM_MESSAGES: Record<BriefProblem, string> = {
+  PROMPT_REQUIRED: 'Describe your film first.',
+  INPUT_NOT_CHECKED: 'Something you added is not checked yet. Wait for it, or remove it.',
+  INPUT_FAILED: 'Something you added could not be used. Try it again or remove it.',
+  INPUT_INVALID: 'One of your files cannot be used for this. Change how it is used, or remove it.',
+  INPUT_MISSING: 'One of your files is no longer in your library. Remove it and add it again.',
+};
+
 export function AgentCreatePanel() {
   const { t } = useI18n();
   const toast = useToast();
   const { status, statusFailed, refresh, run, progress, connected, start, cancel, decide, close } = useAgentRun();
-  const [prompt, setPrompt] = useState('');
+  const brief = useBrief();
+  const [review, setReview] = useState(false);
   const [memory, setMemory] = useState(false);
   const [busy, setBusy] = useState(false);
   const [external, setExternal] = useState<SavedProject | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const hint = useId();
   // Without the local connection there is nothing useful to show here.
   if (status && !status.enabled) return null;
 
   const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
-  const request = prompt.trim();
+  const request = brief.brief.prompt.trim();
+  const blocked = isBlocked(brief);
   const fail = (message: string) => { toast.showToast(t(message), 'error'); };
+  const explain = (error: unknown, fallback: string) => {
+    const { code, details } = error as { code?: string; details?: { problem?: BriefProblem } };
+    fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.'
+      : code === 'BRIEF_NOT_READY' && details?.problem ? PROBLEM_MESSAGES[details.problem]
+        : code === 'ANALYSIS_BUSY' ? 'Another check is still running. Try again when it finishes.'
+          : code === 'VERSION_CONFLICT' || code === 'BRIEF_NOT_APPROVED' ? 'This request was changed in another window.' : fallback);
+  };
   const submit = async (work: () => Promise<void>, message: string) => {
     setBusy(true);
     try { await work(); } catch (error) {
-      const code = (error as { code?: string }).code;
-      if (code === 'AGENT_UNAVAILABLE') await refresh();
-      fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : message);
+      if ((error as { code?: string }).code === 'AGENT_UNAVAILABLE') await refresh();
+      explain(error, message);
     } finally { setBusy(false); }
   };
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
+  const show = (next: boolean) => { setReview(next); requestAnimationFrame(() => heading.current?.focus()); };
+  const inputFailed = (error: unknown) => explain(error, 'That did not work. Try again.');
 
   let body;
   if (run && progress) {
-    body = <RunView progress={progress} projectId={run.projectId} connected={connected} onClose={() => { if (progress.state === 'succeeded') setPrompt(''); else if (!prompt) setPrompt(run.prompt); close(); }}
+    body = <RunView progress={progress} projectId={run.projectId} connected={connected}
+      onClose={() => { if (progress.state === 'succeeded') { brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); }}
       onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} />;
   } else if (external) {
     body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}
       onCopied={ok => { if (ok) toast.showToast(t('Copied'), 'info'); else fail('Could not copy. Select the text and copy it.'); }} />;
   } else {
-    body = <form className="om-agent-form" onSubmit={event => { event.preventDefault(); void submit(async () => {
-      const project = await approvedProject(request);
-      await start({ projectId: project.projectId, briefRevision: project.approved.revision, memory });
-    }, 'Could not start Codex. Try again.'); }}>
-      <div className="om-field"><textarea rows={4} maxLength={BRIEF_LIMITS.prompt} value={prompt} aria-label={t('Describe your film')} aria-describedby={hint}
-        placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => setPrompt(event.target.value)} /></div>
+    body = <form className="om-agent-form" onSubmit={event => {
+      event.preventDefault();
+      if (!review) void submit(async () => { await brief.save(); show(true); }, 'Could not save your request. It is still here; try again.');
+      else void submit(async () => {
+        const { projectId, approved } = await brief.approve();
+        await start({ projectId, briefRevision: approved.revision, memory });
+      }, 'Could not start Codex. Try again.');
+    }}>
+      {brief.other && <section className="om-card om-card-stack om-agent-approval" role="alert">
+        <h4 className="om-subtitle">{t('This request was changed in another window.')}</h4>
+        <div className="om-agent-actions">
+          <Button type="button" variant="ghost" className="om-button h-auto" data-primary onClick={() => brief.resolve('mine')}>{t('Keep what is here')}</Button>
+          <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => brief.resolve('other')}>{t('Use the other version')}</Button>
+        </div>
+      </section>}
+      {!review && <div className="om-field"><textarea rows={4} maxLength={BRIEF_LIMITS.prompt} value={brief.brief.prompt} aria-label={t('Describe your film')} aria-describedby={hint}
+        placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => { const prompt = event.target.value; brief.update(value => ({ ...value, prompt })); }} /></div>}
+      {review && <ReviewBrief brief={brief} onFail={inputFailed} />}
+      <Sources brief={brief} websiteCapture={Boolean(status?.websiteCapture)} onFail={inputFailed} />
       <div className="om-agent-status" id={hint}>
         <p className={problem ? undefined : 'om-muted'} role="status">{problem ? t(PROBLEMS[problem]) : status
           ? t('Codex is ready. It uses your own ChatGPT plan and asks before saving.') : t('Checking Codex…')}</p>
         {problem && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => void refresh()}>{t('Check again')}</Button>}
       </div>
-      <div className="om-settings-row">
+      {review && <div className="om-settings-row">
         <div><span>{t('Use my saved preferences')}</span>
           <p className="om-muted">{t(status && !status.memoryAvailable ? 'Memory is not set up on this computer.' : 'Sends this request to Geniffy to look up what you liked before.')}</p></div>
         <Toggle label={t('Use my saved preferences')} checked={memory} disabled={!status?.memoryAvailable} onChange={setMemory} />
-      </div>
+      </div>}
+      {review && <p className="om-muted" role="status">{t(blocked ? 'Wait for everything you added, or remove what failed, before you approve.'
+        : brief.isApproved ? 'Approved. If you change anything, you approve it again.' : 'Your agent gets exactly what you approve here.')}</p>}
       <div className="om-agent-actions">
-        <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || !status || Boolean(problem)}>{t('Create film')}</Button>
-        <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || !request} onClick={() => void submit(async () => {
-          setExternal(await approvedProject(request));
-        }, 'Could not create the project. Try again.')}>{t('Use Claude Code instead')}</Button>
+        {review
+          ? <>
+              <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || blocked || !request || !status || Boolean(problem) || Boolean(brief.other)}>{t(brief.isApproved ? 'Create film' : 'Approve and create film')}</Button>
+              <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || blocked || !request || Boolean(brief.other)} onClick={() => void submit(async () => {
+                const approved = await brief.approve();
+                const { currentVersionId } = await motionApi<{ currentVersionId?: string | null }>(`/projects/${approved.projectId}`);
+                setExternal({ ...approved, versionId: currentVersionId ?? null });
+              }, 'Could not approve the request. Try again.')}>{t(brief.isApproved ? 'Use Claude Code instead' : 'Approve for Claude Code')}</Button>
+              <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => show(false)}>{t('Back')}</Button>
+            </>
+          : <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || Boolean(brief.other)}>{t('Review')}</Button>}
+        {brief.projectId && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { brief.reset(); show(false); }}>{t('Start over')}</Button>}
       </div>
     </form>;
   }
   return <section className="om-card om-card-stack om-agent-create" aria-labelledby={`${hint}-title`}>
-    <h2 className="om-title" id={`${hint}-title`}>{t('Make a film with Codex')}</h2>
+    <h2 className="om-title" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t(review && !run && !external ? 'Check your request' : 'Make a film with Codex')}</h2>
     {body}
     <StudioToastViewport {...toast} />
   </section>;

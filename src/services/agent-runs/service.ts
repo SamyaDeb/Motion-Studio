@@ -136,7 +136,7 @@ export class AgentRunService {
     }));
   }
 
-  async status(): Promise<AgentBridgeStatus> {
+  async status(): Promise<Omit<AgentBridgeStatus, 'websiteCapture'>> {
     const memoryAvailable = this.deps.memory.available;
     if (!this.accepting) return { enabled: true, problem: 'UNAVAILABLE', version: null, memoryAvailable };
     const { problem, version } = await this.deps.runner.status();

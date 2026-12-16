@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentBridgeStatus, AgentRunEvent, AgentRunEventBody, AgentRunView } from '../../../shared/agent-runs';
 import { I18nProvider } from '../i18n/I18n';
 import { AgentCreatePanel } from './AgentCreatePanel';
-import { applyRunEvent, claudeCodeBrief, startProgress } from './agentRuns';
+import { claudeCodeBrief, emptyBrief, type BriefAnalysisView, type BriefView, type CreativeBrief } from '../../../shared/creative-brief';
+import { applyRunEvent, startProgress } from './agentRuns';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run: AgentRunView = { id: 'run-1', projectId: 'project-1', prompt: 'A calm film', state: 'queued', memory: 'pending',
+const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
-const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false };
+const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
 class FakeEventSource {
   static last: FakeEventSource;
@@ -29,28 +30,51 @@ class FakeEventSource {
 let root: Root, host: HTMLDivElement, seq: number;
 let status: AgentBridgeStatus, recent: AgentRunView[], version: string;
 let requests: { url: string; method: string; body: Record<string, unknown> | null }[];
-let failNext: { status: number; code: string } | null;
+let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
+/** A small stand-in for the brief API: same revision rules, no checks of its own. */
+let server: { revision: number; draft: CreativeBrief; approved: BriefView['approved']; analyses: BriefAnalysisView[] };
+const view = (): BriefView => ({ projectId: 'project-2', ...server });
 
 const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('button')].find(item => item.textContent?.trim() === label);
-const click = (label: string) => act(async () => { button(label)!.click(); });
+const settle = async () => { for (let turn = 0; turn < 60; turn++) await Promise.resolve(); };
+const click = (label: string) => act(async () => { button(label)!.click(); await settle(); });
 const emit = (...bodies: AgentRunEventBody[]) => act(async () => {
   for (const body of bodies) FakeEventSource.last.emit({ ...body, seq: ++seq, at: '2026-12-16T00:00:00Z' });
 });
 const mount = () => act(async () => { root.render(<I18nProvider initialLocale="en"><AgentCreatePanel /></I18nProvider>); });
-const type = (value: string) => act(async () => {
-  const field = host.querySelector('textarea')!;
-  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(field, value);
+const type = (value: string, field: HTMLInputElement | HTMLTextAreaElement = host.querySelector('textarea')!) => act(async () => {
+  Object.getOwnPropertyDescriptor(field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, 'value')!.set!.call(field, value);
   field.dispatchEvent(new Event('input', { bubbles: true }));
 });
 
+const labelled = <T extends Element>(label: string) => host.querySelector<T>(`[aria-label="${label}"]`)!;
+const create = async () => { await click('Review'); await click('Approve and create film'); };
+const starts = () => requests.filter(item => item.method === 'POST' && item.url.endsWith('/agent-runs'));
+const website = (status: BriefAnalysisView['status'], inputId: string, extra: Partial<BriefAnalysisView> = {}): BriefAnalysisView => ({ id: 'check-1', inputId, kind: 'website', status, error: null, result: null, createdAt: '', ...extra,
+  ...(status === 'ready' && { result: { contentHash: 'a', capturedAt: '2026-12-16T00:00:00Z', url: 'https://example.com/', observations: [], images: [], facts: [{ id: 'f1', kind: 'name', text: '<b>Example</b>' }, { id: 'f2', kind: 'detail', text: 'Wrong' }] } }) });
+
 beforeEach(() => {
+  localStorage.clear();
+  server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
   seq = 0; status = ready; recent = []; requests = []; failNext = null; version = 'v1';
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
     requests.push({ url: input, method, body: init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null });
     const reply = (body: unknown, code = 200) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } });
-    if (method === 'POST' && failNext) { const { status: code, code: name } = failNext; failNext = null; return reply({ code: name, error: name }, code); }
+    if (method !== 'GET' && failNext && input.includes(failNext.on ?? '')) { const { status: code, code: name, details } = failNext; failNext = null; return reply({ code: name, error: name, details }, code); }
+    if (input.includes('/projects/project-2/brief')) {
+      const sent = requests.at(-1)!.body as { baseRevision?: number; revision?: number; brief?: CreativeBrief } | null;
+      if (method === 'PUT') {
+        if (sent!.baseRevision !== server.revision) return reply({ code: 'VERSION_CONFLICT', error: 'x' }, 409);
+        server = { ...server, revision: server.revision + 1, draft: sent!.brief! };
+      } else if (input.endsWith('/approve')) {
+        if (sent!.revision !== server.revision) return reply({ code: 'VERSION_CONFLICT', error: 'x' }, 409);
+        server = { ...server, approved: { revision: server.revision, approvedAt: '2026-12-16T00:00:00Z', brief: server.draft } };
+      } else if (input.endsWith('/check')) server = { ...server, analyses: [website('processing', server.draft.inputs[0].id)] };
+      else if (input.endsWith('/cancel')) server = { ...server, analyses: server.analyses.map(item => ({ ...item, status: 'cancelled' as const })) };
+      return reply(view());
+    }
     if (input.endsWith('/agent-runs/status')) return reply(status);
     if (input.endsWith('/agent-runs')) return method === 'POST' ? reply(run, 202) : reply({ runs: recent });
     if (input.endsWith('/projects')) return reply({ projectId: 'project-2', versionId: 'v1' });
@@ -76,20 +100,25 @@ describe('AgentCreatePanel', () => {
     await mount();
     await type('A film');
     expect(host.textContent).toContain('Codex is not signed in');
-    expect(button('Create film')!.disabled).toBe(true);
+    await click('Review');
+    expect(button('Approve and create film')!.disabled).toBe(true);
     status = ready;
     await click('Check again');
-    expect(button('Create film')!.disabled).toBe(false);
+    expect(button('Approve and create film')!.disabled).toBe(false);
   });
 
-  it('sends only the request and shows steps only when they are reported', async () => {
+  it('starts only from the approved revision and shows steps only when they are reported', async () => {
     await mount();
-    expect(button('Create film')!.disabled).toBe(true);
-    await type('  A calm film ');
-    await click('Create film');
-    const { body } = requests.find(item => item.method === 'POST')!;
-    expect(Object.keys(body!).sort()).toEqual(['memory', 'prompt', 'requestId']);
-    expect(body).toMatchObject({ prompt: 'A calm film', memory: false });
+    expect(button('Review')!.disabled).toBe(true);
+    await type('A calm film');
+    await click('Review');
+    expect(server.approved).toBeNull();
+    expect(starts()).toHaveLength(0);
+    await click('Approve and create film');
+    expect(server.approved!.brief.prompt).toBe('A calm film');
+    const [{ body }] = starts();
+    expect(Object.keys(body!).sort()).toEqual(['briefRevision', 'memory', 'projectId', 'requestId']);
+    expect(body).toMatchObject({ projectId: 'project-2', briefRevision: 1, memory: false });
     expect(host.textContent).toContain('Waiting to start');
     expect(host.querySelector('.om-agent-steps')).toBeNull();
     expect(host.textContent).not.toMatch(/\d+\s*%/);
@@ -101,19 +130,21 @@ describe('AgentCreatePanel', () => {
   it('repeats the same request ID after an uncertain failure', async () => {
     await mount();
     await type('A film');
-    failNext = { status: 502, code: 'STORAGE_ERROR' };
-    await click('Create film');
+    await click('Review');
+    failNext = { status: 502, code: 'STORAGE_ERROR', on: '/agent-runs' };
+    await click('Approve and create film');
     expect(document.body.textContent).toContain('Could not start Codex');
     await click('Create film');
-    const ids = requests.filter(item => item.method === 'POST').map(item => item.body!.requestId);
+    const ids = starts().map(item => item.body!.requestId);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]);
+    expect(requests.filter(item => item.url.endsWith('/projects'))).toHaveLength(1);
   });
 
   it('asks before saving, sends one answer and opens the finished film', async () => {
     await mount();
     await type('A film');
-    await click('Create film');
+    await create();
     await emit({ type: 'state', state: 'running' }, { type: 'state', state: 'awaiting_approval' }, { type: 'approval_requested',
       approval: { id: 'ask-1', kind: 'save', summary: '<img src=x onerror=alert(1)>', files: ['index.html'], fileCount: 3, expiresAt: '2026-12-16T00:02:00Z' } });
     expect(host.textContent).toContain('Allow Codex to save this change?');
@@ -134,7 +165,7 @@ describe('AgentCreatePanel', () => {
   it('cancels, and explains what happened to the project', async () => {
     await mount();
     await type('A film');
-    await click('Create film');
+    await create();
     await emit({ type: 'state', state: 'running' });
     await click('Cancel');
     expect(requests.at(-1)!.url).toBe('/motion-api/agent-runs/run-1/cancel');
@@ -145,6 +176,9 @@ describe('AgentCreatePanel', () => {
     expect(host.querySelector('a[data-primary]')).toBeNull();
     await click('Back to your request');
     expect(host.querySelector('textarea')!.value).toBe('A film');
+    await click('Create film');
+    expect(starts().map(item => item.body!.projectId)).toEqual(['project-2', 'project-2']);
+    expect(requests.filter(item => item.url.endsWith('/projects'))).toHaveLength(1);
   });
 
   it('returns to an active run after a reload and reports a lost connection', async () => {
@@ -162,10 +196,10 @@ describe('AgentCreatePanel', () => {
     vi.useFakeTimers();
     await mount();
     await type('A film');
-    await click('Use Claude Code instead');
-    const brief = host.querySelector('textarea')!.value;
-    expect(brief).toBe(claudeCodeBrief('A film', 'project-2'));
-    expect(requests.some(item => item.method === 'POST' && item.url.includes('agent-runs'))).toBe(false);
+    await click('Review');
+    await click('Approve for Claude Code');
+    expect(host.querySelector('textarea')!.value).toBe(claudeCodeBrief('project-2', server.approved!));
+    expect(starts()).toHaveLength(0);
     expect(button('Cancel')).toBeUndefined();
     await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
     expect(host.textContent).not.toContain('A new version was saved');
@@ -173,6 +207,95 @@ describe('AgentCreatePanel', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
     expect(host.textContent).toContain('A new version was saved');
     expect(host.querySelector('a[data-primary]')!.getAttribute('href')).toContain('/editor/project-2');
+  });
+
+  it('keeps what was typed after a failed save and a reload', async () => {
+    await mount();
+    await type('Typed once');
+    failNext = { status: 500, code: 'INTERNAL' };
+    await click('Review');
+    expect(document.body.textContent).toContain('could not be saved');
+    expect(host.querySelector('textarea')!.value).toBe('Typed once');
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(host.querySelector('textarea')!.value).toBe('Typed once');
+    await click('Review');
+    expect(server.draft.prompt).toBe('Typed once');
+    const ids = requests.filter(item => item.url.endsWith('/projects')).map(item => item.body!.requestId);
+    expect(new Set(ids).size).toBe(1);
+  });
+
+  it('reads a website, lets the person correct and remove facts, and sends those', async () => {
+    vi.useFakeTimers();
+    await mount();
+    await type('A film');
+    await click('Add website');
+    await type('http://plain.example', labelled('Website address'));
+    await click('Add');
+    expect(host.textContent).toContain('Enter a public https:// address.');
+    expect(labelled<HTMLInputElement>('Website address').value).toBe('http://plain.example');
+    await type('example.com', labelled('Website address'));
+    await click('Add');
+    expect(host.textContent).toContain('Reading the website…');
+    await click('Review');
+    expect(button('Approve and create film')!.disabled).toBe(true);
+    server.analyses = [website('ready', server.draft.inputs[0].id)];
+    await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
+    expect(host.querySelector('b')).toBeNull();
+    const facts = () => [...host.querySelectorAll<HTMLInputElement>('[aria-label="Fact"]')];
+    expect(facts().map(field => field.value)).toEqual(['<b>Example</b>', 'Wrong']);
+    await type('Better', facts()[0]);
+    expect(host.textContent).toContain('From example.com, changed by you');
+    await act(async () => labelled<HTMLButtonElement>('Remove Wrong').click());
+    expect(starts()).toHaveLength(0);
+    await click('Approve and create film');
+    expect(server.approved!.brief.websiteFacts.map(fact => fact.text)).toEqual(['Better']);
+    expect(starts()[0].body!.briefRevision).toBe(server.revision);
+  });
+
+  it('does not approve a failed input until it is tried again or removed', async () => {
+    vi.useFakeTimers();
+    await mount();
+    await type('A film');
+    await click('Add website');
+    await type('example.com', labelled('Website address'));
+    await click('Add');
+    server.analyses = [website('failed', server.draft.inputs[0].id, { error: 'UNREACHABLE' })];
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    expect(host.textContent).toContain('This website could not be opened.');
+    await click('Review');
+    expect(button('Approve and create film')!.disabled).toBe(true);
+    await click('Try again');
+    expect(host.textContent).toContain('Reading the website…');
+    await click('Cancel');
+    expect(host.textContent).toContain('Stopped');
+    await act(async () => labelled<HTMLButtonElement>('Remove example.com').click());
+    expect(button('Approve and create film')!.disabled).toBe(false);
+  });
+
+  it('says so when this server does not read websites', async () => {
+    status = { ...ready, websiteCapture: false };
+    await mount();
+    await click('Add website');
+    expect(host.textContent).toContain('This server does not read websites');
+    expect(labelled('Website address')).toBeNull();
+  });
+
+  it('asks which version to keep when another window changed the request', async () => {
+    await mount();
+    await type('Mine');
+    await click('Review');
+    server = { ...server, revision: 5, draft: emptyBrief('Theirs') };
+    await type('Mine, edited');
+    await click('Approve and create film');
+    expect(host.textContent).toContain('This request was changed in another window.');
+    expect(starts()).toHaveLength(0);
+    expect(host.querySelector('textarea')!.value).toBe('Mine, edited');
+    await click('Keep what is here');
+    await click('Approve and create film');
+    expect(server.approved!.brief.prompt).toBe('Mine, edited');
+    expect(starts()).toHaveLength(1);
   });
 
   it('ignores events that were already shown', () => {

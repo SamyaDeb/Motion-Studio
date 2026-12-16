@@ -3438,7 +3438,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
 
   // Note: In Hono, `/prefix/*` matches both `/prefix` and `/prefix/...`, so register once per prefix.
   app.use('/motion-api/agent-runs/*', authWithWelcome);
-  app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns));
+  app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns, config.WEBSITE_CAPTURE));
   app.use('/motion-api/projects/*', authWithWelcome);
   app.route('/motion-api/projects', createBriefRoutes(briefs));
   app.use('/motion-api/project/*', authWithWelcome);

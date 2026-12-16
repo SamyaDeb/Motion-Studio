@@ -49,12 +49,14 @@ export async function motionApi<T>(path: string, init?: MotionApiRequestInit, pr
     const error = new Error(message) as Error & {
       status?: number;
       code?: string;
+      details?: Record<string, unknown>;
       errorCode?: string;
       sessionExpired?: boolean;
       authRecovery?: AuthRecoveryDetail;
     };
     error.status = response.status;
     if (typeof data.code === 'string') error.code = data.code;
+    if (data.details && typeof data.details === 'object') error.details = data.details as Record<string, unknown>;
     if (typeof data.errorCode === 'string') error.errorCode = data.errorCode;
     if (typeof data.sessionExpired === 'boolean') error.sessionExpired = data.sessionExpired;
     const authRecovery = classifyAuthHttpError(response.status, data, message);
