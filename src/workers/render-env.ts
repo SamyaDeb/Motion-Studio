@@ -61,6 +61,7 @@ export const FORBIDDEN_RENDER_ENV_PATTERNS: readonly RegExp[] = [
   /^OIDC_/i,
   /^SESSION_SECRET$/i,
   /^DEV_PAT$/i,
+  /^GENIFFY_/i,
   /^DEV_AUTH_TOKEN$/i,
   /^MCP_/i,
   /^JWT_/i,
