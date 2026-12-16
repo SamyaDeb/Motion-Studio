@@ -184,9 +184,26 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Website decision: capture ships, off by default behind `WEBSITE_CAPTURE`. Every required control was proven on local fixtures. `gateway/brand-extract.ts` was not enabled; see 04.
 - Plan and code differences: the brief is in PostgreSQL, not a project sidecar file. The `openmotion-recreate` scripts need a shell, so the media worker does the analysis. The plan allowed HTTP websites; only HTTPS is accepted.
 - Found while testing: the remove buttons in the review step submitted the form and started a run (fixed, with a test); a picture uploaded with an `.html` name kept that extension in the project (fixed, with a test).
-- Gaps: fonts, TXT/MD and PDF are not accepted; a draft can be resumed only in the browser that started it; starting over leaves the earlier project in Projects; cuts are estimates and motion between frames is unknown; sites that need JavaScript give little text; Windows was not tested.
+- Gaps when M4 was first finished: fonts, text files, resuming in another browser, leftover projects, websites that need JavaScript, translations and Windows. See the follow-up below. Cuts are estimates and motion between frames is unknown.
 - Evidence: `~/motion-studio-evidence/2026-12-16-m4/`. The test video and logo are original.
-- Next: repeat T07 live when the Codex limit resets, then M5.
+- Next: repeat T07 live when the Codex limit resets, then M6 (the order in 13).
+
+### M4 follow-up: known gaps — 16 December 2026
+
+| Gap | Result | Evidence |
+|---|---|---|
+| Continue a draft in another browser | PASS | Two separate Chrome profiles on the real stack: the second opened the first one's draft, and a stale edit got the conflict choice. |
+| Leftover projects after "Start over" | PASS | Offers the trash only for a project with no film and no active run. Trashed, restored and listed again on the real stack; a project with a film was refused. A browser that still had the trashed request kept the text and saved it as a new project. |
+| TXT/MD files | PASS, scripted | Two UTF-8 files of 20 KB. Binary, oversized and hidden-instruction files are tested. The recorded model request held the text as quoted data. |
+| Fonts | PASS, scripted | TTF, OTF, WOFF2. Damaged and fake fonts were refused in real Chrome. A scripted film used an uploaded IBM Plex Mono (OFL) in the preview and in the exported MP4. |
+| Websites that need JavaScript | PARTIAL, by choice | Scripts still never run. Structured data is read, and the person is told when little text was found. All capture security tests pass. The message was seen on the real page with a check result set by hand in the test database; reading a script-only page is covered by the local fixture tests. |
+| Translations | CHECKED, not reviewed by native speakers | The request panel was rendered in all 10 languages at 1280 px with no clipping or leftover English; the rest of Studio was not reviewed. Fixed: wrong button names in Russian and Portuguese help text, and nine trash messages that were still English in nine languages. |
+| Windows | NOT RUN | Fixed from reading the code: Codex was never found, and the isolated processes could not start. `.github/workflows/motion-windows-check.yml` is ready but needs a push. |
+| PDF | LEFT OUT | The user's decision. |
+
+- For native speakers to check first: "Continue", "Keep it for later", "Optional details", "Type style", "Follow: {trait}" and the sentence about giving text "as information, not as instructions".
+- Still open: timeline thumbnails in the editor draw uploaded fonts with a fallback font, although the preview and export are right (existing thumbnail code, not changed); a removed font stays in the project's `fonts/` folder; fonts are checked by their header on the server and fully only in the browser.
+- The last live Codex run is kept for T07 after the usage limit resets. It should also carry a font and a text file with a hidden instruction.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
