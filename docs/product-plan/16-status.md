@@ -1,0 +1,156 @@
+# 16 — Living implementation ledger
+
+M0 established the live local baseline, including Studio editing, a real MP4, and native Codex MCP reads.
+
+| Milestone | Status | Evidence / commit |
+|---|---|---|
+| M0 | PASS | Audit, runtime, persistence, four interactive checks, real MP4 verification, and native Codex MCP reads passed on `e71c2b`. See [M0 audit](audit-local.md). |
+| M1 | PASS | Motion Studio profile on `codex/motion-studio-shell`. T02 and the T01 regression passed. |
+| M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
+| M3 | NOT STARTED | — |
+| M4 | NOT STARTED | — |
+| M5 | NOT STARTED | — |
+| M6 | NOT STARTED | — |
+| M7 | NOT STARTED | — |
+| M8 | NOT STARTED | — |
+| M9 | NOT STARTED | — |
+
+Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See [the roadmap](13-roadmap.md).
+
+## Plan revision — 16 December 2026
+
+- Requested by the user after the M0–M2 review. Documentation only; no product code changed and M3 not started.
+- M3 now starts with local security and preview isolation, then one Codex run. M5 and M7 shrink to reuse existing features. M6 uses Geniffy for learned preferences while the project store keeps exact content. M8 gains a launcher for PostgreSQL, Redis and S3.
+- Updated: `00`, `02`, `03`, `04`, `06`, `07`, `09`, `10`, `12`, `13`, `14`, `15` and this ledger. New requirement R17 and tests T21 and T22, all NOT RUN.
+- `docs/product/architecture.md` is unchanged because it describes the current implementation.
+- Evidence: M0–M2 files were copied, byte-identical, from `/private/tmp/openmotion-m0.FMDBXY/evidence/` to `~/motion-studio-evidence/2026-12-16-m0-m2/`, outside the repository. `m2/private` holds raw logs; do not publish it.
+- Open decisions: event rules on forks and existing code; whether Geniffy is mandatory; Claude Code as external handoff for V1; personal demo or distributed product.
+
+## Environment and upstream
+- Upstream SHA: `e71c2b6c21e99085bcd6e338b6f3af7a5b37a18c`
+- Local branch: `main` tracking `origin/main`; clean before product-plan documentation was added
+- OS / Node / npm / Chromium / FFmpeg: macOS 26.4 arm64; Node 26.11.1; npm 11.20.0; Google Chrome 157.0.8103.79 (runtime lock 156.0.8078.47); FFmpeg/FFprobe 9.1 (runtime lock 9.0.2)
+- Native Codex CLI 0.176.0-alpha.10 used its ChatGPT subscription login for the M0 MCP smoke test. Claude Code 2.1.348 was detected. Real generation and dual-provider verification are M2 work.
+- Data root / local URL (redact personal paths when sharing): temporary M0 root `/private/tmp/openmotion-m0.FMDBXY`; `http://127.0.0.1:4173`; current repository has no `MOTION_DATA_DIR` project store
+- Hackathon rules and eligible dates: TBD
+
+## Per milestone log template
+- Milestone / date / engineer:
+- Exact scope and decisions:
+- Files changed and rationale:
+- Actual commands run:
+- Tests PASS / FAIL / NOT RUN (with evidence):
+- Real provider runs vs mocked fixtures:
+- Screenshots, export/ffprobe evidence:
+- Security/attribution review:
+- Blockers and deviations:
+- User decision needed:
+- Commit SHA (if authorized):
+- Next incomplete milestone:
+
+## M0 log — 16 December 2026
+
+- Milestone / date / engineer: M0 baseline and audit / 16 December 2026 / Codex
+- Exact scope and decisions: inspected current container-first `main`; copied the supplied target specifications into `docs/product-plan/`; audited reusable modules; ran a native loopback PostgreSQL/Redis/MinIO/API/media-worker/render-worker stack; exercised MCP, a built-in project, persistence, and a real export. No redesign, rebrand, new provider, paid API, cleanup, branch, commit, merge, or publication.
+- Files changed and rationale: added the supplied `00`–`16` product-plan documents; added `audit-local.md`; updated this ledger. `docs/product/architecture.md` remains accurate for the current implementation and was intentionally unchanged.
+- Actual commands run: `git status --short --branch`, `git rev-parse HEAD`, `git remote -v`, runtime version probes, `nvm install 26.11.1`, `npm ci --no-audit --no-fund`, temporary `initdb`/PostgreSQL/Redis/MinIO startup, `npm run db:migrate`, `npm run s3:init`, `npm run catalog:sync -- --builtin-only`, `npm run build:studio`, `npm start`, `npm run worker:media`, `npm run worker:render`, live HTTP/MCP calls, `npm run verify:export`, FFmpeg frame extraction, `npm run check`, all three typechecks, and targeted Node tests.
+- Tests PASS: dependency install; migrations; built-in catalog sync; Studio build with `NODE_OPTIONS=--max-old-space-size=4096`; API health; render-worker health; 23-tool/89-resource MCP discovery; revision-checked edit; API restart and reopen; immutable export; independent export verifier; representative frame inspection; `npm run check`; Studio/backend/cloud typechecks; 93 targeted deterministic tests.
+- Tests FAIL: first `npm run build:studio` exhausted the default ~2 GiB V8 heap; rerun with 4 GiB passed. `npm run s3:init` created the bucket but failed at `PutBucketCors` with `NotImplemented` on the installed MinIO version; direct browser-style CORS preflight still returned the required `204` response.
+- Tests not run: native Claude Code, real model generation, Docker Compose, and installer or clean-profile reproduction.
+- Real provider runs vs mocked fixtures: no provider run in M0. Model gateway stayed in deterministic mock mode and was not used to make the baseline project or export.
+- Screenshots, export/ffprobe evidence: temporary MP4 `/private/tmp/openmotion-m0.FMDBXY/evidence/OpenMotion-M0.mp4`; SHA-256 `bb506dc0192f035319ad561a9651527101a095ff6167eade511e5d54b923b5b6`; 712,099 bytes; 1920×1080; H.264/yuv420p; 30 fps; 4.666667 s; 140 decoded frames; silent; render job `0a16d669-c1e9-4941-8954-e78388554cbc`; first/middle/last PNG frames inspected.
+- Security/attribution review: loopback forced; mock gateway, billing sync, telemetry disabled; no credentials or personal media committed; root Apache-2.0 and distributed Studio/template/library/font/vendor notices identified; no license or history removal.
+- Development limitations: `main` requires PostgreSQL, Redis, and S3. Host Chrome, FFmpeg, and infrastructure versions differ from runtime or container pins. The MinIO CORS initializer incompatibility remains. Concurrent temporary-service teardown caused the media worker to observe PostgreSQL `57P01`.
+- Commit SHA (if authorized): no commit requested or created.
+- Next milestone: M1 independent product shell.
+
+### Browser acceptance follow-up — 16 December 2026
+
+- Restarted PostgreSQL, Redis, MinIO, the API, and both workers on loopback. `/api/health` confirmed PostgreSQL, Redis, and storage readiness. The active render worker reported FFmpeg, FFprobe, and Chromium available after setting `HYPERFRAMES_BROWSER_PATH`.
+- Read `compositions/intro.html` through the Studio file API after the stack restart and found `M0 baseline verified.` in the existing project.
+- Reran `npm run verify:export` on the existing MP4. All 140 frames decoded without errors, the first, middle, and last seeks passed, and the SHA-256 matched the original export.
+- Earlier origin denials cleared on a fresh in-app browser attempt. The following observations are agent-observed.
+  1. Studio preview started at 0.00 s. It advanced to 1.58 s with Pause available and reached a visibly different section at 5.97 s. On a second run from 0.00 s, Pause stopped the intro at 0.93 s and a later reading stayed there.
+  2. Timeline ruler clicks moved the playhead and main canvas through 0.23 s, 2.20 s, and 4.23 s, then back to 0.23 s. The empty prompt, typed prompt, and large `MOTION` title were visibly distinct.
+  3. Studio’s Design inspector changed `compositions/intro.html` in project `b54344f5-4fbf-4aea-a0f5-d6474acf4035` to `M0 browser save verified.`. Studio transitioned from `Saving…` to `Auto saved: 11:23:28`. The exact text appeared on the canvas after reload and after opening the project from All projects.
+  4. The in-app browser’s video player played the export continuously from 0 to its natural end at 4.666667 s. The player reported one continuous played range and `ended: true`. The opening showed the previous `M0 baseline verified.` marker, the midpoint showed `Introducing OpenMotion` typed in the prompt, and the last frame held the large white `MOTION` title on the landscape. Seeking to 2.32 s and replaying reached the natural end again. The bytes served by the job’s inline view matched the saved MP4 SHA-256.
+- `codex --version` and `codex login status` confirmed 0.176.0-alpha.10 with ChatGPT login. Ephemeral, read-only `codex exec --json` used Streamable HTTP at `http://127.0.0.1:4173/mcp` and the isolated OpenMotion bearer token from the environment. Both native `mcp_tool_call` completion events succeeded. `openmotion_list_templates {}` returned 4 templates including `openmotion-welcome`. `openmotion_get_project` read `compositions/intro.html` and confirmed the project ID, exact browser marker, version 3 (`b14fff5b-1481-4c8d-a37a-ce0b097e5be1`), and revision `a70dfa757ffad43527bec2d42e8f23f8867b174610a72c9c995256d1027428dd`. Other configured servers logged startup warnings. Neither OpenMotion call returned an error.
+- Independent `npm run verify:export -- /private/tmp/openmotion-m0.FMDBXY/evidence/OpenMotion-M0.mp4 '{"width":1920,"height":1080,"fps":30,"duration":4.6666666667,"audio":"silent"}'` passed all 14 checks under Node 26.11.1. The file remains pinned to project version 2 (`143fb486-58c4-4503-b0e8-516ff007d45e`). The version 3 save is available as a separate persisted fixture.
+
+## M1 implementation plan — 16 December 2026
+
+- Enable the focused profile through the API's existing environment config and Studio HTML startup metadata. Use `Motion Studio` as the provisional name. Keep the existing diskless descriptor and cloud feature gates.
+- Keep `/motion` for home and project creation, the existing All projects dialog for Projects, `/templates` and the template overlay for Templates, `/editor/:projectId` for Editor, `/settings/*` for working preferences and About, and `/mcp-setup` for Connect Agent. Keep assets in the editor and video export in the Export panel.
+- Replace hidden Explore, creation hubs, games, workflows, agents, model hubs, and brand-kit destinations with `/motion`. Send hidden commerce or media settings to `/settings/general`. Preserve Skills, asset, project, and MCP deep links, plus template and embed options.
+- Planned boundaries: API config and SPA HTML delivery, shared design-system identity and metadata, Studio router profile and shell header, Motion home, Settings and MCP onboarding, export visibility, and local Compose defaults. Cover them with profile routing, settings and metadata tests, repository structural checks, and live browser checks in both themes. Repeat T01 against the same local data services using a dedicated project.
+
+### M1 implementation and evidence
+
+- Provisional identity: **Motion Studio**. Local Compose selects `STUDIO_PROFILE=motion`, mock media, billing sync off, and telemetry off. The source API also accepts `STUDIO_PROFILE=full` for the full workspace. The M1 test server uses the original loopback origin and persisted PostgreSQL, Redis, and MinIO fixture. The editor, templates, Skills, project format and history, and worker export use their existing paths.
+- Changed runtime and deployment files: `src/infra/config.ts`, `src/entrypoints/api.ts`, `deploy/docker-compose.yml`, `deploy/README.md`, `docs/product/architecture.md`.
+- Changed shared design and startup files: `packages/design-system/brand/motion-studio.svg`, `packages/design-system/index.js`, `packages/design-system/metadata.js`, `packages/design-system/loading.css`, `packages/design-system/studio-shell.css`, `packages/design-system/react/BrandLogo.tsx`, `studio/index.html`, `studio/src/i18n/I18n.tsx`.
+- Changed Studio routing files: `studio/src/router/createAppRouter.tsx`, `studio/src/router/motionStudioRoutes.ts`, `studio/src/utils/studioProfile.ts`.
+- Changed shell and feature files: `studio/src/components/renders/RenderQueueItem.tsx`, `studio/src/motion/AccountSettings.tsx`, `studio/src/motion/ApplicationChrome.tsx`, `studio/src/motion/GalleryIntro.tsx`, `studio/src/motion/McpConnectionPage.tsx`, `studio/src/motion/McpDeveloperDrawer.tsx`, `studio/src/motion/MotionStudioPage.tsx`, `studio/src/motion/SettingsCenter.tsx`, `studio/src/motion/TemplateLibraryDialog.tsx`, `studio/src/motion/WorkspaceFrame.tsx`, `studio/src/motion/application.css`.
+- Changed regression tests: `studio/src/router/appRouter.test.tsx`, `studio/src/router/motionStudioRoutes.test.ts`, `tests/page-metadata.test.ts`. Updated this ledger and the M0 audit in the pre-existing untracked product-plan directory.
+- Credits: Settings → About links to the OpenMotion and HyperFrames licenses, design-system acknowledgements, Remix Icon notice, and font notices. The original Motion Studio mark lives in the shared design system. Upstream artwork inside templates and distributed notices and licenses retain their provenance.
+- T02 browser: verified the Motion Studio name, browser title, original mark, Projects, Templates, Editor, Settings, MCP setup, and About credits in Chrome. Checked the 1280 px layout in both themes and the 740 px layout in light and dark. The template overlay opened with the local edit action, the export panel opened in the project, and an embedded editor with `hostChrome=1&embed=1` delegated shell chrome to its host. Direct `/`, `/explore?tracking_context=m1`, and `/studios/game` opened Motion home. Direct `/settings/subscription` went to General. Legacy settings and project URLs retained the `embed` parameter, and the project hash retained its playhead. MCP setup showed the correct local Streamable HTTP endpoint. The first browser run exposed a startup redirect race, fixed by canonicalizing the URL before the router mounts.
+- T02 screenshots: `/private/tmp/openmotion-m0.FMDBXY/evidence/m1/` contains `motion-home-dark.jpg`, `motion-about-light.jpg`, `motion-home-narrow-light.jpg`, `motion-templates-narrow-light.jpg`, `motion-template-detail-narrow-light.jpg`, `motion-mcp-narrow-dark.jpg`, `motion-editor-dark.jpg`, and `motion-export-panel-dark.jpg`. The same directory contains the three captured export playback frames and the technical verifier output.
+- T01 editor: dedicated `openmotion-welcome` project `bcf14d80-1670-4de7-b2c4-592d0b9770d7` opened through the Projects dialog. Studio played from 0.00 s, paused at 4.95 s, and showed distinct canvas states at 2.33 s and 4.27 s. Backward seek returned to 0.23 s. The Design inspector saved `Motion Studio M1 save verified.` in `compositions/intro.html` and displayed `Saving…` then `Auto saved: 11:37:18`. The marker survived reload and reopening from Projects. Final-build playback at the original origin advanced from 0.233 s to 0.771 s and held after pausing, with the preview asset warning cleared.
+- T01 export: native MCP export of the edited intro, job `3d920c4a-49cb-4dd1-b200-ba5441c340ee`, version `bdb64192-472c-48a3-9b77-6a03d78cd109`, revision `eb64683e8c3c622ffe9c57ea448b7f44f313d3c4038b49bbe92225899f22d326`. The 711,388-byte MP4 is `/private/tmp/openmotion-m0.FMDBXY/evidence/m1/Motion-Studio-M1.mp4`, SHA-256 `ab4858445183b8eb2de270c5384cf22212fa10fbed165df60ee46563e323325f`. The local download and job inline view hashes matched.
+- T01 independent verifier: `npm run verify:export -- /private/tmp/openmotion-m0.FMDBXY/evidence/m1/Motion-Studio-M1.mp4 '{"width":1920,"height":1080,"fps":30,"duration":4.6666666667,"audio":"silent"}'` passed all 14 checks. It verified 140 decoded frames, 1920×1080, H.264, 30 fps, and silence. Chrome's native player played the local file across one continuous 0–4.666667 s range in about 4.75 s and replayed from 2.33 s to the natural end. Opening text included the edited marker, the middle showed the typed prompt, and the ending held the white `MOTION` title. The player and frame evidence are separate from technical verification.
+- Final loopback MCP at `http://127.0.0.1:4173/mcp` discovered 23 tools and 89 resources. `openmotion_get_project` matched the saved text and the export's version and revision. The M0 MP4 still matches its recorded SHA-256.
+- Repository checks passed under Node 26.11.1 and npm 11.20.0: `npm run design:tokens`, `npm run check`, `npm run typecheck:studio`, `npm run typecheck:cloud`, `NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio`, `npm run design:check`, and `git diff --check`. The build emitted bundle and IIFE warnings and exited successfully. Both lockfiles match the baseline.
+- Deterministic suites: `node --experimental-strip-types --test tests/page-metadata.test.ts tests/spa-routes.test.ts tests/mcp-onboarding.test.ts tests/cloud/infra-db.test.ts` passed 56 tests. The targeted Studio run covered `motionStudioRoutes.test.ts`, `appRouter.test.tsx`, `shellBoundary.test.ts`, `SettingsCenter.test.tsx`, `AccountSettings.test.tsx`, `WorkspacePageNavigation.test.tsx`, `TemplateLibraryNavigation.test.tsx`, `I18n.test.tsx`, and `messages.test.ts` through `npm run test:studio -- <paths>`. The combined run passed 334 tests with one workspace-navigation timeout. All 131 workspace-navigation tests passed on an isolated rerun with the default timeout. The final routing rerun passed 70 tests, and the final template navigation and dialog rerun passed 87 tests. Live T02 used the repository's installed Puppeteer and Chrome against the production build with `node /private/tmp/openmotion-m0.FMDBXY/m1-browser.mjs`.
+- The focused Export panel showed the completed MP4 without the media upsell. `npm run test:studio -- studio/src/components/renders/RenderQueueItem.test.tsx studio/src/components/renders/RenderQueue.test.tsx studio/src/components/renders/PlatformExportPanel.test.tsx` passed 53 tests. The final browser run verified the completed export panel, focused template detail, embedded host chrome, and the saved editor marker again after the production build.
+- Development and runtime limits: Docker was unavailable on the host. The Compose YAML and defaults were checked with Ruby YAML and the M1 build ran using the existing native loopback services. The alternate API port reproduced a fixture-specific MinIO CORS error for preview assets. The original origin passed the asset check. Real paid models and distribution remain outside M1.
+
+## M2 log — 16 December 2026
+
+- Milestone / date / engineer: M2 native subscription proof / 16 December 2026 / Claude Code
+- Scope: prerequisite corrections, native MCP reads, one real generation per provider, and a bounded Codex protocol spike. No browser bridge, paid API, media generation, commit, push or publication. M3 was not started.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| T03 native probe and connection | PASS | Codex 0.176.0-alpha.10 (ChatGPT login) and Claude Code 2.1.348 (claude.ai Pro login) each read templates, their project and the production Skill over `/mcp`. Returned revisions matched the server. |
+| T04 Codex real generation | PASS | Project `4a324e01-b750-49a7-a9b6-f4884ccb10c8`, exported version 6, SHA-256 `6dbfd777…8f03c`. |
+| T05 Claude Code real generation | PASS | Project `2556a590-d3eb-46d9-bf4e-2364885ce48c`, exported version 11, SHA-256 `a6e533c8…56075`. Terminal and MCP workflow only. |
+| Codex protocol spike (separate from T04) | PASS, local prototype only | Live handshake, streamed events, user-approved command, default denial, and interrupt with the revision intact. |
+| Claude Code embedded mode | NOT RUN | External handoff is the default. Approvals, progress and cancellation stay in the native CLI. |
+
+- Prerequisite corrections: `deploy/.env.example` now sets `OPENDESIGN_BILLING_SYNC_ENABLED=false`, matching Compose and the deploy README. The browser-blocker paragraph in [audit-local.md](audit-local.md) now says it was the initial state and that the later checks passed.
+- Compose check: Docker is unavailable, so this was static only. Sample values substituted into the Compose file give `STUDIO_PROFILE=motion`, `AUTH_MODE=dev`, `MODEL_GATEWAY_MODE=mock`, billing sync `false` and telemetry `0`. Published ports bind to `127.0.0.1`. The running native API and both workers had the same gateway, billing and telemetry values, and the API reported `STUDIO_PROFILE=motion` and `BIND_HOST=127.0.0.1`.
+- Baseline recheck: Node 26.11.1; API, storage and the render worker healthy; the live page served the Motion Studio profile. The M0 and M1 markers, revisions and versions matched this ledger before and after the M2 runs. Both earlier exports matched their SHA-256 and passed all 14 checks. The build postdates the last M1 source change, so recorded browser evidence was reused.
+- Files changed: `deploy/.env.example`, `audit-local.md`, this ledger, and new `m2-native-agents.md`, `m2-evidence.json`, `scripts/codex-app-server-probe.mjs` and `tests/codex-app-server-probe.test.mjs`.
+- Tests PASS: `npm run check`, backend, cloud and Studio typechecks, `git diff --check`, and 57 of 58 targeted tests (20 cover the probe). One Redis integration test was skipped. No Studio source changed, so the Studio build and component suites were not rerun.
+- Architecture review: `docs/product/architecture.md` was left unchanged. The probe is a development script and adds no product runtime, API or data boundary.
+- Unexplained file: an untracked `.codex/config.toml` pointing at the local `/mcp` appeared in the checkout at 12:46 during this session. No M2 command wrote it and no M2 run used it. It was left in place.
+- Stale documentation noted, not changed: `docs/local-agents.md` describes in-app asset conversations through Codex app-server, but no server implementation was found in `src/`.
+- User decision needed: accept, or reject, Claude Code as external handoff only for M3 planning. Separately, distributing an embedded Codex mode would need an eligible plan-sharing setup.
+- Commit SHA: none; no commit requested.
+- Next incomplete milestone: M3, after the decision above.
+
+## Original contribution ledger
+| Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
+|---|---|---|---|---|
+| M0 baseline and audit | Existing Studio, MCP, project/version services, templates, HyperFrames renderer | Target specification import, exact architecture inventory, native loopback baseline evidence and status ledger | Working tree on `e71c2b`; `audit-local.md`; export SHA above | Eligibility not checked; M9 gate |
+| M1 independent shell | Existing routes, Projects dialog, editor, template library, Settings, MCP onboarding, export | Local product profile, Motion Studio identity, focused navigation, About credits and regression evidence | Working tree on `codex/motion-studio-shell`; M1 fixture and export above | Eligibility not checked; M9 gate |
+| M2 native agent proof | Existing MCP, project and version services, production Skills, renderer, user-installed Codex and Claude Code | App-server probe and tests, two agent-authored films, compatibility matrix and runbook | Working tree on `codex/motion-studio-shell`; [M2 record](m2-native-agents.md) | Eligibility not checked; M9 gate |
+
+## Decisions and risk register
+| Risk | Gate | Mitigation / decision |
+|---|---|---|
+| Clone differs from public main | M0 | Verify source and pin actual SHA |
+| Native embedded subscription integration unsupported | M2 | Codex proven for a local prototype; not permitted for commercial or hosted use with this login. Claude Code uses external MCP handoff, pending acceptance |
+| Authored films load GSAP from a public CDN | M8 | Offline playback and rendering fail, and slow loads delay Studio controls. Bundle or vendor the runtime before a local release |
+| Foreign `Host` accepted, and CSRF check skipped, in `AUTH_MODE=dev` | M3a | Reject both before the browser can start an agent |
+| Geniffy is hosted and untested here | M3/M6 | Opt-in, short statements only, generation works without it; confirm filtering and learning delay with a test key |
+| Tokenless `/mcp` access in `AUTH_MODE=dev` | M3a | Require a scoped token for agent runs; do not rely on the dev bypass |
+| Agent permissions unsafe | M3 | No bypass; native external handoff until resolved |
+| Website capture unsafe | M4 | Enforce network isolation; manual input fallback |
+| Arbitrary generated code not visually editable | M5/M7 | Native supported controls only; source/AI edit |
+| Preview isolation inadequate | M3a, renderer in M8 | No browser-started agent run until previews are isolated; no release until the renderer is |
+| Reused code ineligible | Before M3 | Check rules; disclose actual contributions |
+| Current branch is cloud/diskless, not the plan's assumed file-backed runtime | M0/M1 | Preserve canonical services; design a supported local supervisor/storage profile before changing architecture |
+| Local S3 initializer incompatible with installed MinIO CORS API | M0/M8 | Use a compatible S3 runtime or add a separately tested compatibility path; do not ignore startup failure |
+| Native baseline versions drift from runtime lock | M0/M8 | Pin or explicitly support tested Chrome/FFmpeg versions before reproducible release |
+| Native service teardown is not dependency-ordered | M0/M1/M8 | Stop API and workers cleanly before Redis, PostgreSQL, and object storage; assert clean exits in the local supervisor |
