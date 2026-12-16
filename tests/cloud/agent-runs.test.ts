@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
 import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent } from '../../shared/agent-runs.ts';
 import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
+import { scopeAgentRunCall } from '../../src/mcp/agent-run-scope.ts';
 import { describeSave, plainText } from '../../src/services/agent-runs/codex-runner.ts';
 import { agentFixture } from './agent-run-fixture.ts';
 
@@ -317,8 +318,15 @@ describe('Agent runs — what Codex can reach', () => {
     await f.settled(run.id);
     const { calls, env, error } = await f.readRecord();
     assert.equal(error, undefined);
-    const listed = calls.find(call => call.method === 'tools/list')!.body as unknown as { result: { tools: { name: string }[] } };
+    const listed = calls.find(call => call.method === 'tools/list')!.body as unknown as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } };
     assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), ['openmotion_edit_project', 'openmotion_get_project']);
+    const offered = Object.fromEntries(listed.result.tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]));
+    // Everything offered is accepted: an option that is offered and then refused costs the user a second question.
+    for (const [tool, keys] of Object.entries(offered)) {
+      assert.ok(keys.includes('projectId'));
+      scopeAgentRunCall({ runId: 'r', projectId: 'p' }, tool, Object.fromEntries(keys.map(key => [key, key === 'projectId' ? 'p' : undefined])));
+    }
+    assert.ok(!offered.openmotion_edit_project.includes('presentation'));
     const results = calls.filter(call => call.method === 'tools/call').map(call => (call.body as unknown as { result: { isError?: boolean } }).result.isError === true);
     assert.deepEqual(results, [false, true, true, true, true, true]);
     for (const call of calls.filter(item => item.http)) assert.equal(call.status, 401, call.http);

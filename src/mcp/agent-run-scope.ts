@@ -14,6 +14,18 @@ export function isAgentRunTool(name: string): boolean {
   return Object.hasOwn(TOOL_ARGUMENTS, name);
 }
 
+/** Describe only what a run may send. Offering more makes the agent ask for saves that are then refused. */
+export function agentRunInputSchema(name: string, schema: unknown): unknown {
+  const full = schema as { properties?: Record<string, unknown>; required?: readonly string[] } | null;
+  if (!isAgentRunTool(name) || !full?.properties) return schema;
+  const allowed = TOOL_ARGUMENTS[name];
+  return {
+    ...full,
+    properties: Object.fromEntries(Object.entries(full.properties).filter(([key]) => allowed.includes(key))),
+    ...(full.required && { required: full.required.filter(key => allowed.includes(key)) }),
+  };
+}
+
 /** Every version saved by a run carries this prefix, so its work can be found again after a crash. */
 export function agentRunRequestPrefix(runId: string): string {
   return `ar-${runId}-`;

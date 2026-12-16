@@ -12,7 +12,7 @@ import {
   readCloudMcpResource,
   type McpTemplatePresentation,
 } from './resources.ts';
-import { isAgentRunTool } from './agent-run-scope.ts';
+import { agentRunInputSchema, isAgentRunTool } from './agent-run-scope.ts';
 import type { McpToolDispatcher } from './tool-dispatcher.ts';
 
 export interface McpSessionState {
@@ -110,7 +110,8 @@ export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOpti
 
   const fullRegistry = createToolRegistry(cloudPhase1Tools(options.publicOrigin), 'phase1', extensions);
   const registry = options.auth.agentRun
-    ? { ...fullRegistry, tools: fullRegistry.tools.filter(tool => isAgentRunTool(tool.name)) }
+    ? { ...fullRegistry, tools: fullRegistry.tools.filter(tool => isAgentRunTool(tool.name))
+        .map(tool => ({ ...tool, inputSchema: agentRunInputSchema(tool.name, tool.inputSchema) as typeof tool.inputSchema })) }
     : fullRegistry;
   const envLine = `Connected cloud server origin: ${options.publicOrigin.replace(/\/+$/, '')} (workspace: ${options.auth.workspaceId}, auth: ${options.auth.authMode}).`;
   const instructions = options.auth.agentRun ? AGENT_RUN_INSTRUCTIONS : [
