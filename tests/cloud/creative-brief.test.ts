@@ -314,6 +314,8 @@ describe('Creative brief — who can reach it', () => {
       assert.equal((await f.api('PUT', url, { baseRevision: 1, brief: emptyBrief('Theirs') }, headers)).status, 403);
     }
     assert.equal((await f.api('GET', url, undefined, token)).status, 403);
+    assert.equal((await f.api('GET', '/motion-api/briefs', undefined, token)).status, 403);
+    assert.deepEqual(((await f.api('GET', '/motion-api/briefs')).body as unknown as { briefs: { projectId: string; title: string }[] }).briefs.map(item => [item.projectId, item.title]), [[id, 'Mine']]);
     const plain = await fetch(`${f.origin}${url}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"revision":1}' });
     assert.equal(plain.status, 403);
     const view = (await f.api('GET', url)).body as unknown as BriefView;

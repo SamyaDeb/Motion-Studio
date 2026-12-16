@@ -155,7 +155,10 @@
     "I may use this font": "我有权使用此字体",
     "I may use {name}": "我有权使用 {name}",
     "Confirm that you may use each font, or remove it.": "请确认你有权使用每个字体，或将其移除。",
-    "Use at most four fonts.": "最多使用四个字体。"
+    "Use at most four fonts.": "最多使用四个字体。",
+    "Unfinished requests ({count})": "未完成的需求（{count}）",
+    "Continue {name}": "继续“{name}”",
+    "Could not open this request. Try again.": "无法打开此需求，请重试。"
   },
   "ja": {
     "Check again": "再確認",
@@ -313,7 +316,10 @@
     "I may use this font": "このフォントを使用する権利があります",
     "I may use {name}": "{name} を使用する権利があります",
     "Confirm that you may use each font, or remove it.": "各フォントの使用権を確認するか、削除してください。",
-    "Use at most four fonts.": "フォントは 4 つまでです。"
+    "Use at most four fonts.": "フォントは 4 つまでです。",
+    "Unfinished requests ({count})": "未完了の依頼（{count}）",
+    "Continue {name}": "「{name}」を続ける",
+    "Could not open this request. Try again.": "この依頼を開けませんでした。もう一度お試しください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -471,7 +477,10 @@
     "I may use this font": "이 글꼴을 사용할 권리가 있습니다",
     "I may use {name}": "{name}을(를) 사용할 권리가 있습니다",
     "Confirm that you may use each font, or remove it.": "각 글꼴을 사용할 권리가 있는지 확인하거나 제거하세요.",
-    "Use at most four fonts.": "글꼴은 최대 네 개까지 사용할 수 있습니다."
+    "Use at most four fonts.": "글꼴은 최대 네 개까지 사용할 수 있습니다.",
+    "Unfinished requests ({count})": "완료되지 않은 요청({count})",
+    "Continue {name}": "{name} 계속하기",
+    "Could not open this request. Try again.": "이 요청을 열 수 없습니다. 다시 시도하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -629,7 +638,10 @@
     "I may use this font": "Ich darf diese Schrift verwenden",
     "I may use {name}": "Ich darf {name} verwenden",
     "Confirm that you may use each font, or remove it.": "Bestätige, dass du jede Schrift verwenden darfst, oder entferne sie.",
-    "Use at most four fonts.": "Verwende höchstens vier Schriften."
+    "Use at most four fonts.": "Verwende höchstens vier Schriften.",
+    "Unfinished requests ({count})": "Unfertige Anfragen ({count})",
+    "Continue {name}": "{name} fortsetzen",
+    "Could not open this request. Try again.": "Diese Anfrage konnte nicht geöffnet werden. Versuche es erneut."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -787,7 +799,10 @@
     "I may use this font": "J’ai le droit d’utiliser cette police",
     "I may use {name}": "J’ai le droit d’utiliser {name}",
     "Confirm that you may use each font, or remove it.": "Confirmez que vous pouvez utiliser chaque police, ou retirez-la.",
-    "Use at most four fonts.": "Utilisez au maximum quatre polices."
+    "Use at most four fonts.": "Utilisez au maximum quatre polices.",
+    "Unfinished requests ({count})": "Demandes inachevées ({count})",
+    "Continue {name}": "Continuer {name}",
+    "Could not open this request. Try again.": "Impossible d’ouvrir cette demande. Réessayez."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -945,7 +960,10 @@
     "I may use this font": "Мне можно использовать этот шрифт",
     "I may use {name}": "Мне можно использовать {name}",
     "Confirm that you may use each font, or remove it.": "Подтвердите право использовать каждый шрифт или удалите его.",
-    "Use at most four fonts.": "Используйте не более четырёх шрифтов."
+    "Use at most four fonts.": "Используйте не более четырёх шрифтов.",
+    "Unfinished requests ({count})": "Незавершённые запросы ({count})",
+    "Continue {name}": "Продолжить: {name}",
+    "Could not open this request. Try again.": "Не удалось открыть этот запрос. Попробуйте ещё раз."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -1103,7 +1121,10 @@
     "I may use this font": "Puedo usar esta fuente",
     "I may use {name}": "Puedo usar {name}",
     "Confirm that you may use each font, or remove it.": "Confirma que puedes usar cada fuente o quítala.",
-    "Use at most four fonts.": "Usa como máximo cuatro fuentes."
+    "Use at most four fonts.": "Usa como máximo cuatro fuentes.",
+    "Unfinished requests ({count})": "Peticiones sin terminar ({count})",
+    "Continue {name}": "Continuar {name}",
+    "Could not open this request. Try again.": "No se pudo abrir esta petición. Inténtalo de nuevo."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -1261,7 +1282,10 @@
     "I may use this font": "Posso usar esta fonte",
     "I may use {name}": "Posso usar {name}",
     "Confirm that you may use each font, or remove it.": "Confirme que você pode usar cada fonte ou remova-a.",
-    "Use at most four fonts.": "Use no máximo quatro fontes."
+    "Use at most four fonts.": "Use no máximo quatro fontes.",
+    "Unfinished requests ({count})": "Pedidos inacabados ({count})",
+    "Continue {name}": "Continuar {name}",
+    "Could not open this request. Try again.": "Não foi possível abrir este pedido. Tente de novo."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -1419,7 +1443,10 @@
     "I may use this font": "Posso usare questo font",
     "I may use {name}": "Posso usare {name}",
     "Confirm that you may use each font, or remove it.": "Conferma di poter usare ogni font oppure rimuovilo.",
-    "Use at most four fonts.": "Usa al massimo quattro font."
+    "Use at most four fonts.": "Usa al massimo quattro font.",
+    "Unfinished requests ({count})": "Richieste non completate ({count})",
+    "Continue {name}": "Continua {name}",
+    "Could not open this request. Try again.": "Impossibile aprire questa richiesta. Riprova."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -1577,6 +1604,9 @@
     "I may use this font": "Bu yazı tipini kullanabilirim",
     "I may use {name}": "{name} yazı tipini kullanabilirim",
     "Confirm that you may use each font, or remove it.": "Her yazı tipini kullanabileceğinizi onaylayın veya kaldırın.",
-    "Use at most four fonts.": "En fazla dört yazı tipi kullanın."
+    "Use at most four fonts.": "En fazla dört yazı tipi kullanın.",
+    "Unfinished requests ({count})": "Tamamlanmamış istekler ({count})",
+    "Continue {name}": "{name} isteğine devam et",
+    "Could not open this request. Try again.": "Bu istek açılamadı. Yeniden deneyin."
   }
 }

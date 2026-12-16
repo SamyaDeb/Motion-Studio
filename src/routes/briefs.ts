@@ -38,3 +38,11 @@ export function createBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
   });
   return app;
 }
+
+/** Unfinished requests, so the person can continue one in any browser. */
+export function createOpenBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
+  const app = new Hono<AuthEnv>();
+  app.use('/*', browserOnly);
+  app.get('/', async c => c.json({ briefs: await briefs.open(getAuthContext(c)) }));
+  return app;
+}

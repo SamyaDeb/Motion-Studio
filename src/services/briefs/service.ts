@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { AgentInputItem } from '../../../shared/agent-runs.ts';
 import {
   BRIEF_FONTS, BRIEF_ROLE_RULES, briefSections, briefText, emptyBrief,
-  type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief,
+  type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief, type OpenBrief,
 } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AuthContext } from '../../contracts/auth.ts';
@@ -81,6 +81,11 @@ export class BriefService {
     if (!approved) return null;
     const row = await this.deps.store.get(project);
     return { ...approvedView(approved), hasUnapprovedChanges: row?.revision !== approved.revision };
+  }
+
+  async open(auth: AuthContext): Promise<OpenBrief[]> {
+    const rows = await this.deps.store.open(auth.workspaceId, 20);
+    return rows.map(row => ({ projectId: row.projectId, title: row.title, updatedAt: row.updatedAt.toISOString() }));
   }
 
   async save(auth: AuthContext, projectId: string, body: unknown): Promise<BriefView> {

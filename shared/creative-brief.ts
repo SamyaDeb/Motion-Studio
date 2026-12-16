@@ -143,6 +143,9 @@ export interface BriefView {
   analyses: BriefAnalysisView[];
 }
 
+/** A brief whose project has no film yet, so it can be picked up again in any browser. */
+export interface OpenBrief { projectId: string; title: string; updatedAt: string }
+
 /** What an agent may see: the approved copy only, and whether the person has since started changing it. */
 export interface AgentBriefView extends ApprovedBrief { hasUnapprovedChanges: boolean }
 

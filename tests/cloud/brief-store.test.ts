@@ -45,6 +45,25 @@ it('keeps briefs, approvals and checks consistent when requests arrive together'
     assert.equal((await store.getAnalysis(check.id))!.status, 'cancelled');
     assert.ok(await store.startAnalysis(reference), 'a stopped check can be tried again');
     assert.equal((await store.analyses(key)).filter(row => row.kind === 'reference').length, 2);
+
+    // Unfinished requests: untouched film, not in the trash, no run in progress, own workspace.
+    const open = async () => (await store.open(workspaceId, 20)).map(row => row.projectId);
+    assert.deepEqual(await open(), [], 'a project without its first film file is not offered');
+    const version = randomUUID();
+    const film = (sha: string) => pool.query("UPDATE project_files SET sha256=$2 WHERE project_id=$1 AND path='index.html'", [projectId, sha.repeat(64)]);
+    await pool.query("INSERT INTO project_versions(id,workspace_id,project_id,version_number,revision,source,summary) VALUES ($1,$2,$3,1,$4,'baseline','x')", [version, workspaceId, projectId, 'a'.repeat(64)]);
+    await pool.query("INSERT INTO project_version_files(version_id,workspace_id,project_id,path,blob_scope,sha256,size_bytes,mime_type) VALUES ($1,$2,$3,'index.html','catalog',$4,1,'text/html')", [version, workspaceId, projectId, 'a'.repeat(64)]);
+    await pool.query("INSERT INTO project_files(workspace_id,project_id,path,blob_scope,sha256,size_bytes,mime_type,is_text) VALUES ($1,$2,'index.html','catalog',$3,1,'text/html',true)", [workspaceId, projectId, 'a'.repeat(64)]);
+    assert.deepEqual(await open(), [projectId]);
+    assert.deepEqual(await store.open(randomUUID(), 20), []);
+    assert.deepEqual(await store.open(workspaceId, 1, other), []);
+    await film('b');
+    assert.deepEqual(await open(), [], 'a project with a film is finished');
+    await film('a');
+    await pool.query('UPDATE projects SET trashed=true, trashed_at=now() WHERE id=$1', [projectId]);
+    assert.deepEqual(await open(), []);
+    await pool.query('UPDATE projects SET trashed=false, trashed_at=NULL WHERE id=$1', [projectId]);
+    assert.deepEqual(await open(), [projectId]);
   } finally {
     await pool.query('DELETE FROM projects WHERE workspace_id=$1', [workspaceId]);
     await pool.query('DELETE FROM workspaces WHERE id=$1', [workspaceId]);

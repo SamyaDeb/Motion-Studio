@@ -81,6 +81,9 @@ export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = 
     approved: async (key, revision) => structuredClone(versions.filter(mine(key)).filter(row => revision === undefined || row.revision === revision)
       .sort((a, b) => b.revision - a.revision)[0] ?? null),
     hasActiveRun: async key => hasActiveRun(key.projectId),
+    // Trash and finished films need the real tables; brief-store.test.ts covers them.
+    open: async (workspaceId, limit, projectId) => [...drafts.values()].filter(row => row.workspaceId === workspaceId && (projectId === undefined || row.projectId === projectId) && !hasActiveRun(row.projectId))
+      .slice(0, limit).map(row => ({ projectId: row.projectId, title: row.draft.prompt, updatedAt: new Date(0) })),
     analyses: async key => checks.filter(mine(key)).map(row => ({ ...row })).reverse(),
     async startAnalysis(input) {
       if (checks.some(row => row.status === 'processing' && ((row.projectId === input.projectId && row.inputId === input.inputId) ||

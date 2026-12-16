@@ -13,7 +13,7 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
 import { isBlocked, needsFontRights, ReviewBrief, Sources } from './BriefComposer';
 import { Toggle } from './settingsPrimitives';
-import { useBrief } from './useBrief';
+import { useBrief, type BriefController } from './useBrief';
 import { motionApi } from './useWorkspace';
 import { projectHref } from './workspaceRouting';
 import './agentCreatePanel.css';
@@ -116,6 +116,17 @@ function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }
 }
 
 type SavedProject = { projectId: string; versionId: string | null; approved: ApprovedBrief };
+
+function UnfinishedRequests({ brief, disabled, onOpen }: { brief: BriefController; disabled: boolean; onOpen: (projectId: string) => void }) {
+  const { t, locale } = useI18n();
+  if (brief.unfinished.length === 0) return null;
+  const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  return <details><summary className="om-nav-item">{t('Unfinished requests ({count})', { count: brief.unfinished.length })}</summary>
+    <ul className="om-brief-list">{brief.unfinished.map(item => <li key={item.projectId} className="om-brief-row">
+      <div className="om-brief-row-copy"><span className="om-brief-name">{item.title}</span><span className="om-muted">{date.format(new Date(item.updatedAt))}</span></div>
+      <Button type="button" variant="ghost" className="om-button h-auto" aria-label={t('Continue {name}', { name: item.title })} disabled={disabled} onClick={() => onOpen(item.projectId)}>{t('Continue')}</Button>
+    </li>)}</ul></details>;
+}
 
 function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject; onClose: () => void; onCopied: (ok: boolean) => void }) {
   const { t } = useI18n();
@@ -249,6 +260,8 @@ export function AgentCreatePanel() {
           : <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || Boolean(brief.other)}>{t('Review')}</Button>}
         {brief.projectId && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { brief.reset(); show(false); }}>{t('Start over')}</Button>}
       </div>
+      {!review && <UnfinishedRequests brief={brief} disabled={busy || brief.uploads.length > 0 || Boolean(brief.other)}
+        onOpen={projectId => void submit(async () => { await brief.open(projectId); show(true); }, 'Could not open this request. Try again.')} />}
     </form>;
   }
   return <section className="om-card om-card-stack om-agent-create" aria-labelledby={`${hint}-title`}>

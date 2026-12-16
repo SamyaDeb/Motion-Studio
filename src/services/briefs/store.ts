@@ -1,9 +1,9 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, exists, inArray, notExists, sql } from 'drizzle-orm';
 import type { BriefAnalysisError, BriefAnalysisResult, CreativeBrief } from '../../../shared/creative-brief.ts';
 import { ACTIVE_AGENT_RUN_STATES } from '../../../shared/agent-runs.ts';
 import type { Database } from '../../db/client.ts';
 import { asInsert, asUpdate } from '../../db/helpers.ts';
-import { agentRuns, briefAnalyses, projectBriefs, projectBriefVersions } from '../../db/schema/index.ts';
+import { agentRuns, briefAnalyses, projectBriefs, projectBriefVersions, projectFiles, projects, projectVersionFiles, projectVersions } from '../../db/schema/index.ts';
 import { isUniqueViolation } from '../agent-runs/store.ts';
 
 export type BriefRow = Pick<typeof projectBriefs.$inferSelect, 'projectId' | 'workspaceId' | 'revision' | 'draft'>;
@@ -20,6 +20,8 @@ export interface BriefStore {
   approve(key: ProjectKey, revision: number, brief: CreativeBrief, userId: string): Promise<boolean>;
   approved(key: ProjectKey, revision?: number): Promise<BriefVersionRow | null>;
   hasActiveRun(key: ProjectKey): Promise<boolean>;
+  /** Newest first: saved briefs in projects that are not in the trash, have no film yet and no run in progress. */
+  open(workspaceId: string, limit: number, projectId?: string): Promise<{ projectId: string; title: string; updatedAt: Date }[]>;
   analyses(key: ProjectKey): Promise<BriefAnalysisRow[]>;
   /** Returns null when this input, or any other website, is already being checked. */
   startAnalysis(input: NewBriefAnalysis): Promise<BriefAnalysisRow | null>;
@@ -61,6 +63,20 @@ export function createBriefStore(db: Database): BriefStore {
       const rows = await db.select({ id: agentRuns.id }).from(agentRuns).where(and(eq(agentRuns.projectId, key.projectId),
         eq(agentRuns.workspaceId, key.workspaceId), inArray(agentRuns.state, [...ACTIVE_AGENT_RUN_STATES]))).limit(1);
       return rows.length > 0;
+    },
+    open(workspaceId, limit, projectId) {
+      const activeRun = db.select({ one: sql`1` }).from(agentRuns)
+        .where(and(eq(agentRuns.projectId, projects.id), inArray(agentRuns.state, [...ACTIVE_AGENT_RUN_STATES])));
+      // A new project starts with an empty film. Once that file differs, somebody made something worth keeping.
+      const untouched = db.select({ one: sql`1` }).from(projectFiles)
+        .innerJoin(projectVersions, and(eq(projectVersions.projectId, projectFiles.projectId), eq(projectVersions.versionNumber, 1)))
+        .innerJoin(projectVersionFiles, and(eq(projectVersionFiles.versionId, projectVersions.id), eq(projectVersionFiles.path, projectFiles.path), eq(projectVersionFiles.sha256, projectFiles.sha256)))
+        .where(and(eq(projectFiles.projectId, projects.id), eq(projectFiles.path, 'index.html')));
+      return db.select({ projectId: projects.id, title: projects.title, updatedAt: projectBriefs.updatedAt }).from(projectBriefs)
+        .innerJoin(projects, eq(projects.id, projectBriefs.projectId))
+        .where(and(eq(projectBriefs.workspaceId, workspaceId), eq(projects.workspaceId, workspaceId), eq(projects.trashed, false),
+          projectId === undefined ? undefined : eq(projects.id, projectId), notExists(activeRun), exists(untouched)))
+        .orderBy(desc(projectBriefs.updatedAt)).limit(limit);
     },
     analyses: key => db.select().from(briefAnalyses).where(own(briefAnalyses, key)).orderBy(desc(briefAnalyses.createdAt)).limit(40),
     async startAnalysis(input) {

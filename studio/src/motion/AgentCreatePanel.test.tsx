@@ -33,6 +33,7 @@ class FakeEventSource {
 let root: Root, host: HTMLDivElement, seq: number;
 let status: AgentBridgeStatus, recent: AgentRunView[], version: string;
 let requests: { url: string; method: string; body: Record<string, unknown> | null }[];
+let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
 /** A small stand-in for the brief API: same revision rules, no checks of its own. */
 let server: { revision: number; draft: CreativeBrief; approved: BriefView['approved']; analyses: BriefAnalysisView[] };
@@ -59,7 +60,7 @@ const website = (status: BriefAnalysisView['status'], inputId: string, extra: Pa
 beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
-  seq = 0; status = ready; recent = []; requests = []; failNext = null; version = 'v1';
+  seq = 0; status = ready; recent = []; requests = []; failNext = null; unfinished = []; version = 'v1';
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
@@ -78,6 +79,8 @@ beforeEach(() => {
       else if (input.endsWith('/cancel')) server = { ...server, analyses: server.analyses.map(item => ({ ...item, status: 'cancelled' as const })) };
       return reply(view());
     }
+    if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
+    if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
     if (input.endsWith('/agent-runs')) return method === 'POST' ? reply(run, 202) : reply({ runs: recent });
     if (input.endsWith('/projects')) return reply({ projectId: 'project-2', versionId: 'v1' });
@@ -275,6 +278,22 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).toContain('Stopped');
     await act(async () => labelled<HTMLButtonElement>('Remove example.com').click());
     expect(button('Approve and create film')!.disabled).toBe(false);
+  });
+
+  it('continues a request from another browser without losing what is here', async () => {
+    unfinished = [{ projectId: 'project-9', title: 'From another browser', updatedAt: '2026-12-16T00:00:00Z' }];
+    await mount();
+    expect(host.textContent).toContain('Unfinished requests (1)');
+    await type('Typed here');
+    failNext = { status: 500, code: 'INTERNAL' };
+    await act(async () => { labelled<HTMLButtonElement>('Continue From another browser').click(); await settle(); });
+    expect(host.querySelector('textarea')!.value).toBe('Typed here');
+    await act(async () => { labelled<HTMLButtonElement>('Continue From another browser').click(); await settle(); });
+    expect(server.draft.prompt).toBe('Typed here');
+    expect(host.querySelector('textarea')!.value).toBe('From another browser');
+    expect(JSON.parse(localStorage.getItem('om-creative-brief')!)).toMatchObject({ projectId: 'project-9', revision: 7, dirty: false });
+    await click('Back');
+    expect(host.textContent).not.toContain('Unfinished requests');
   });
 
   it('takes two text files, shows their words for review and refuses anything else', async () => {

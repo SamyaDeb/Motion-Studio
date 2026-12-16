@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BRIEF_DOCUMENTS, BRIEF_FONTS, BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, readDocument, removeInput,
-  type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief,
+  type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief, type OpenBrief,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
 import { uploadLibraryAsset } from './assetClient';
@@ -76,6 +76,8 @@ export function useBrief() {
   /** Somebody saved this brief elsewhere. The person chooses which one to keep. */
   const [other, setOther] = useState<BriefView | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  /** Other requests without a film, saved on the server, so any browser can continue them. */
+  const [unfinished, setUnfinished] = useState<OpenBrief[]>([]);
   const now = useRef(local);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const uploadsNow = useRef<Upload[]>([]);
@@ -242,10 +244,27 @@ export function useBrief() {
     setApproved(null); setChecks([]); putUploads(() => []); setOther(null); setSaveFailed(false);
   }, [put, putUploads]);
 
+  const listUnfinished = useCallback(async () => {
+    const { briefs } = await motionApi<{ briefs: OpenBrief[] }>('/briefs');
+    setUnfinished(briefs);
+    return briefs;
+  }, []);
+  useEffect(() => { void listUnfinished().catch(() => {}); }, [listUnfinished, local.projectId]);
+
+  /** Switch to another unfinished request. What is here is saved first, so nothing typed is lost. */
+  const open = useCallback(async (projectId: string) => {
+    if (now.current.dirty && (now.current.projectId || now.current.brief.prompt.trim())) await save();
+    const view = await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`);
+    reset();
+    put({ ...fresh(), projectId, revision: view.revision, brief: view.draft });
+    receive(view);
+  }, [put, receive, reset, save]);
+
   const isApproved = !local.dirty && Boolean(approved) && approved!.revision === local.revision;
   return useMemo(() => ({
     brief: local.brief, projectId: local.projectId, versionId: local.versionId, checks, uploads, other, saveFailed, isApproved,
+    unfinished: unfinished.filter(item => item.projectId !== local.projectId), open,
     update, save, check, cancelCheck, upload, remove, approve, resolve, reset,
-  }), [local, checks, uploads, other, saveFailed, isApproved, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
+  }), [local, checks, uploads, other, saveFailed, isApproved, unfinished, open, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
 }
 export type BriefController = ReturnType<typeof useBrief>;
