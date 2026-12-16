@@ -442,9 +442,12 @@ export class AgentRunService {
     let problem: AgentRunError | null = null;
     let versionId: string | undefined;
     try {
-      const { mine } = await this.deps.store.versions(run.row);
+      const { mine, others } = await this.deps.store.versions(run.row);
       versionId = mine?.versionId;
-      if (!mine || mine.revision === run.row.baseRevision) problem = run.denied ? 'SAVE_DENIED' : 'NO_CHANGES';
+      if (!mine || mine.revision === run.row.baseRevision) {
+        // Somebody saved while the run worked, so its own save was refused as out of date.
+        problem = run.denied ? 'SAVE_DENIED' : !mine && others && others.versionId !== run.row.baseVersionId ? 'PROJECT_CHANGED' : 'NO_CHANGES';
+      }
       else if (!await this.deps.projects.validate(run.auth, run.row.projectId)) problem = 'INVALID_RESULT';
     } catch (error) {
       this.deps.logger.error('Agent run result could not be checked', { runId: run.row.id, error });

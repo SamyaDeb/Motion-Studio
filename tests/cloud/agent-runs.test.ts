@@ -4,6 +4,7 @@ import { describe, it } from 'node:test';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
 import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
 import { emptyBrief } from '../../shared/creative-brief.ts';
+import { AgentRunService } from '../../src/services/agent-runs/service.ts';
 import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
 import { scopeAgentRunCall } from '../../src/mcp/agent-run-scope.ts';
 import { describeSave, plainText } from '../../src/services/agent-runs/codex-runner.ts';
@@ -242,6 +243,86 @@ describe('Agent runs — changing a finished film', () => {
     assert.equal((await change('Blue', { requestId })).status, 202);
     assert.equal((await change('Red', { requestId })).status, 409, 'one request ID means one correction');
     assert.equal([...f.store.rows.values()].filter(row => row.changeRequest).length, 1);
+  });
+});
+
+describe('Agent runs — handover between writers', () => {
+  type Kit = Awaited<ReturnType<typeof agentFixture>>;
+  const opened = async (f: Kit, projectId: string) => JSON.parse(await f.file(projectId)) as { content: string; version: string };
+  /** A save from the open editor, the way the page sends it. */
+  const editorSave = async (f: Kit, projectId: string, file: { content: string; version: string }, text: string) => {
+    const res = await fetch(`${f.origin}/api/projects/${projectId}/files/index.html`, { method: 'PUT', body: file.content.replace(/HELLO|CHANGED|MINE|THEIRS|Welcome[^<]*/, text),
+      headers: { Origin: f.origin, 'Content-Type': 'text/plain', 'If-Match': file.version } });
+    return res.status;
+  };
+  /** A save from an agent connected over MCP, such as Claude Code. */
+  const external = async (f: Kit, projectId: string, text: string, head?: { revision: string; currentVersionId: string }) => {
+    const at = head ?? await f.project(projectId);
+    const { content } = await opened(f, projectId);
+    const res = await f.api('POST', '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'openmotion_edit_project', arguments: {
+      projectId, requestId: randomUUID(), expectedRevision: at.revision, expectedVersionId: at.currentVersionId, summary: 'x',
+      files: [{ path: 'index.html', content: content.replace(/HELLO|CHANGED|MINE|THEIRS/, text) }] } } },
+    { Authorization: `Bearer ${f.config.DEV_PAT}`, Accept: 'application/json, text/event-stream' });
+    return res.body as unknown as { result: { isError?: boolean } };
+  };
+  const filmOne = async (t: Parameters<typeof agentFixture>[0], next: string) => {
+    const f = await agentFixture(t, 'save');
+    const { id, projectId } = await f.start();
+    await f.decide(id, 'allow');
+    await f.settled(id);
+    await f.useScenario(next);
+    const change = async () => (await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), projectId, briefRevision: 1, change: 'Change it' })).body as unknown as AgentRunView;
+    return { f, projectId, change };
+  };
+
+  it('refuses the run\'s save when the editor or another agent saved first, and keeps that work', async t => {
+    for (const writer of ['editor', 'agent'] as const) {
+      const { f, projectId, change } = await filmOne(t, 'save-change');
+      const run = await change();
+      await f.eventOf(run.id, 'approval_requested'); // The run has read the project and prepared its save.
+      if (writer === 'editor') assert.equal(await editorSave(f, projectId, await opened(f, projectId), 'MINE'), 200);
+      else assert.ok(!(await external(f, projectId, 'MINE')).result.isError);
+      const kept = await f.project(projectId);
+      await f.decide(run.id, 'allow');
+      const row = await f.settled(run.id);
+      assert.deepEqual([writer, row.state, row.errorCode, row.rollback], [writer, 'failed', 'PROJECT_CHANGED', 'not_needed']);
+      assert.match(JSON.stringify((await f.readRecord()).calls), /VERSION_CONFLICT/);
+      assert.deepEqual([(await f.project(projectId)).currentVersionId, /MINE/.test(await f.file(projectId))], [kept.currentVersionId, true]);
+    }
+  });
+
+  it('refuses a stale save after the run saved, and loses neither version', async t => {
+    const { f, projectId, change } = await filmOne(t, 'save-change-then-wait');
+    const before = { file: await opened(f, projectId), head: await f.project(projectId) };
+    const run = await change();
+    await f.decide(run.id, 'allow');
+    await f.waitFor('the save', async () => /CHANGED/.test(await f.file(projectId)));
+    assert.equal(await editorSave(f, projectId, before.file, 'MINE'), 409);
+    const refused = await external(f, projectId, 'THEIRS', before.head);
+    assert.ok(refused.result.isError && JSON.stringify(refused).includes('VERSION_CONFLICT'));
+    assert.match(await f.file(projectId), /CHANGED/);
+    // The writer reads again and saves on top. Stopping the run must then leave that newer work alone.
+    assert.ok(!(await external(f, projectId, 'THEIRS')).result.isError);
+    await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`);
+    assert.equal((await f.settled(run.id)).rollback, 'kept_newer_changes');
+    assert.match(await f.file(projectId), /THEIRS/);
+    const restore = await f.api('POST', `/motion-api/projects/${projectId}/versions/${run.baseVersionId}/restore`, {});
+    assert.equal(restore.status, 200);
+    assert.match(await f.file(projectId), /HELLO/, 'the film before the change is still in the history');
+  });
+
+  it('puts back the last finished film when the server died during a change', async t => {
+    const { f, projectId, change } = await filmOne(t, 'save-change-then-wait');
+    const run = await change();
+    await f.decide(run.id, 'allow');
+    await f.waitFor('the save', async () => /CHANGED/.test(await f.file(projectId)));
+    // Another process starts from what is stored, without any memory of this run.
+    const next = new AgentRunService({ ...f.runs['deps'], grants: new AgentRunGrants() });
+    await next.open();
+    const row = f.store.rows.get(run.id)!;
+    assert.deepEqual([row.state, row.rollback], ['interrupted', 'restored']);
+    assert.match(await f.file(projectId), /HELLO/);
+    await next.close();
   });
 });
 

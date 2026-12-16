@@ -23,7 +23,7 @@ export function isActiveAgentRun(state: AgentRunState): boolean {
 
 export const AGENT_RUN_ERRORS = [
   'NOT_INSTALLED', 'SIGN_IN_REQUIRED', 'USAGE_LIMIT', 'UNSAFE_SETTINGS', 'AGENT_STOPPED', 'TIMED_OUT',
-  'SAVE_DENIED', 'NO_CHANGES', 'INVALID_RESULT', 'SERVER_ERROR',
+  'SAVE_DENIED', 'NO_CHANGES', 'PROJECT_CHANGED', 'INVALID_RESULT', 'SERVER_ERROR',
 ] as const;
 export type AgentRunError = (typeof AGENT_RUN_ERRORS)[number];
 

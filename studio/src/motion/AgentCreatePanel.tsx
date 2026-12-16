@@ -44,6 +44,7 @@ const ERRORS: Record<AgentRunError, string> = {
   TIMED_OUT: 'Codex took too long and was stopped. Try a shorter request.',
   SAVE_DENIED: 'The change was not allowed, so nothing was saved.',
   NO_CHANGES: 'Codex finished without changing the film. Try describing it in more detail.',
+  PROJECT_CHANGED: 'The film was changed while Codex was working, so Codex could not save. That change was kept. Try again.',
   INVALID_RESULT: 'Codex saved a film that cannot be played. Try again.',
   SERVER_ERROR: 'Motion Studio stopped or had a problem during this run. Try again.',
 };
