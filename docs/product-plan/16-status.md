@@ -7,7 +7,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M0 | PASS | Audit, runtime, persistence, four interactive checks, real MP4 verification, and native Codex MCP reads passed on `e71c2b`. See [M0 audit](audit-local.md). |
 | M1 | PASS | Motion Studio profile on `codex/motion-studio-shell`. T02 and the T01 regression passed. |
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
-| M3 | Main gate PASS; live restart check NOT RUN | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
+| M3 | PASS | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
 | M4 | NOT STARTED | — |
 | M5 | NOT STARTED | — |
 | M6 | NOT STARTED | — |
@@ -142,7 +142,8 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | Open, play, edit, export | PASS, scripted model | Browser-started run, opened and played in the editor, title changed in the inspector, then exported. All verifier checks passed: 1920×1080, 30 fps, 150 frames, SHA-256 `1b9a7a2e…d5cd09`. |
 | Live Codex generation, allow, open, play, edit, export | PASS | Run `58d159c7…`, project `958af037-beb6-4a46-892b-9f9bde459247`. Codex's version 2 was changed in the editor (title text) and exported as version 3, `deaa600c…`. All 14 verifier checks passed: 1920×1080, 30 fps, 150 frames, silent, SHA-256 `0422adb14bd55fb361ba7df85125db5922954b71e03ded685fd8880357889d79`. The edit survived reopening. |
 | Live deny and cancel | PASS | One run, `e33cfc51…`: the save was denied, then the run was cancelled. No new version, starting revision intact, no Codex process left. |
-| Live server restart | NOT RUN | All approved live runs were used. Passed with the real Codex binary and a scripted model, for SIGKILL and SIGTERM. |
+| Live server restart | PASS | Run `fb0f2e0a…`: the API was killed with SIGKILL while Codex was planning, then restarted. The same open page reconnected and showed the final `interrupted` state. Revision unchanged, no Codex process left. The scripted-model checks covered SIGKILL and SIGTERM after a save. |
+| Live gate repeated after the two fixes below | PASS | Three runs with the configured model `gpt-5.6-sol`. `80b87151…`: allowed, opened, played, title edited, exported; every verifier check passed, SHA-256 `0a2facc3…4c332`. `c24198ac…`: save denied, then cancelled, revision unchanged. `fb0f2e0a…`: the restart above. Evidence: `~/motion-studio-evidence/2026-12-16-m3/`. |
 | Recall of a real saved preference in a run | NOT RUN | Nothing saves preferences until M6. Covered only with the fake service. |
 | Claude Code request from the browser | NOT RUN live | Copyable request and new-version detection are covered by component tests. |
 
@@ -159,8 +160,8 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Open upstream issue: the preview supplies GSAP when a project lacks it, but the renderer does not. `references/native.md` describes a file that app-created projects do not get. Films still load GSAP from a public CDN (M8 risk).
 - Code mode check: with the real Codex binary and `gpt-5.6-sol` selected, but a local scripted provider, the script host had no process, file, network or import access, its patch tool was refused, and a save still asked the user.
 - Lesson: the first scripted tests selected `gpt-5.5`, which calls tools directly, so they missed this defect. Test the bridge with the model the user has configured.
-- Fixed after the review, with tests that failed first: a page connected before run recovery never received the final state; a completion in the same chunk as the `turn/start` reply was lost until the timeout. `tests/codex-app-server-probe.test.mjs` then passed 20 of 20 runs. A server that could not take the bridge lock now retries every 5 seconds; that retry loop is type-checked only, NOT RUN against two servers.
-- Next: the live restart check (still NOT RUN), then M4.
+- Fixed after the review, with tests that failed first: a page connected before run recovery never received the final state; a completion in the same chunk as the `turn/start` reply was lost until the timeout. `tests/codex-app-server-probe.test.mjs` then passed 20 of 20 runs. A server that could not take the bridge lock now retries every 5 seconds: with two real servers, the second took over after the first was killed.
+- Next: M4. A SIGKILL leaves the run's empty scratch folder in the system temporary directory.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
