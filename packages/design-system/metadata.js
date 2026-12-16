@@ -23,8 +23,35 @@ export const socialImage = Object.freeze({
   alt: 'OpenMotion video recreation: a reference beside its remake, with the editable Studio timeline below.',
 });
 
-export function pageMetadata(locale = 'zh-CN') {
+const motionDescriptions = {
+  en: 'Create, edit and export motion graphics.',
+  'zh-CN': '创建、编辑和导出动态图形。',
+  ja: 'モーショングラフィックスを作成、編集、書き出しできます。',
+  ko: '모션 그래픽을 만들고 편집하고 내보내세요.',
+  de: 'Motion Graphics erstellen, bearbeiten und exportieren.',
+  fr: 'Créez, montez et exportez des animations graphiques.',
+  ru: 'Создавайте, редактируйте и экспортируйте анимированную графику.',
+  es: 'Crea, edita y exporta gráficos animados.',
+  'pt-BR': 'Crie, edite e exporte animações gráficas.',
+  it: 'Crea, modifica ed esporta animazioni grafiche.',
+  tr: 'Hareketli grafikler oluşturun, düzenleyin ve dışa aktarın.',
+};
+
+/** @returns {{ title: string, name: Record<string, string>, property: Record<string, string> }} */
+export function pageMetadata(locale = 'zh-CN', surface = 'studio') {
   const [description, ogLocale] = copy[locale] ?? copy.en;
+  if (surface === 'motion') {
+    const { name } = brand.motionStudio;
+    const description = motionDescriptions[locale] ?? motionDescriptions.en;
+    return {
+      title: name,
+      name: { description, 'application-name': name, 'apple-mobile-web-app-title': name,
+        robots: 'noindex, nofollow', 'color-scheme': 'light dark', 'twitter:card': 'summary',
+        'twitter:title': name, 'twitter:description': description },
+      property: { 'og:type': 'website', 'og:site_name': name, 'og:title': name,
+        'og:description': description, 'og:locale': ogLocale },
+    };
+  }
   const title = `${brand.website.name} — AI Video & Motion Design`;
   const shareTitle = `${brand.website.name} — Create with your AI agent`;
   return {
@@ -41,7 +68,9 @@ export function pageMetadata(locale = 'zh-CN') {
 }
 
 const escape = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-export const faviconLinks = () => [
+export const faviconLinks = (surface = 'studio') => surface === 'motion'
+  ? `<link rel="icon" type="image/svg+xml" sizes="any" href="${designSystemAsset(brand.motionStudio.mark)}" />`
+  : [
   `<link rel="icon" type="image/png" sizes="32x32" href="${designSystemAsset('brand/favicon-32.png')}" />`,
   `<link rel="icon" type="image/svg+xml" sizes="any" href="${designSystemAsset(brand.favicon)}?v=2" />`,
   `<link rel="apple-touch-icon" sizes="180x180" href="${designSystemAsset('brand/apple-touch-icon.png')}" />`,
@@ -49,7 +78,7 @@ export const faviconLinks = () => [
 
 /** Static HTML and the hydrated UI use the same copy, including no-JS startup/errors. */
 export function renderPageMetadata(locale = 'zh-CN', surface = 'studio') {
-  const meta = pageMetadata(locale);
+  const meta = pageMetadata(locale, surface);
   if (surface === 'design-system') {
     meta.title = `${brand.website.name} · Design System`;
     meta.name.description = `${brand.website.name} 共享设计系统：颜色、字体、组件、图标与品牌资源。`;
@@ -60,6 +89,17 @@ export function renderPageMetadata(locale = 'zh-CN', surface = 'studio') {
     `<title>${escape(meta.title)}</title>`,
     ...['name', 'property'].flatMap(attribute => Object.entries(meta[attribute]).map(([key, value]) =>
       `<meta ${attribute}="${key}" content="${escape(value)}" />`)),
-    faviconLinks(),
+    faviconLinks(surface),
   ].join('\n');
+}
+
+/** Use the packaged profile on first paint, including the static loading screen. */
+export function renderMotionStudioDocument(html) {
+  return html
+    .replace('<html ', '<html data-studio-profile="motion" ')
+    .replace(/<!-- openmotion:metadata -->[\s\S]*?<!-- \/openmotion:metadata -->/, block => {
+      const theme = block.match(/<meta name="theme-color"[^>]*>/)?.[0] ?? '';
+      return `<!-- openmotion:metadata -->\n${renderPageMetadata('zh-CN', 'motion')}\n${theme}\n<!-- /openmotion:metadata -->`;
+    })
+    .replace('正在进入 OpenDesign…', () => brand.motionStudio.name);
 }

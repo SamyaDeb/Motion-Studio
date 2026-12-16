@@ -78,3 +78,8 @@ body:has(#root > .motion-loading) { background: var(--motion-shell); }
     animation: none;
   }
 }
+.motion-loading-mark:where([data-studio-profile="motion"] *) {
+  background: url("./brand/motion-studio.svg") center / contain no-repeat;
+  -webkit-mask: none;
+  mask: none;
+}

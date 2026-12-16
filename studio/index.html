@@ -81,7 +81,7 @@
       // The boot screen shows before i18n loads: follow the saved Studio locale, then the browser, defaulting to Chinese.
       try {
         const saved = localStorage.getItem("motion.studio.locale") || navigator.language || "zh-CN";
-        if (!/^zh/i.test(saved)) document.querySelector(".motion-loading-label").textContent = "Opening OpenDesign…";
+        if (!document.documentElement.dataset.studioProfile && !/^zh/i.test(saved)) document.querySelector(".motion-loading-label").textContent = "Opening OpenDesign…";
       } catch (e) {}
     </script>
     <script type="module" src="/src/startStudio.ts"></script>

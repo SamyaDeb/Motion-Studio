@@ -145,6 +145,8 @@ const rawConfigSchema = z.object({
   S3_PRESIGN_GET_TTL_SEC: z.coerce.number().int().min(30).max(86_400).default(300),
   S3_PRESIGN_CACHE_WINDOW_SEC: z.coerce.number().int().positive().default(3600),
 
+  STUDIO_PROFILE: z.enum(['full', 'motion']).default('full'),
+
   // Auth & sessions
   TEXT_PATCH_WRITES: booleanEnv.default(false),
   AUTH_MODE: z.enum(['oidc', 'dev']).default('oidc'),

@@ -34,6 +34,25 @@
   mask-image: url("./opendesign-dark.svg");
 }
 
+.motion-studio-lockup {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--motion-space-8);
+  color: var(--motion-strong);
+  font-weight: var(--motion-weight-semibold);
+  white-space: nowrap;
+}
+
+.motion-studio-lockup img {
+  width: var(--motion-space-24);
+  height: var(--motion-space-24);
+}
+
+@container (max-width: 560px) {
+  .motion-studio-lockup[data-compact] > span { display: none; }
+}
+
 @container (max-width: 700px) {
   .motion-brand-lockup--responsive {
     aspect-ratio: 1;

@@ -14,6 +14,7 @@ export const brand = Object.freeze({
   loadingMark: 'brand/loading-mark.svg',
   favicon: 'brand/favicon.svg',
   communityFeishu: 'brand/community-feishu.svg',
+  motionStudio: Object.freeze({ name: 'Motion Studio', mark: 'brand/motion-studio.svg' }),
 });
 export const iconSprite = designSystemAsset('icons.svg');
 
@@ -27,6 +28,7 @@ export const publicDesignFiles = Object.freeze([
   'opendesign-dark.svg', 'opendesign-light.svg', 'brand/openmotion-logo.svg',
   'brand/loading-mark.svg', 'brand/loading-wordmark.svg', 'brand/favicon.svg', 'brand/favicon-32.png', 'brand/apple-touch-icon.png',
   'brand/community-feishu.svg',
+  'brand/motion-studio.svg',
   'fonts/AlbertSans-VariableFont_wght.woff2', 'fonts/IBMPlexMono-Regular.woff2',
   'fonts/AlbertSans-VariableFont_wght.ttf', 'fonts/IBMPlexMono-Regular.ttf',
   'fonts/instrument-serif-latin-400-normal.woff2', 'fonts/instrument-serif-latin-400-italic.woff2', 'fonts/Instrument-Serif-OFL.txt',

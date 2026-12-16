@@ -18,6 +18,7 @@ import { beginStudioIo } from "../../telemetry/ioRecovery";
 import { useOptionalWorkspaceChrome } from "../../motion/WorkspaceChromeContext";
 import { newCampaignEntryId } from "../../motion/campaignAttribution";
 import { copyTextToClipboard } from "../../utils/clipboard";
+import { isMotionStudioProfile } from "../../utils/studioProfile";
 
 const EXPORT_UPSELL_DISMISSED_KEY = 'openmotion.export-upsell.dismissed';
 function isExportUpsellDismissed(): boolean {
@@ -403,7 +404,7 @@ export const RenderQueueItem = memo(function RenderQueueItem({
         <p className="text-step-11 text-text-4">{t(checkingFile ? 'Checking file…' : fileAccess === 'unavailable' ? 'Export completed. The original file is currently unavailable; the record is kept.' : 'Export completed. File access could not be confirmed.')}</p>
         <Button size="sm" variant="secondary" disabled={checkingFile} onClick={() => void handleRecheckFile()}>{t(checkingFile ? 'Checking file…' : 'Recheck file')}</Button>
       </div>}
-      {isComplete && canAccessFile && !upsellDismissed && chrome && (
+      {!isMotionStudioProfile() && isComplete && canAccessFile && !upsellDismissed && chrome && (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md bg-input px-2.5 py-1.5 text-step-11 text-text-4">
           <div className="flex flex-wrap items-center gap-2">
             <span>{t('Make it ready to publish:')}</span>

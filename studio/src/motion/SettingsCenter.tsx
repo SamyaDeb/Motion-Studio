@@ -40,6 +40,10 @@ import type { SettingsSection } from './workspacePageRouting';
 export type { SettingsSection } from './workspacePageRouting';
 import { settingsSectionLabel, visibleSettingsCenterSections } from './settingsMeta';
 import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
+import { isMotionStudioProfile } from '../utils/studioProfile';
+import { isMotionStudioSettingsSection } from '../router/motionStudioRoutes';
+import { designSystemAsset } from '../../../packages/design-system/index.js';
+import { BrandLogo } from '../../../packages/design-system/react/BrandLogo';
 
 const cloudModelKinds: ModelKind[] = ['image', 'video', 'audio'];
 
@@ -63,9 +67,12 @@ export function SettingsCenter({
   mcp?: ReactNode;
 }) {
   const { t } = useI18n();
+  const focused = isMotionStudioProfile();
   const localAgentsEnabled = useCloudFeatureEnabled('localAgents');
   const modelProvidersEnabled = useCloudFeatureEnabled('modelProviders');
-  const sections = visibleSettingsCenterSections(localAgentsEnabled, modelProvidersEnabled);
+  const sections = visibleSettingsCenterSections(localAgentsEnabled, modelProvidersEnabled)
+    .filter(item => !focused || isMotionStudioSettingsSection(item.id))
+    .map(item => focused && item.id === 'about' ? { ...item, label: 'About' } : item);
   const effectiveSection: SettingsSection =
     section === 'providers' && !modelProvidersEnabled
       ? 'models'
@@ -132,13 +139,13 @@ export function SettingsCenter({
           </aside>
         </div>
       </div>
-      <main key={effectiveSection} className="om-settings-main" aria-label={t(settingsSectionLabel(effectiveSection, localAgentsEnabled, modelProvidersEnabled))}>
+      <main key={effectiveSection} className="om-settings-main" aria-label={t(sections.find(item => item.id === effectiveSection)?.label ?? settingsSectionLabel(effectiveSection, localAgentsEnabled, modelProvidersEnabled))}>
         <SettingsSurfaceBoundary>
           {effectiveSection === 'mcp' ? mcp : effectiveSection === 'local' ? <AgentSettings /> : effectiveSection === 'providers' ? (
             <ModelSettings
               key={effectiveSection}
               openAccount={() => onSection('account')}
-              openSubscription={() => onSection('subscription')}
+              openSubscription={focused ? undefined : () => onSection('subscription')}
               providerId={providerId}
               onProviderChange={onProviderChange}
             />
@@ -454,6 +461,7 @@ function DesktopAppSettings() {
 function ResourceSettings({ about, openConnections }: { about: boolean; openConnections: () => void }) {
   const showDiagnostics = useDiagnosticExportAvailable();
   const { t, locale } = useI18n();
+  const focused = isMotionStudioProfile();
   const desktopApp = isDesktopApp();
   const updater = useDesktopUpdateState();
   const [releaseNotesOpen, setReleaseNotesOpen] = useState(false);
@@ -499,11 +507,13 @@ function ResourceSettings({ about, openConnections }: { about: boolean; openConn
                   : t('Desktop updates keep OpenDesign current.');
   return (
     <div className="om-settings-page">
-      <h1 className="om-title">{t(about ? 'About OpenMotion' : 'Help')}</h1>
+      <h1 className="om-title">{t(about ? (focused ? 'About' : 'About OpenMotion') : 'Help')}</h1>
       {about && (
         <section className="om-card om-about-identity">
-          <h2 className="om-product-brand" aria-label="OpenMotion" />
-          <p className="om-muted">{t('An editable cloud workspace for AI video and motion.')}</p>
+          {focused ? <h2><BrandLogo variant="motion" /></h2> : <>
+            <h2 className="om-product-brand" aria-label="OpenMotion" />
+            <p className="om-muted">{t('An editable cloud workspace for AI video and motion.')}</p>
+          </>}
           <span className="om-badge">{version ? `${t('Version')} ${version}` : t('Version unavailable')}</span>
         </section>
       )}
@@ -612,7 +622,13 @@ function ResourceSettings({ about, openConnections }: { about: boolean; openConn
       {about && (
         <section className="om-card om-card-stack">
           <h2 className="om-subtitle">{t('Acknowledgements')}</h2>
-          <p className="om-muted">{t('Built with Hyperframes and the OpenMotion design system. Account identity and media generation are powered by OpenDesign.')}</p>
+          {focused ? <ul>
+            <li><a className="om-text-link" href={`${GITHUB_REPOSITORY}/blob/main/LICENSE`}>OpenMotion (Apache-2.0)</a></li>
+            <li><a className="om-text-link" href={`${GITHUB_REPOSITORY}/blob/main/studio/LICENSE`}>HyperFrames (Apache-2.0)</a></li>
+            <li><a className="om-text-link" href={`${GITHUB_REPOSITORY}/blob/main/packages/design-system/README.md#acknowledgements`}>OpenDesign / OpenMotion Design System</a></li>
+            <li><a className="om-text-link" href={designSystemAsset('remix-icon-NOTICE.txt')}>Remix Icon</a></li>
+            <li><a className="om-text-link" href={designSystemAsset('fonts/NOTICES.txt')}>Albert Sans, IBM Plex Mono, Instrument Serif</a></li>
+          </ul> : <p className="om-muted">{t('Built with Hyperframes and the OpenMotion design system. Account identity and media generation are powered by OpenDesign.')}</p>}
         </section>
       )}
     </div>

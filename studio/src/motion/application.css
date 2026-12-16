@@ -5,6 +5,11 @@
 .om-application > :not(.om-app-header):not(.motion-workspace) { flex: 0 0 auto; }
 .om-application > .motion-workspace { flex: 1 1 0; min-height: 0; width: auto; height: auto; margin: 0 var(--motion-space-4) var(--motion-space-4); }
 .om-app-brand { display: flex; align-items: center; gap: var(--motion-space-8); flex: 0 0 auto; }
+.om-motion-profile-nav { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--motion-space-4); min-width: 0; }
+.om-motion-profile-nav .om-nav-item { flex: none; white-space: nowrap; }
+@container (max-width: 760px) {
+  .om-motion-profile-nav .om-nav-item > span { display: none; }
+}
 .om-app-brand .motion-brand-lockup { height: var(--motion-space-16); }
 @container (width > 700px) {
   .om-app-brand .motion-brand-lockup { width: 104px; height: auto; }

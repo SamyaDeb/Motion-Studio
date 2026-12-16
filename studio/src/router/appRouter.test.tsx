@@ -41,6 +41,22 @@ afterEach(() => {
   history.replaceState(null, '', '/');
 });
 
+describe('Motion Studio startup', () => {
+  it('canonicalizes the landing URL before the legacy index route mounts', () => {
+    document.documentElement.dataset.studioProfile = 'motion';
+    history.replaceState({ idx: 1 }, '', '/?tracking_context=local');
+    const router = createAppRouter(null);
+    try {
+      expect(router.state.location.pathname).toBe('/motion');
+      expect(router.state.location.search).toBe('?tracking_context=local');
+      expect(history.state.idx).toBe(1);
+    } finally {
+      router.dispose();
+      delete document.documentElement.dataset.studioProfile;
+    }
+  });
+});
+
 describe('createAppRouter semantic route handles', () => {
   const cases: readonly [string, WorkspaceRouteId, boolean, boolean][] = [
     ['/explore', 'explore', true, true],

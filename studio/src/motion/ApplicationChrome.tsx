@@ -33,6 +33,7 @@ import { AccountAvatar, BalanceMenuItem, isDisplayablePlan, planLabel, quotaShar
 import balanceStyles from './BalanceEntry.module.css';
 import { PricingEntry } from './PricingEntry';
 import { WorkspaceResourceActions } from './WorkspaceResourceActions';
+import { isMotionStudioProfile } from '../utils/studioProfile';
 import { WorkspaceSearch } from './WorkspaceSearch';
 import { preloadWorkspacePage } from '../router/lazyPages';
 import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
@@ -40,18 +41,31 @@ import { useCloudFeatureEnabled } from '../utils/cloudFeatures';
 const avatarSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 const themeLabels = { light: 'Light', dark: 'Dark', system: 'System' } as const;
 
-export function ApplicationHeader({ settings, atExploreHome, onSkill, openAsset, onCommunity, openSettings, ...navigation }: CreativeNavigationProps & {
+type MotionNavigation = {
+  home: boolean;
+  templates: boolean;
+  editor: boolean;
+  editorDisabled: boolean;
+  mcp: boolean;
+  onProjects: () => void;
+  onTemplates: (trigger: HTMLElement) => void;
+  onEditor: () => void;
+};
+
+export function ApplicationHeader({ settings, atExploreHome, onSkill, openAsset, onCommunity, openSettings, motionNavigation, ...navigation }: CreativeNavigationProps & {
   onSkill: (id: string) => void;
   atExploreHome: boolean;
   settings: SettingsSection | null;
   openSettings: (section: SettingsSection) => void;
   openAsset: (assetId: string, version: string) => void;
   onCommunity: (community: ExploreCommunity) => void;
+  motionNavigation?: MotionNavigation;
 }) {
   const { t } = useI18n();
   const brandKitEnabled = useCloudFeatureEnabled('brandKit');
-  const { openAssets, openHome } = useWorkspaceChrome();
+  const { openAssets, assetsOpen, openHome } = useWorkspaceChrome();
   const homeHint = atExploreHome ? undefined : t('Back to Explore');
+  const focused = Boolean(motionNavigation);
   const header = useRef<HTMLElement>(null);
   const desktopChrome = useDesktopChrome();
   const desktopBridge = getDesktopHostBridge();
@@ -72,13 +86,26 @@ export function ApplicationHeader({ settings, atExploreHome, onSkill, openAsset,
   }
 
   return <header ref={header} className="om-app-header">
-    <Tooltip label={homeHint} side="bottom"><Button variant="plain" type="button" className="om-nav-item om-app-brand" onPointerEnter={() => preloadWorkspacePage('explore')} onFocus={() => preloadWorkspacePage('explore')} onClick={openHome} aria-label={homeHint ? `${brand.editorName} · ${homeHint}` : brand.editorName}><BrandLogo variant="editor" compact /></Button></Tooltip>
-    <CreativeNavigation {...navigation} overflowActions={compactActions ? workspaceActions : undefined} />
+    <Tooltip label={focused ? t('Home') : homeHint} side="bottom">
+      <Button variant="plain" type="button" className="om-nav-item om-app-brand"
+        onPointerEnter={() => preloadWorkspacePage(focused ? 'motion' : 'explore')}
+        onFocus={() => preloadWorkspacePage(focused ? 'motion' : 'explore')}
+        onClick={openHome}
+        aria-current={motionNavigation?.home ? 'page' : undefined}
+        aria-label={focused ? `${brand.motionStudio.name} · ${t('Home')}` : homeHint ? `${brand.editorName} · ${homeHint}` : brand.editorName}>
+        <BrandLogo variant={focused ? 'motion' : 'editor'} compact />
+      </Button>
+    </Tooltip>
+    {motionNavigation
+      ? <MotionHeaderNavigation navigation={motionNavigation} onMcp={() => navigation.onOpenPage('mcp')} onSettings={() => openSettings('general')} settingsActive={Boolean(settings && settings !== 'mcp')} />
+      : <CreativeNavigation {...navigation} overflowActions={compactActions ? workspaceActions : undefined} />}
     <div className="om-app-header-actions">
-      {!compactActions && workspaceActions()}
-      <div className="om-app-header-links"><CommunityLink /><GitHubLink /></div>
-      <PricingEntry trackingPage={navigation.trackingPage} />
-      <ApplicationAccountMenu settings={settings} openSettings={openSettings} trackingPage={navigation.trackingPage} />
+      {motionNavigation ? ((motionNavigation.editor || assetsOpen) && <WorkspaceResourceActions />) : <>
+        {!compactActions && workspaceActions()}
+        <div className="om-app-header-links"><CommunityLink /><GitHubLink /></div>
+        <PricingEntry trackingPage={navigation.trackingPage} />
+        <ApplicationAccountMenu settings={settings} openSettings={openSettings} trackingPage={navigation.trackingPage} />
+      </>}
       {desktopChrome?.customWindowControls && desktopBridge && (
         <div className="om-desktop-window-controls" role="group" aria-label={t('Window controls')}>
           <IconButton
@@ -111,6 +138,34 @@ export function ApplicationHeader({ settings, atExploreHome, onSkill, openAsset,
   </header>;
 }
 
+function MotionHeaderNavigation({ navigation, onMcp, onSettings, settingsActive }: {
+  navigation: MotionNavigation;
+  onMcp: () => void;
+  onSettings: () => void;
+  settingsActive: boolean;
+}) {
+  const { t } = useI18n();
+  const actions = [
+    { label: 'Projects', icon: 'folder-3-line', action: navigation.onProjects },
+    { label: 'Templates', icon: 'layout-grid-line', action: navigation.onTemplates, active: navigation.templates },
+    { label: 'Editor', icon: 'movie-line', action: navigation.onEditor, active: navigation.editor, disabled: navigation.editorDisabled },
+    { label: 'Settings', icon: 'settings-3-line', action: onSettings, active: settingsActive },
+    { label: 'MCP · Connect Agent', icon: 'plug-line', action: onMcp, active: navigation.mcp },
+  ];
+  return <nav aria-label={t('Application navigation')} className="om-motion-profile-nav">
+    {actions.map(({ label, icon, action, active, disabled }) => (
+      <Tooltip key={label} label={t(label)} side="bottom">
+        <Button variant="plain" type="button" className="om-nav-item" aria-label={t(label)}
+          aria-current={active ? 'page' : undefined} disabled={disabled}
+          onClick={event => action(event.currentTarget)}>
+          <RemixIcon name={icon} size={16} />
+          <span>{t(label)}</span>
+        </Button>
+      </Tooltip>
+    ))}
+  </nav>;
+}
+
 export function WorkspaceUtilityActions({ openSettings }: { openSettings: (section: SettingsSection) => void }) {
   const { t } = useI18n();
   const item = (label: string, icon: string, action: () => void) => (
@@ -120,7 +175,7 @@ export function WorkspaceUtilityActions({ openSettings }: { openSettings: (secti
   );
   return <nav className="motion-sidebar-utilities" aria-label={t('Application navigation')}>
     {item('Settings', 'settings-3-line', () => openSettings('general'))}
-    {item('Model gateway', 'brain-line', () => openSettings('providers'))}
+    {!isMotionStudioProfile() && item('Model gateway', 'brain-line', () => openSettings('providers'))}
     {item('Help', 'question-line', () => openSettings('help'))}
   </nav>;
 }

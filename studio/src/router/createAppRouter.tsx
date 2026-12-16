@@ -1,14 +1,18 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
+  Navigate,
   Outlet,
   RouterProvider,
   createBrowserRouter,
   createMemoryRouter,
+  useLocation,
   type RouteObject,
 } from 'react-router';
 import { registerWorkspaceHistoryBridge, type WorkspaceLocationState } from '../utils/workspaceHistory';
 import { LegacyQueryRedirect } from './LegacyQueryRedirect';
 import { getRouteDefinition, type WorkspaceRouteId } from './routeRegistry';
+import { isMotionStudioProfile } from '../utils/studioProfile';
+import { resolveMotionStudioRedirect } from './motionStudioRoutes';
 
 export type AppRouteHandle = {
   id: WorkspaceRouteId;
@@ -98,15 +102,25 @@ export type AppRouterOptions = {
 
 export function createAppRouter(shellElement: ReactNode, options?: AppRouterOptions) {
   const routes = createAppRouteObjects(shellElement);
-  return options?.memory
-    ? createMemoryRouter(routes, { initialEntries: options.initialEntries ?? ['/'] })
-    : createBrowserRouter(routes);
+  if (options?.memory) return createMemoryRouter(routes, { initialEntries: options.initialEntries ?? ['/'] });
+  if (isMotionStudioProfile()) {
+    // Normalize the entry before React Router mounts and consumes the legacy index route.
+    const { pathname, search, hash } = window.location;
+    const target = resolveMotionStudioRedirect(pathname, search, hash);
+    if (target) window.history.replaceState(window.history.state, '', target);
+  }
+  return createBrowserRouter(routes);
 }
 
 const ShellSlotContext = createContext<ReactNode>(null);
 
 function ShellSlot() {
   const children = useContext(ShellSlotContext);
+  const location = useLocation();
+  const target = isMotionStudioProfile()
+    ? resolveMotionStudioRedirect(location.pathname, location.search, location.hash)
+    : null;
+  if (target) return <Navigate to={target} replace state={location.state} />;
   return (
     <>
       {children}

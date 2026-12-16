@@ -8,6 +8,7 @@ import { resetMotionTrackingIdentity } from './trackingIdentity';
 import { Tooltip } from '../components/ui/Tooltip';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode } from 'react';
 import type { AccountSummary } from '../../../shared/provider-directory';
+import { isMotionStudioProfile } from '../utils/studioProfile';
 import { RemixIcon } from '../icons/RemixIcons';
 import { useI18n } from '../i18n/I18n';
 import { Select } from '../components/ui/Select';
@@ -522,6 +523,7 @@ export function AccountSettings({
   openSubscription?: () => void;
 }) {
   const { t } = useI18n();
+  const focused = isMotionStudioProfile();
   const state = useAccountSummary();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
@@ -758,7 +760,8 @@ export function AccountSettings({
             </section>
           )}
 
-          {signedOutGuide && (
+          {signedOutGuide && focused && <div className="om-settings-actions">{signIn}</div>}
+          {signedOutGuide && !focused && (
             <section className="om-card om-plan-guide" data-guide="sign-in">
               <div className="om-plan-guide-head">
                 <h2 className="om-title">{t('Sign in to start multimodal generation')}</h2>
@@ -771,7 +774,7 @@ export function AccountSettings({
             </section>
           )}
 
-          {upgradeGuide && (
+          {upgradeGuide && !focused && (
             <section className="om-card om-plan-guide" data-guide="upgrade">
               <div className="om-plan-guide-head">
                 <h2 className={freeOrGoPlan ? 'om-title om-plan-name' : 'om-title'}>
@@ -868,12 +871,12 @@ export function AccountSettings({
                         ? 'Running in local development mode with the default local workspace.'
                         : 'Signed in via OpenDesign OIDC. Your workspace, personal access tokens and model gateway stay in sync.')}
                     </p>
-                    {(displayPlanName || displayBalance || (showWorkspaces && account.activeWorkspace)) && (
+                    {((!focused && (displayPlanName || displayBalance)) || (showWorkspaces && account.activeWorkspace)) && (
                       <div className="om-settings-tags">
-                        {displayPlanName && (
+                        {!focused && displayPlanName && (
                           <span className="om-badge" data-active="true" data-account-plan>{displayPlanName}</span>
                         )}
-                        {displayBalance && (
+                        {!focused && displayBalance && (
                           <span className="om-badge" data-account-balance>{t('Available balance')} · {displayBalance}</span>
                         )}
                         {showWorkspaces && account.activeWorkspace && (
@@ -902,7 +905,7 @@ export function AccountSettings({
                 </section>
               )}
 
-              <section className="om-card om-settings-row">
+              {!focused && <section className="om-card om-settings-row">
                 <div>
                   <h2 className="om-subtitle">{t('Unified model gateway')}</h2>
                   <p className="om-muted">{t('All image, video, speech and music generation routes through the OpenDesign platform gateway. No third-party API keys are required.')}</p>
@@ -912,7 +915,7 @@ export function AccountSettings({
                     {t('Model gateway')}<RemixIcon name="arrow-right-line" size={15} />
                   </Button>
                 )}
-              </section>
+              </section>}
 
               {signedIn && activeWorkspace && showWorkspaces && (
                 <section className="om-card min-w-0" aria-label={t('Workspaces')}>

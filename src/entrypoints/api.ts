@@ -39,6 +39,7 @@ import {
   readBrandCatalog,
 } from '../../gateway/brand-catalog.ts';
 import { publicDesignFiles, resolveDesignSystemFile } from '../../packages/design-system/index.js';
+import { renderMotionStudioDocument } from '../../packages/design-system/metadata.js';
 import {
   buildBrowserObservabilityConfig,
   injectRuntimeConfigIntoHtml,
@@ -2299,6 +2300,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
   cloudTracking: CloudTrackingHandle;
 } {
   const { config, db, storage, queues, eventBus } = deps;
+  const focusedStudio = config.STUDIO_PROFILE === 'motion';
   const logger = deps.logger ?? createLogger({ level: config.LOG_LEVEL, bindings: { service: 'api', role: 'api' } });
   const runtimeRoot = deps.runtimeRoot ?? DEFAULT_RUNTIME_ROOT;
   const authStore = deps.authStore ?? createPgAuthStore(db);
@@ -3706,11 +3708,11 @@ export function createApiApp(deps: CreateApiAppDeps): {
     try {
       const rawHtml = await readFile(path.join(studioBuildDir, 'index.html'), 'utf8');
       const renderedHtml = injectTrackingRuntimeConfigIntoHtml(
-        injectRuntimeConfigIntoHtml(rawHtml, browserObservabilityConfig),
+        injectRuntimeConfigIntoHtml(focusedStudio ? renderMotionStudioDocument(rawHtml) : rawHtml, browserObservabilityConfig),
         cloudTracking.browserConfig(),
       );
       const preconnectHints = [
-        '<link rel="preconnect" href="https://r.open-design.ai" crossorigin>',
+        ...(focusedStudio ? [] : ['<link rel="preconnect" href="https://r.open-design.ai" crossorigin>']),
         ...(previewHostIsolationEnabled && previewOriginUrl
           ? [`<link rel="preconnect" href="${previewOriginUrl.origin}" crossorigin>`]
           : []),

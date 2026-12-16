@@ -94,7 +94,7 @@ export function McpDeveloperDrawer({
   deepLinkExample?: string | null;
   manualScenario: { id: string; text: string } | null;
   onCopyCapability: (item: (typeof mcpCapabilities)[number] | (typeof mcpScenarios)[number]) => Promise<void>;
-  onOpenProviders: () => void;
+  onOpenProviders?: () => void;
   onDocLink: (doc: 'mcp_tools' | 'skills' | 'agent_adapters') => void;
   onToggleTools: (expanded: boolean) => void;
   onFaqOpen: (index: number) => void;
@@ -315,10 +315,10 @@ export function McpDeveloperDrawer({
                 <ul>
                   {costs.map(text => <li key={text}>{t(text)}</li>)}
                 </ul>
-                <Button variant="ghost" className="om-button h-auto" onClick={onOpenProviders}>
+                {onOpenProviders && <Button variant="ghost" className="om-button h-auto" onClick={onOpenProviders}>
                   <RemixIcon name="sparkling-line" size={16} />
                   {t(isHttp ? 'Model gateway' : 'Manage providers')}
-                </Button>
+                </Button>}
               </div>
               <div>
                 <h3>{t('Privacy & permissions')}</h3>

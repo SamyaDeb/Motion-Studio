@@ -97,7 +97,10 @@ All runtime variables are validated strictly by [`src/infra/config.ts`](../src/i
 | `AUTH_MODE` | `dev` | `dev` for local Compose; `oidc` required in production (`NODE_ENV=production` refuses `AUTH_MODE=dev` unless `ALLOW_INSECURE_DEV_AUTH=true`). |
 | `DEV_PAT` | `om_pat_devlocal_...` | Synthetic local Bearer token for `/mcp` when `AUTH_MODE=dev`. |
 | `MCP_MAX_BODY_BYTES` | `10485760` | 10 MiB JSON-RPC body cap for large project edits on `/mcp`. |
+| `STUDIO_PROFILE` | `motion` | Local Compose serves Motion Studio with Projects, Templates, Editor, Settings and MCP setup. Set `full` to display the full Studio shell. A source API started without this variable defaults to `full`. |
 | `MODEL_GATEWAY_MODE` | `mock` | `mock` returns deterministic media fixtures locally; set `opendesign` + `OPENDESIGN_S2S_API_KEY` for live media generation. |
+| `OPENDESIGN_BILLING_SYNC_ENABLED` | `false` | Keep billing synchronization off in the local stack. |
+| `OPENMOTION_TELEMETRY` | `0` | Opt out of OpenMotion telemetry in the local stack. |
 | `S3_ENDPOINT` / `S3_PUBLIC_ENDPOINT` | `http://s3:9000` / `http://127.0.0.1:9000` | Dual S3 clients: internal container I/O vs browser-reachable presigned URLs. |
 | `S3_PRESIGN_CACHE_WINDOW_SEC` | `3600` | UTC time-window alignment (seconds) for cacheable `immutable` Presigned GET URLs on content-addressed blobs/proxies/thumbnails. |
 | `BLOB_GC_GRACE_SECONDS` | `604800` | 7-day grace period (seconds) before Mark-and-Sweep CAS GC physically deletes verified-unreferenced blobs. |

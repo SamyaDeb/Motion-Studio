@@ -3,6 +3,7 @@ import { ensureLocaleLoaded, isLocale, isLocaleLoaded, translate, type Locale, t
 import { browserLocale, LOCALE_STORAGE_KEY, readLocale } from './localePreference';
 export { LOCALE_STORAGE_KEY, readLocale } from './localePreference';
 import { pageMetadata } from '../../../packages/design-system/metadata.js';
+import { isMotionStudioProfile } from '../utils/studioProfile';
 import { syncDesktopLocale } from '../utils/platformHost';
 export { languages, isLocale, isLocaleLoaded, ensureLocaleLoaded, translate, sourceMessage } from './messages';
 export type { Locale, MessageValues, Translate } from './messages';
@@ -79,7 +80,7 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
   useEffect(() => {
     document.documentElement.lang = locale;
     syncDesktopLocale(locale);
-    const metadata = pageMetadata(locale);
+    const metadata = pageMetadata(locale, isMotionStudioProfile() ? 'motion' : 'studio');
     const syncDocumentTitle = () => {
       document.title = routeTitleStack[routeTitleStack.length - 1]?.title ?? metadata.title;
     };

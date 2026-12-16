@@ -79,6 +79,8 @@ import { useWorkspaceBlocker } from '../router/useWorkspaceBlocker';
 import { isNotFoundSpaPath } from '../../../shared/spa-routes';
 import { isCloudFeatureEnabled, useCloudFeatureEnabled } from '../utils/cloudFeatures';
 import { parseProjectIdFromHash } from '../utils/projectRouting';
+import { isMotionStudioProfile } from '../utils/studioProfile';
+import { isMotionStudioSettingsSection } from '../router/motionStudioRoutes';
 
 import { WorkspaceChromeContext, useWorkspaceChrome, type WorkspaceChrome, type EditorGuard, type GuestSignInIntent } from './WorkspaceChromeContext';
 export { useWorkspaceChrome, useOptionalWorkspaceChrome, type EditorGuard } from './WorkspaceChromeContext';
@@ -105,6 +107,7 @@ export function WorkspaceFrame(props: WorkspaceFrameProps) {
 
 function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blocked = false, message = '', saveState = '', onLibraryClose, onNavigate, onInvalidProject }: WorkspaceFrameProps) {
   const { t, locale } = useI18n();
+  const focused = isMotionStudioProfile();
   const cutover = useCutoverStatus();
   const localAgentsEnabled = useCloudFeatureEnabled('localAgents');
   const modelProvidersEnabled = useCloudFeatureEnabled('modelProviders');
@@ -287,7 +290,7 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
   // Shown inside the campaign window unless dismissed today.
   const [bfBannerShown, setBfBannerShown] = useMinuteCondition(shouldShowBlackFridayBanner);
   const exploreCampaign = useExploreCampaign(lastExplore.current);
-  const bfBannerVisible = !hostChrome && bfBannerShown;
+  const bfBannerVisible = !focused && !hostChrome && bfBannerShown;
   const closeBfBanner = useCallback(() => { dismissBannerToday(); setBfBannerShown(false); }, [setBfBannerShown]);
   const expireBfBanner = useCallback(() => setBfBannerShown(false), [setBfBannerShown]);
   const [projectQuery, setProjectQuery] = useState('');
@@ -348,19 +351,21 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     const localEnabled = isCloudFeatureEnabled('localAgents');
     const providersEnabled = isCloudFeatureEnabled('modelProviders');
     const resolvedSection: SettingsSection =
-      section === 'providers' && !providersEnabled
+      focused && !isMotionStudioSettingsSection(section)
+        ? 'general'
+        : section === 'providers' && !providersEnabled
         ? 'models'
         : section === 'local' && !localEnabled
           ? (providersEnabled ? 'providers' : 'models')
           : section;
     navigatePage({ settings: resolvedSection, mcpInSettings: resolvedSection === 'mcp', assets: false, skills: false, templates: false },
       false, entry ? 'from-page' : undefined);
-  }, [navigatePage]);
+  }, [focused, navigatePage]);
   const applicationRef = useRef<HTMLDivElement>(null);
   const openHome = useCallback(() => {
-    navigatePage({ explore: true, community: null, medium: null, templates: false });
+    navigatePage({ ...(focused ? { motion: true } : { explore: true }), community: null, medium: null, templates: false });
     requestAnimationFrame(() => applicationRef.current?.querySelector<HTMLButtonElement>('.om-app-brand')?.focus());
-  }, [navigatePage]);
+  }, [focused, navigatePage]);
   const closeSettings = () => {
     const settingsSource = workspaceSettingsSource();
     if (!settingsSource || !restoreWorkspaceSource(settingsSource)) openHome();
@@ -787,12 +792,12 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     openTemplate: openTemplateFromOverlay,
   };
   return <WorkspaceChromeContext.Provider value={value}>
-    <WorkspaceGoogleOneTap
+    {!focused && <WorkspaceGoogleOneTap
       bfBannerVisible={bfBannerVisible}
       hostChrome={hostChrome}
       showToast={navigationToast.showToast}
       dismissToast={navigationToast.dismissToast}
-    />
+    />}
     <StudioToastViewport {...navigationToast} />
     <StudioConnectionToast reconnecting={reconnecting} />
     <DesktopUpdatePrompt />
@@ -811,6 +816,16 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     <div ref={applicationRef} className="om-application" data-embedded={presentation.embedded} data-host-chrome={hostChrome} data-has-bf-banner={bfBannerVisible || undefined} data-navigation-collapsed={navigationCollapsed}>
       {bfBannerVisible && <BlackFridayTopBanner trackingPage={navTrackingPage} onClose={closeBfBanner} onExpire={expireBfBanner} />}
       <ApplicationHeader atExploreHome={page.explore && !page.community && !page.medium && !connectionsOpen}
+        motionNavigation={focused ? {
+          home: page.motion && !connectionsOpen,
+          templates: connectionsOpen,
+          editor: editorActive,
+          editorDisabled: motionEditorDisabled,
+          mcp: settings === 'mcp',
+          onProjects: archives.showManager,
+          onTemplates: trigger => openLibrary(trigger),
+          onEditor: () => void openMotionEditor('last'),
+        } : undefined}
         specialty={page.specialty} onChooseStudio={chooseStudio} openSettings={openSettings}
         openAsset={(assetId, assetVersion) => navigatePage({ assets: true, assetId, assetVersion, templates: false })}
         onCommunity={feed => navigatePage({ explore: true, community: feed.id, medium: null, templates: false })} onSkill={openSkill} currentPage={currentPage} trackingPage={navTrackingPage} onOpenPage={openPage} settings={visibleSettings} destination={templatesPage ? null : page.studio} soundTab={templatesPage ? null : page.soundTab ?? null} motionActive={!templatesPage && (page.motion || editorActive)}

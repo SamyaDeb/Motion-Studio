@@ -1,8 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { pageMetadata, renderPageMetadata, socialImage } from '../packages/design-system/metadata.js';
+import { brand, publicDesignFiles } from '../packages/design-system/index.js';
+import { pageMetadata, renderMotionStudioDocument, renderPageMetadata, socialImage } from '../packages/design-system/metadata.js';
 import { designTokens } from '../scripts/design-tokens.ts';
+
+test('focused Studio ships standalone metadata and its own local mark on first paint', async () => {
+  const html = await readFile(new URL('../studio/index.html', import.meta.url), 'utf8');
+  const rendered = renderMotionStudioDocument(html);
+  const head = rendered.split('</head>')[0];
+  assert.equal([...head.matchAll(/<title>/g)].length, 1);
+  assert.ok(head.includes(renderPageMetadata('zh-CN', 'motion')));
+  assert.match(head, /data-studio-profile="motion"/);
+  assert.match(head, /name="theme-color"/);
+  assert.doesNotMatch(head, /releases\.open-design\.ai|OpenDesign Motion/);
+  assert.ok(publicDesignFiles.includes(brand.motionStudio.mark));
+  assert.notEqual(pageMetadata('en', 'motion').name.description, pageMetadata('ja', 'motion').name.description);
+});
 
 test('generated entry heads contain one complete metadata set before JavaScript runs', async () => {
   await designTokens(true);

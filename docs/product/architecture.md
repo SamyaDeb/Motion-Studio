@@ -33,6 +33,8 @@ Core product principles:
 
 ## 2. Container-First Runtime Topology
 
+Local Compose serves the focused **Motion Studio** shell with `STUDIO_PROFILE=motion`. It uses the existing Motion home, Projects dialog, template library, editor, Settings and MCP setup. Direct links to other product hubs go to `/motion`. The profile uses the same project, asset, renderer and MCP services as the full Studio. Compose defaults to mock media generation with billing synchronization and telemetry disabled.
+
 OpenMotion compiles to a single backend codebase (`src/`) and one static Studio SPA bundle (`studio/build/`), deployed via workload-split process roles from a single container image (local Docker Compose via [`deploy/README.md`](../../deploy/README.md) or Kubernetes):
 
 ```mermaid

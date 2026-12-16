@@ -7,6 +7,8 @@ import { reportCreativeClick } from './exploreTracking';
 import { BackToExploreButton } from './BackToExploreButton';
 import { motionStudioCover } from './skillCatalog';
 import { StudioLandingHero } from './StudioLandingHero';
+import { brand } from '../../../packages/design-system/index.js';
+import { isMotionStudioProfile } from '../utils/studioProfile';
 
 export function MotionStudioPage({ active, editorDisabled, onOpenEditor, onBackToExplore, onStartScenario }: {
   active: boolean; editorDisabled: boolean; onOpenEditor: () => void; onBackToExplore?: () => void; onStartScenario?: () => void;
@@ -20,7 +22,7 @@ export function MotionStudioPage({ active, editorDisabled, onOpenEditor, onBackT
       onBackToExplore();
     }} /></div>}
     <StudioLandingHero
-      title={t('Motion Studio')}
+      title={isMotionStudioProfile() ? brand.motionStudio.name : t('Motion Studio')}
       description={t('Animate type and shapes, then edit their timing on the timeline.')}
       poster={motionStudioCover?.poster}
     >
