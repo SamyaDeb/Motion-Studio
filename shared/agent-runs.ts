@@ -75,4 +75,12 @@ export interface AgentBridgeStatus {
   memoryAvailable: boolean;
 }
 
+/**
+ * The authoring guide mentions a bundled `assets/gsap.min.js`, but projects created in the app do not contain it.
+ * The preview hides that and the export fails, so both agents are told what to load.
+ */
+export const FILM_SCRIPT_RULE = 'This project has no assets/gsap.min.js, whatever the guide says. Load GSAP with '
+  + '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script> and reference no other script files.';
+export const FILM_LAYOUT_RULE = 'Put every text directly inside the root as its own timed clip, without wrapper elements, so each one can be edited on the timeline.';
+
 export const MAX_AGENT_PROMPT_LENGTH = 8_000;

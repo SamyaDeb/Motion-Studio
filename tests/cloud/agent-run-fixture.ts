@@ -101,6 +101,8 @@ const turns = {
   async 'save-then-crash'() { await save(film('HELLO')); process.exit(9); },
   async 'save-then-fail'() { await save(film('HELLO')); finish('failed', { codexErrorInfo: 'usageLimitExceeded', message: 'private detail' }); },
   async 'save-invalid'() { await save('<!doctype html><html><body><p>not a composition</p></body></html>'); finish('completed'); },
+  async 'save-missing-script'() { await save(film('HELLO').replace(/https:[^"]*gsap[^"]*/, 'assets/gsap.min.js')); finish('completed'); },
+  async 'save-nested'() { await save(film('HELLO').replace(/<h1([^>]*)>(.*?)<\\/h1>/, '<section$1><div><h1>$2</h1><p>More</p></div></section>')); finish('completed'); },
   async 'save-same'() { finish('completed'); },
   async 'save-unasked'() { await save(film('SNEAKY'), { ask: false }); finish('completed'); },
   async 'reuse-approval'() { await save(film('ONE')); await save(film('TWO'), { ask: false, requestId: 'save-2' }); finish('completed'); },

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
-  isActiveAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
+  FILM_LAYOUT_RULE, FILM_SCRIPT_RULE, isActiveAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
   type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
 import { motionApi } from './useWorkspace';
@@ -134,5 +134,5 @@ Change only this project.
 What I want:
 ${prompt}
 
-Read openmotion://workflow/production/start, openmotion://workflow/production/native and openmotion://engine/SKILL.md first. Read the project with openmotion_get_project, then save with openmotion_edit_project using the exact revision and version you read. Unless I asked for something else, make it 1920x1080, 30 fps and 5 to 10 seconds, with real, separately editable text and no generated or remote media. Do not export.`;
+Read openmotion://workflow/production/start, openmotion://workflow/production/native and openmotion://engine/SKILL.md first. Read the project with openmotion_get_project, then save with openmotion_edit_project using the exact revision and version you read. Unless I asked for something else, make it 1920x1080, 30 fps and 5 to 10 seconds, with real, separately editable text and no generated or remote media. ${FILM_SCRIPT_RULE} ${FILM_LAYOUT_RULE} Do not export.`;
 }

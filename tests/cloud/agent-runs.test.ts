@@ -72,7 +72,7 @@ describe('Agent runs — outcomes', () => {
     assert.deepEqual([row.state, row.errorCode, row.resultVersionId], ['failed', 'NO_CHANGES', null]);
   });
 
-  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-then-fail', 'USAGE_LIMIT']] as const) {
+  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-missing-script', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-then-fail', 'USAGE_LIMIT']] as const) {
     it(`restores the last good version after ${scenario}`, async t => {
       const f = await agentFixture(t, scenario);
       const run = await f.start();
@@ -85,6 +85,15 @@ describe('Agent runs — outcomes', () => {
       assert.doesNotMatch(JSON.stringify(f.store.events.get(run.id)), /private detail/);
     });
   }
+
+  it('accepts a playable film whose only finding is layout advice', async t => {
+    const f = await agentFixture(t, 'save-nested');
+    const run = await f.start();
+    await f.decide(run.id, 'allow');
+    assert.equal((await f.settled(run.id)).state, 'succeeded');
+    const lint = await f.api('GET', `/api/projects/${run.projectId}/lint`);
+    assert.match(JSON.stringify(lint.body), /nested_structure_needs_subcomposition/, 'the fixture must trigger the advice');
+  });
 
   it('restores the last good version when a run is cancelled after saving', async t => {
     const f = await agentFixture(t, 'save-then-wait');
