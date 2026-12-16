@@ -9,7 +9,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
 | M3 | PASS | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
 | M4 | PASS | `codex/motion-m4-creative-brief`. T07, T08 and T09 pass. The live T07 run was made on 16 December 2026; see the M6 log. |
-| M5 | NOT STARTED | — |
+| M5 | BUILT. T10, T11, visual check PASS. T21 for film 2: no difference. Live `saved_copy` run NOT RUN | `codex/motion-m5-skills-demos`. The Codex usage limit ended the live runs after five of eight. See the M5 log. |
 | M6 | BUILT. T13, T14, T22 PASS. T21 PARTIAL | `codex/motion-m6-shared-memory`. With memory on, the remembered logo hold reached film 2; the remembered "no bouncy text" made no measurable difference. See the M6 log. |
 | M7 | NOT STARTED | — |
 | M8 | NOT STARTED | — |
@@ -251,6 +251,48 @@ The prompt, the measurements and the order were written down before any run. Fil
 - Evidence: `~/motion-studio-evidence/2026-12-16-m6/`. Demo films are in `demo/`.
 - Next: M5.
 
+## M5 log — 17 December 2026
+
+- Milestone / date / engineer: M5 existing skills and two demo films / 17 December 2026 / Claude Code. Branch `codex/motion-m5-skills-demos` from `codex/motion-m6-shared-memory`. Local commits only.
+- "Live" means real Codex on the user's own sign-in, or the real Geniffy service in a separate test space, erased afterwards. "Scripted" means a stand-in for the agent.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| T10 guides, skills, templates | PASS | Routes, guide IDs, versions and what the agent opened are stored on the run. Original and change routes ran live; in every live run Codex opened all the guides it was told to. Template and reference routes, an unknown style ID, missing media and instructions hidden in style and template text are covered by tests (`film-route`, `film-style`, `film-template`). All four built-in templates were exported to MP4 and looked at |
+| T11 two genres | PASS, live | A product launch ("Circles and bars") and an editorial explainer ("Quiet poster"), invented brands. Both were saved, exported at 1920x1080 and played to the end with no dropped frames. In the real editor one text in each was changed and was still changed after reopening; the films were then put back |
+| Visual check finds and repairs a fault | PASS, live | A film with three planted faults (covered logo, unreadable text, cut-off line) got an unrelated correction. Codex named all three from the frames and repaired them in one save |
+| Visual check: denial, cancel, timeout, worse repair, failed repair, render failure | PASS, tests | `tests/cloud/film-check.test.ts` |
+| T21 in film 2 | NO MEASURABLE DIFFERENCE, live | See below |
+| Geniffy unreachable, `saved_copy` | Live NOT RUN. PASS with a scripted agent | Real app pointed at a closed port: the run got the sentence saved on this computer, and the page said so. The live run was not made because the Codex limit was reached |
+| Interface | PASS | Real Chrome, light and dark, 1280, 1440 and 1920 px, keyboard, all 10 non-English locales. Translations were not reviewed by native speakers |
+| Suites | PASS | `tests/cloud` with PostgreSQL 752 passed, 1 optional live smoke skipped; probe, MCP onboarding and route tests 48 passed; full Studio suite 11,924 passed, 0 failed, run alone; `npm run check`; Studio, backend and cloud typechecks; Studio build; `git diff --check`. M3 security, M4 brief and M6 memory tests are part of `tests/cloud` |
+
+### Live runs
+
+The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 was corrected with "Keep the logo small in the top left corner for the whole film.", which was then remembered. The film 2 request does not mention the logo's place.
+
+| # | Run | Result | Visual check | Logo top left |
+|---|---|---|---|---|
+| 1 | Correction on the faulty film | film | three faults repaired | — |
+| 2 | Film 1, memory off | film | clipped text and a covered line repaired | 0% (top right 65%) |
+| 3 | Film 1, corrected | film | cut-off logo backing repaired | 100% |
+| 4 | Film 2, memory on | film | no fault found | 100% |
+| 5 | Film 2, memory off | FAILED, `USAGE_LIMIT`, one second after its approved save | did not run | 97%, in the saved film recovered from the version history |
+
+- **Memory made no measurable difference in film 2.** The chosen style puts the logo at the top left by itself. The preference had been checked against the three M6 films made without memory, which are openers; that did not carry over to an explainer. This is one film a side and is not added to the M6 results, which stand as they are: a clear difference for the logo hold, none for "no bouncy text".
+- The measurement was tightened after film 1 and before any film 2, from "any corner" to "top left", because film 1 had used the top right corner unasked.
+- Codex 0.178.0-alpha.5. Five of eight runs used. The 5-hour window went from 69% to 100%, weekly use from 58% to 63%.
+
+### Faults and gaps
+- The visual check missed a large empty circle left in film 1 when the correction moved the logo out of it. It looks at up to 8 still frames, and only a frame of one flat color is detected automatically; the rest is the agent's judgment. Between frames, film 1 also lets a line run past its shape.
+- Film 1 names a font that has to be installed on the computer. The export looks right, but the editor warns that a font did not load.
+- A film that was approved and saved is undone when Codex hits its usage limit before finishing its answer. It stays in the version history. Whether to keep such a film is open.
+- Template and reference routes have not run with live Codex.
+- Plan and code differences: one repair, not the two in 05; the built-in templates ship their own scripts and nested scenes, so template films follow different rules; two of them already have checker findings, which a run may keep but not add to; `product-promo` contains a real company's logo, and the page and the agent are told to replace samples; the check for "a film already exists" looked only at `index.html` and now looks at every scene.
+- MCP handbook: no change needed. No MCP tool or outside capability changed; only local runs are now refused when they write licence files.
+- Evidence: `~/motion-studio-evidence/2026-12-17-m5/`. Demo films are in `demo/`.
+- Next: M7.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -260,6 +302,7 @@ The prompt, the measurements and the order were written down before any run. Fil
 | M3 browser-started agent runs | M2 probe, MCP tools, project, version and lint services, renderer, user-installed Codex, Geniffy SDK | Request guard, run-scoped token, approvals, validation and rollback, event replay, Codex panel, optional memory read | `codex/motion-m3-agent-bridge`; M3 log above | Eligibility not checked; M9 gate |
 | M4 approved creative brief | Upload tickets, asset library, `importAssets`, media worker, pinned transport in `gateway/brand-network.ts`, MCP project read | Versioned brief and approval, runs from a brief, reference video checks, isolated website capture, composer and review | `codex/motion-m4-creative-brief`; M4 log above | Eligibility not checked; M9 gate |
 | M6 shared memory | Version history and restore, M3 runs, M4 briefs, MCP project read, Geniffy SDK | Changes to a finished film, consented memory with a local record, film-only decisions, memory panel, shared request for Codex and Claude Code, handover tests | `codex/motion-m6-shared-memory`; M6 log above | Eligibility not checked; M9 gate |
+| M5 routes, styles, templates, visual check | Director, production, recreate and template guides, library skills, built-in templates and clone service, `render_thumbnail` job, timeline reader, M3 approvals | Route from the brief, guide record, style choice, start from a template, frames shown to the agent and the person, one approved repair, two demo films | `codex/motion-m5-skills-demos`; M5 log above | Eligibility not checked; M9 gate |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |
