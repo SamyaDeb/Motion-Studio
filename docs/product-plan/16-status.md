@@ -9,7 +9,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
 | M3 | PASS | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
 | M4 | PASS | `codex/motion-m4-creative-brief`. T07, T08 and T09 pass. The live T07 run was made on 16 December 2026; see the M6 log. |
-| M5 | BUILT. T10, T11, visual check PASS. T21 for film 2: no difference. Live `saved_copy` run NOT RUN | `codex/motion-m5-skills-demos`. The Codex usage limit ended the live runs after five of eight. See the M5 log. |
+| M5 | PASS. T21 for film 2: no measurable difference | `codex/motion-m5-skills-demos`. T10, T11, the visual check and the live `saved_copy` run pass. See the M5 log. |
 | M6 | BUILT. T13, T14, T22 PASS. T21 PARTIAL | `codex/motion-m6-shared-memory`. With memory on, the remembered logo hold reached film 2; the remembered "no bouncy text" made no measurable difference. See the M6 log. |
 | M7 | NOT STARTED | — |
 | M8 | NOT STARTED | — |
@@ -258,14 +258,14 @@ The prompt, the measurements and the order were written down before any run. Fil
 
 | Gate | Result | Evidence |
 |---|---|---|
-| T10 guides, skills, templates | PASS | Routes, guide IDs, versions and what the agent opened are stored on the run. Original and change routes ran live; in every live run Codex opened all the guides it was told to. Template and reference routes, an unknown style ID, missing media and instructions hidden in style and template text are covered by tests (`film-route`, `film-style`, `film-template`). All four built-in templates were exported to MP4 and looked at |
+| T10 guides, skills, templates | PASS | Routes, guide IDs, versions and what the agent opened are stored on the run. Original, change and template routes ran live; in every live run Codex opened all the guides it was told to. The template film kept all of the template's licence files and scripts unchanged. The reference route, an unknown style ID, missing media and instructions hidden in style and template text are covered by tests (`film-route`, `film-style`, `film-template`). All four built-in templates were exported to MP4 and looked at |
 | T11 two genres | PASS, live | A product launch ("Circles and bars") and an editorial explainer ("Quiet poster"), invented brands. Both were saved, exported at 1920x1080 and played to the end with no dropped frames. In the real editor one text in each was changed and was still changed after reopening; the films were then put back |
 | Visual check finds and repairs a fault | PASS, live | A film with three planted faults (covered logo, unreadable text, cut-off line) got an unrelated correction. Codex named all three from the frames and repaired them in one save |
 | Visual check: denial, cancel, timeout, worse repair, failed repair, render failure | PASS, tests | `tests/cloud/film-check.test.ts` |
 | T21 in film 2 | NO MEASURABLE DIFFERENCE, live | See below |
-| Geniffy unreachable, `saved_copy` | Live NOT RUN. PASS with a scripted agent | Real app pointed at a closed port: the run got the sentence saved on this computer, and the page said so. The live run was not made because the Codex limit was reached |
+| Geniffy unreachable, `saved_copy` | PASS, live | Own test server pointed at a closed port: the run got the sentence saved on this computer, the page said so, and the film follows it |
 | Interface | PASS | Real Chrome, light and dark, 1280, 1440 and 1920 px, keyboard, all 10 non-English locales. Translations were not reviewed by native speakers |
-| Suites | PASS | `tests/cloud` with PostgreSQL 752 passed, 1 optional live smoke skipped; probe, MCP onboarding and route tests 48 passed; full Studio suite 11,924 passed, 0 failed, run alone; `npm run check`; Studio, backend and cloud typechecks; Studio build; `git diff --check`. M3 security, M4 brief and M6 memory tests are part of `tests/cloud` |
+| Suites | PASS | `tests/cloud` with PostgreSQL 755 passed, 1 optional live smoke skipped; probe and MCP onboarding tests 43 passed; full Studio suite 11,925 passed, 0 failed, run alone; `npm run check`; Studio, backend and cloud typechecks; Studio build; `git diff --check`. M3 security, M4 brief and M6 memory tests are part of `tests/cloud` |
 
 ### Live runs
 
@@ -278,16 +278,19 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 | 3 | Film 1, corrected | film | cut-off logo backing repaired | 100% |
 | 4 | Film 2, memory on | film | no fault found | 100% |
 | 5 | Film 2, memory off | FAILED, `USAGE_LIMIT`, one second after its approved save | did not run | 97%, in the saved film recovered from the version history |
+| 6 | Film 2 request, Geniffy unreachable | film, `saved_copy` | two overlapping lines repaired | 100%, not part of the comparison |
+| 7 | Decision Tree template for a houseplant shop | film | no fault found | — |
 
 - **Memory made no measurable difference in film 2.** The chosen style puts the logo at the top left by itself. The preference had been checked against the three M6 films made without memory, which are openers; that did not carry over to an explainer. This is one film a side and is not added to the M6 results, which stand as they are: a clear difference for the logo hold, none for "no bouncy text".
 - The measurement was tightened after film 1 and before any film 2, from "any corner" to "top left", because film 1 had used the top right corner unasked.
-- Codex 0.178.0-alpha.5. Five of eight runs used. The 5-hour window went from 69% to 100%, weekly use from 58% to 63%.
+- Codex 0.178.0-alpha.5. Seven of eight runs used. Run 5 hit the 5-hour limit; runs 6 and 7 were made after the reset, with the user's permission. Weekly use went from 58% to 65%.
 
 ### Faults and gaps
 - The visual check missed a large empty circle left in film 1 when the correction moved the logo out of it. It looks at up to 8 still frames, and only a frame of one flat color is detected automatically; the rest is the agent's judgment. Between frames, film 1 also lets a line run past its shape.
 - Film 1 names a font that has to be installed on the computer. The export looks right, but the editor warns that a font did not load.
-- A film that was approved and saved is undone when Codex hits its usage limit before finishing its answer. It stays in the version history. Whether to keep such a film is open.
-- Template and reference routes have not run with live Codex.
+- Since run 5, by the user's decision, a film that was approved and saved is kept when the usage limit comes before Codex finishes its answer, if it passes the result check and nobody has saved since. The page says that the visual check did not run. Covered by tests, not seen live.
+- The reference route has not run with live Codex.
+- Frames of a template film are mostly labelled "Between scenes", because the template's timeline does not say which text is on screen.
 - Plan and code differences: one repair, not the two in 05; the built-in templates ship their own scripts and nested scenes, so template films follow different rules; two of them already have checker findings, which a run may keep but not add to; `product-promo` contains a real company's logo, and the page and the agent are told to replace samples; the check for "a film already exists" looked only at `index.html` and now looks at every scene.
 - MCP handbook: no change needed. No MCP tool or outside capability changed; only local runs are now refused when they write licence files.
 - Evidence: `~/motion-studio-evidence/2026-12-17-m5/`. Demo films are in `demo/`.
