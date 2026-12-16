@@ -1,5 +1,6 @@
 import { Button } from 'open-design-ui/button';
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { AgentMemoryStatus, RecalledPreference } from '../../../shared/agent-runs';
 import { MAX_MEMORY_SENTENCE, type PreferenceProblem, type PreferenceStatus, type PreferenceView } from '../../../shared/memory';
 import { useI18n } from '../i18n/I18n';
@@ -104,7 +105,8 @@ function Preference({ item, memory, run, busy, on, onForgotten }: { item: Prefer
   const { t } = useI18n();
   const [text, setText] = useState<string | null>(null);
   const correct = useRef<HTMLButtonElement>(null);
-  const close = () => { setText(null); requestAnimationFrame(() => correct.current?.focus()); };
+  // In the same step, or the dialog notices that the focused field is gone and takes the focus itself.
+  const close = () => { flushSync(() => setText(null)); correct.current?.focus(); };
   if (text !== null) return <li><form className="om-agent-form" onSubmit={event => { event.preventDefault(); void run(() => memory.correct(item.id, text)).then(ok => { if (ok) close(); }); }}>
     <div className="om-field"><textarea autoFocus rows={2} maxLength={MAX_MEMORY_SENTENCE} value={text} aria-label={t('Correct {name}', { name: item.text })} onChange={event => setText(event.target.value)}
       onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); close(); } }} /></div>
@@ -127,6 +129,7 @@ export function MemoryPanel({ memory, run, busy, onClose, onForgotten, returnFoc
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const everything = useRef<HTMLButtonElement>(null);
   const body = useRef<HTMLDivElement>(null);
   // The button that was pressed is gone, so keep the keyboard inside the list.
   const forgotten = () => { onForgotten(); requestAnimationFrame(() => body.current?.focus()); };
@@ -158,11 +161,11 @@ export function MemoryPanel({ memory, run, busy, onClose, onForgotten, returnFoc
               <p>{t('Every sentence for all future films is deleted here and at Geniffy. Your films stay as they are. This cannot be undone.')}</p>
               <div className="om-agent-actions">
                 <Button type="button" variant="ghost" className="om-button h-auto" data-danger disabled={busy} onClick={() => void run(memory.forgetAll, 'Everything was forgotten.').then(ok => { if (ok) { setConfirming(false); forgotten(); } })}>{t('Forget everything')}</Button>
-                <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => setConfirming(false)}>{t('Cancel')}</Button>
+                <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { flushSync(() => setConfirming(false)); everything.current?.focus(); }}>{t('Cancel')}</Button>
               </div>
             </section>
           : view.preferences.length > 0 && <div className="om-agent-actions">
-              <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { setConfirming(true); requestAnimationFrame(() => heading.current?.focus()); }}>{t('Forget everything…')}</Button></div>}
+              <Button ref={everything} type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { flushSync(() => setConfirming(true)); heading.current?.focus(); }}>{t('Forget everything…')}</Button></div>}
       </>}
     </div>
     {children}
