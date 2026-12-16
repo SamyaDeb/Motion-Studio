@@ -26,6 +26,8 @@ import {
   featureDeferredP2,
   isCloudError,
 } from '../contracts/errors.ts';
+import type { AgentRunGrants } from '../auth/agent-run-grants.ts';
+import { scopeAgentRunCall } from './agent-run-scope.ts';
 import type { AppConfig } from '../infra/config.ts';
 import {
   GatewayError,
@@ -243,17 +245,19 @@ function formatErrorResult(error: unknown): McpToolCallResponse {
 export class McpToolDispatcher {
   private readonly config: AppConfig;
   private readonly ports: McpDomainPorts;
+  private readonly agentRunGrants?: AgentRunGrants;
   private readonly cloudTracking?: CloudTrackingHandle;
   private readonly phase1ByName: Map<string, { name: string; inputSchema: unknown }>;
 
   constructor(
     config: AppConfig,
     ports: McpDomainPorts,
-    options?: { readonly cloudTracking?: CloudTrackingHandle },
+    options?: { readonly cloudTracking?: CloudTrackingHandle; readonly agentRunGrants?: AgentRunGrants },
   ) {
     this.config = config;
     this.ports = ports;
     this.cloudTracking = options?.cloudTracking;
+    this.agentRunGrants = options?.agentRunGrants;
     // Listed tools plus hidden compatibility aliases (dispatchable, never in tools/list).
     this.phase1ByName = new Map<string, { name: string; inputSchema: unknown }>(
       [...cloudPhase1Tools(config.APP_PUBLIC_ORIGIN), ...legacyGameCatalogTools].map(tool => [tool.name, tool]),
@@ -261,6 +265,33 @@ export class McpToolDispatcher {
   }
 
   async dispatch(
+    rawToolName: string,
+    rawArgs: unknown,
+    ctx: McpDispatchContext,
+  ): Promise<McpToolCallResponse> {
+    const run = ctx.auth.agentRun;
+    if (!run) return this.execute(rawToolName, rawArgs, ctx);
+    const name = publicToolName(rawToolName);
+    let args: Record<string, unknown>;
+    let release: () => void;
+    try {
+      const given = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {};
+      args = scopeAgentRunCall(run, name, given);
+      // Check the input first, so a malformed save does not use up the user's permission.
+      validateInput(this.phase1ByName.get(name)?.inputSchema, args);
+      if (!this.agentRunGrants) throw new CloudError('UNAUTHORIZED', 'Agent runs are not enabled.', { status: 401, applied: false });
+      release = this.agentRunGrants.enter(run.runId, { save: name === 'openmotion_edit_project' });
+    } catch (error) {
+      return formatErrorResult(error);
+    }
+    try {
+      return await this.execute(name, args, { ...ctx, onBindSelection: undefined });
+    } finally {
+      release();
+    }
+  }
+
+  private async execute(
     rawToolName: string,
     rawArgs: unknown,
     ctx: McpDispatchContext,

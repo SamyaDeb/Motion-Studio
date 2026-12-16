@@ -170,6 +170,14 @@ import { VersionHistoryService } from '../services/version-history-service.ts';
 import { WelcomeBootstrapService } from '../services/welcome-bootstrap.ts';
 import { WorkRoundsService } from '../services/work-rounds-service.ts';
 import { WorkspaceService } from '../services/workspace-service.ts';
+import { AgentRunGrants } from '../auth/agent-run-grants.ts';
+import { createAgentRunRoutes } from '../routes/agent-runs.ts';
+import { acquireBridgeLock } from '../services/agent-runs/bridge-lock.ts';
+import { CodexRunner, type AgentRunner } from '../services/agent-runs/codex-runner.ts';
+import { createAgentRunProjects } from '../services/agent-runs/projects.ts';
+import { AgentRunService, type AgentRunServiceDeps } from '../services/agent-runs/service.ts';
+import { createAgentRunStore, type AgentRunStore } from '../services/agent-runs/store.ts';
+import { createMemoryService, type MemoryService } from '../services/memory-service.ts';
 import {
   createDisklessStudioApp,
   type DisklessStudioDeps,
@@ -376,6 +384,11 @@ export interface CreateApiAppDeps {
   readonly welcomeBootstrap?: WelcomeBootstrapService;
   readonly disableWelcomeBootstrap?: boolean;
   readonly requireBearerOnDevMcp?: boolean;
+  /** Used only when AGENT_BRIDGE is on. Tests supply fakes. */
+  readonly agentRunner?: AgentRunner;
+  readonly agentRunStore?: AgentRunStore;
+  readonly memory?: MemoryService;
+  readonly agentRunTimeouts?: Pick<AgentRunServiceDeps, 'timeoutMs' | 'approvalTimeoutMs' | 'disconnectGraceMs'>;
   readonly logger?: Logger;
   readonly trackingEnv?: NodeJS.ProcessEnv;
   readonly trackingOptions?: CloudTrackingOptions;
@@ -409,6 +422,8 @@ export interface ApiAppServices {
   readonly importAssets: CloudImportAssetsService;
   readonly mediaJobs: MediaJobPort;
   readonly mcpDispatcher: McpToolDispatcher;
+  /** Present only when AGENT_BRIDGE is on. Refuses runs until `open()` succeeds. */
+  readonly agentRuns?: AgentRunService;
 }
 
 export interface ApiServerHandle {
@@ -2427,6 +2442,19 @@ export function createApiApp(deps: CreateApiAppDeps): {
   });
   const mediaJobs = createCloudMediaJobsPort({ db, queues, eventBus, assets, cloudTracking });
 
+  const agentRunGrants = config.AGENT_BRIDGE === 'codex' ? new AgentRunGrants() : undefined;
+  const agentRuns = agentRunGrants && new AgentRunService({
+    store: deps.agentRunStore ?? createAgentRunStore(db),
+    projects: createAgentRunProjects({ workspace, catalog, files, history }),
+    runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
+    grants: agentRunGrants,
+    memory: deps.memory ?? createMemoryService(undefined),
+    mcpUrl: `http://${config.BIND_HOST === '::1' ? '[::1]' : '127.0.0.1'}:${config.PORT}/mcp`,
+    authMode: config.AUTH_MODE,
+    logger,
+    ...deps.agentRunTimeouts,
+  });
+
   const mcpDispatcher = new McpToolDispatcher(
     config,
     createMcpDomainPorts({
@@ -2450,7 +2478,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       mediaJobs,
       cloudTracking,
     }),
-    { cloudTracking },
+    { cloudTracking, agentRunGrants },
   );
 
   const services: ApiAppServices = {
@@ -2471,6 +2499,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     importAssets,
     mediaJobs,
     mcpDispatcher,
+    agentRuns,
   };
 
   const amrIdentity =
@@ -2485,6 +2514,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     oauth21,
     amrIdentity,
     requireBearerOnDevMcp: deps.requireBearerOnDevMcp,
+    agentRunGrants,
   };
   const authMiddleware = createAuthMiddleware(authDeps);
 
@@ -3381,6 +3411,8 @@ export function createApiApp(deps: CreateApiAppDeps): {
   // -------------------------------------------------------------------------
 
   // Note: In Hono, `/prefix/*` matches both `/prefix` and `/prefix/...`, so register once per prefix.
+  app.use('/motion-api/agent-runs/*', authWithWelcome);
+  app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns));
   app.use('/motion-api/projects/*', authWithWelcome);
   app.use('/motion-api/project/*', authWithWelcome);
   app.use('/motion-api/preview/*', authWithWelcome);
@@ -3838,6 +3870,10 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
     options.logger ??
     createLogger({ level: config.LOG_LEVEL, bindings: { service: 'api', role: config.WORKER_ROLE } });
 
+  // Read once and drop, so nothing started later can inherit it.
+  const memoryKey = config.AGENT_BRIDGE === 'codex' ? process.env.GENIFFY_API_KEY : undefined;
+  delete process.env.GENIFFY_API_KEY;
+
   const shutdown = new ShutdownCoordinator({ logger, timeoutMs: 30_000 });
 
   const dbHandle: DbHandle = createDbHandle({
@@ -3903,6 +3939,7 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
     authStore,
     authCache,
     mcpSessionStore,
+    memory: createMemoryService(memoryKey),
     logger,
     checkDbHealth: () => dbHandle.checkHealth(),
     checkRedisHealth: async () => (await redisCmd.ping()) === 'PONG',
@@ -3945,6 +3982,22 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
       server.close((error) => (error ? reject(error) : resolve()));
     });
   });
+
+  // Closes before the HTTP server, so open event streams end and runs settle while PostgreSQL is available.
+  if (services.agentRuns) {
+    const { agentRuns } = services;
+    const lock = await acquireBridgeLock(dbHandle.pool);
+    if (lock) {
+      shutdown.register('agent-runs', async () => {
+        await agentRuns.close();
+        lock.release();
+      });
+      void lock.lost.then(() => agentRuns.close());
+      await agentRuns.open();
+    } else {
+      logger.error('Agent runs are off: another server already owns them for this database');
+    }
+  }
 
   // Periodic cleanup of anonymous DCR OAuth clients that never exchanged a token (spec §6.6).
   if (config.AUTH_MODE === 'oidc' && config.MCP_OAUTH_MODE === 'proxy') {

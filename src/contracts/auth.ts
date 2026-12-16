@@ -13,6 +13,8 @@ export const AUTH_METHODS = [
   'oidc_jwt',
   'preview_token',
   'dev_bypass',
+  // A local agent run: one project, two tools, accepted only on /mcp. See auth/agent-run-grants.ts.
+  'agent_run',
 ] as const;
 export type AuthMethod = (typeof AUTH_METHODS)[number];
 
@@ -66,6 +68,8 @@ export interface AuthContext {
   readonly appUserId?: string | null;
   readonly clientId?: string | null;
   readonly entry?: AuthEntry;
+  /** Set only for `agent_run`: the single project this caller may touch. */
+  readonly agentRun?: { readonly runId: string; readonly projectId: string };
   readonly amrWorkspaceMemberId?: string | null;
   readonly amrWorkspaceRole?: AmrWorkspaceRole | null;
   readonly amrWorkspaceLifecycleState?: string | null;

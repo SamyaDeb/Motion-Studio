@@ -27,6 +27,8 @@ export const CLOUD_ERROR_CODES = [
   'BLOB_GC_IN_PROGRESS',
   'TEMPLATE_NOT_COPYABLE',
   'TEMPLATE_MEDIA_UNAVAILABLE',
+  'AGENT_RUN_ACTIVE',
+  'AGENT_UNAVAILABLE',
 ] as const;
 
 export type CloudErrorCode = (typeof CLOUD_ERROR_CODES)[number];
@@ -91,6 +93,7 @@ export function defaultStatusForErrorCode(code: CloudErrorCode): number {
     case 'EXPORT_BUSY':
     case 'REQUEST_ID_CONFLICT':
     case 'BLOB_GC_IN_PROGRESS':
+    case 'AGENT_RUN_ACTIVE':
       return 409;
     case 'UNAUTHORIZED':
       return 401;
@@ -111,6 +114,7 @@ export function defaultStatusForErrorCode(code: CloudErrorCode): number {
       return 429;
     case 'SERVICE_UNAVAILABLE':
     case 'AUTH_UNAVAILABLE':
+    case 'AGENT_UNAVAILABLE':
       return 503;
     case 'STORAGE_ERROR':
       return 502;

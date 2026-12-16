@@ -12,6 +12,7 @@ import {
   readCloudMcpResource,
   type McpTemplatePresentation,
 } from './resources.ts';
+import { isAgentRunTool } from './agent-run-scope.ts';
 import type { McpToolDispatcher } from './tool-dispatcher.ts';
 
 export interface McpSessionState {
@@ -27,6 +28,8 @@ export interface McpSessionState {
   createdAt: number;
   lastSeenAt: number;
 }
+
+const AGENT_RUN_INSTRUCTIONS = 'One OpenMotion project for one run. Read it with openmotion_get_project, read authoring guidance through resources, and save with openmotion_edit_project.';
 
 export interface CreatePerRequestMcpServerOptions {
   auth: AuthContext;
@@ -96,7 +99,7 @@ export function detectMcpAppsUiSupport(capabilities: unknown): boolean {
  * while preserving negotiated MCP Apps UI extensions and HostContext.
  */
 export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOptions): Server {
-  const supportsUi = options.sessionState?.supportsMcpAppsUi === true;
+  const supportsUi = !options.auth.agentRun && options.sessionState?.supportsMcpAppsUi === true;
   const templatePresentation = supportsUi
     ? (options.templatePresentation ?? getCachedTemplatePresentation())
     : null;
@@ -105,9 +108,12 @@ export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOpti
     ? [...(templatePresentation ? [templatePresentation.tool] : []), finalVideoTool]
     : [];
 
-  const registry = createToolRegistry(cloudPhase1Tools(options.publicOrigin), 'phase1', extensions);
+  const fullRegistry = createToolRegistry(cloudPhase1Tools(options.publicOrigin), 'phase1', extensions);
+  const registry = options.auth.agentRun
+    ? { ...fullRegistry, tools: fullRegistry.tools.filter(tool => isAgentRunTool(tool.name)) }
+    : fullRegistry;
   const envLine = `Connected cloud server origin: ${options.publicOrigin.replace(/\/+$/, '')} (workspace: ${options.auth.workspaceId}, auth: ${options.auth.authMode}).`;
-  const instructions = [
+  const instructions = options.auth.agentRun ? AGENT_RUN_INSTRUCTIONS : [
     registry.instructions,
     envLine,
     cloudMcpLocalMigrationInstructions(options.publicOrigin),

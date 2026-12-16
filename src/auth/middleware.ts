@@ -11,6 +11,7 @@ import {
 } from '../contracts/auth.ts';
 import { CloudError, isCloudError } from '../contracts/errors.ts';
 import type { AppConfig } from '../infra/config.ts';
+import { AGENT_RUN_TOKEN_PREFIX, type AgentRunGrants } from './agent-run-grants.ts';
 import type { AmrIdentityClient } from './amr-identity.ts';
 import { createDevTenantProvisioner, verifyDevPat } from './dev-auth.ts';
 import {
@@ -62,6 +63,8 @@ export interface AuthMiddlewareDeps {
    * Defaults to `MCP_REQUIRE_BEARER` (true); anonymous local access is an explicit opt-out.
    */
   requireBearerOnDevMcp?: boolean;
+  /** Accepted only by the `/mcp` middleware, so a run token is useless on every other route. */
+  agentRunGrants?: AgentRunGrants;
 }
 
 export function extractBearerToken(request: Request): string | null {
@@ -330,7 +333,7 @@ export function createMcpBearerAuthMiddleware(deps: AuthMiddlewareDeps): Middlew
         );
       }
       try {
-        const rawAuth = await resolveBearerAuth(
+        const rawAuth = bearer.startsWith(AGENT_RUN_TOKEN_PREFIX) ? deps.agentRunGrants?.verify(bearer) ?? null : await resolveBearerAuth(
           deps,
           oauthCfg,
           bearer,

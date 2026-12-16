@@ -1,0 +1,406 @@
+import { randomUUID } from 'node:crypto';
+import {
+  MAX_AGENT_PROMPT_LENGTH, isActiveAgentRun,
+  type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
+  type AgentRunRollback, type AgentRunState, type AgentRunView,
+} from '../../../shared/agent-runs.ts';
+import { isUuid } from '../../../shared/project-validation.ts';
+import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
+import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
+import { CloudError, isCloudError } from '../../contracts/errors.ts';
+import type { Logger } from '../../infra/logger.ts';
+import type { MemoryService } from '../memory-service.ts';
+import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
+import { runInput, runInstructions } from './prompt.ts';
+import type { AgentRunRow, AgentRunStore } from './store.ts';
+
+export interface AgentRunProject { projectId: string; versionId: string; revision: string }
+
+/** The existing project services, reduced to what a run needs. */
+export interface AgentRunProjects {
+  create(auth: AuthContext, input: { title: string; prompt: string; requestId: string }): Promise<AgentRunProject>;
+  current(auth: AuthContext, projectId: string): Promise<AgentRunProject>;
+  /** True when the current project can be rendered. */
+  validate(auth: AuthContext, projectId: string): Promise<boolean>;
+  restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
+}
+
+export interface AgentRunServiceDeps {
+  readonly store: AgentRunStore;
+  readonly projects: AgentRunProjects;
+  readonly runner: AgentRunner;
+  readonly grants: AgentRunGrants;
+  readonly memory: MemoryService;
+  readonly mcpUrl: string;
+  readonly authMode: AuthMode;
+  readonly logger: Pick<Logger, 'info' | 'warn' | 'error'>;
+  readonly timeoutMs?: number;
+  readonly approvalTimeoutMs?: number;
+  readonly disconnectGraceMs?: number;
+}
+
+interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): void }
+
+interface LiveRun {
+  readonly row: AgentRunRow;
+  readonly auth: AuthContext;
+  state: AgentRunState;
+  seq: number;
+  writes: Promise<void>;
+  readonly stop: AbortController;
+  stopReason: 'cancelled' | 'interrupted' | null;
+  denied: boolean;
+  approval: PendingApproval | null;
+  readonly listeners: Set<(event: AgentRunEvent) => void>;
+  disconnectTimer: NodeJS.Timeout | null;
+  done: Promise<void>;
+}
+
+const MAX_ACTIVE_RUNS = 2;
+
+function invalid(message: string): CloudError {
+  return new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
+}
+
+function titleFrom(prompt: string): string {
+  const line = prompt.replace(/\s+/g, ' ').trim();
+  return line.length > 60 ? `${line.slice(0, 59).trimEnd()}…` : line;
+}
+
+function view(row: AgentRunRow): AgentRunView {
+  return {
+    id: row.id, projectId: row.projectId, prompt: row.prompt, state: row.state, memory: row.memoryStatus,
+    error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
+    createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
+  };
+}
+
+export interface StartAgentRunInput { requestId: string; prompt: string; projectId?: string; memory: boolean }
+
+export function parseStartAgentRun(body: unknown): StartAgentRunInput {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
+  const { requestId, prompt, projectId, memory, ...extra } = body as Record<string, unknown>;
+  // Anything else, including an executable, flag or path, is refused instead of ignored.
+  if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
+  if (!isUuid(requestId)) throw invalid('requestId must be a UUID.');
+  if (typeof prompt !== 'string' || !prompt.trim() || prompt.includes('\0')) throw invalid('Describe the film you want.');
+  if (prompt.length > MAX_AGENT_PROMPT_LENGTH) throw invalid(`Use at most ${MAX_AGENT_PROMPT_LENGTH} characters.`);
+  const project = isUuid(projectId) ? projectId : undefined;
+  if (projectId !== undefined && !project) throw invalid('projectId must be a UUID.');
+  if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
+  return { requestId: requestId.toLowerCase(), prompt: prompt.trim(), memory: memory === true, ...(project && { projectId: project }) };
+}
+
+/**
+ * Owns browser-started agent runs. Codex reporting "completed" is never success: a run succeeds only
+ * when it saved a new version that can be rendered. Any other ending puts back the last version that
+ * the run did not write.
+ */
+export class AgentRunService {
+  private readonly deps: AgentRunServiceDeps;
+  private readonly live = new Map<string, LiveRun>();
+  private accepting = false;
+  private readonly timeoutMs: number;
+  private readonly approvalTimeoutMs: number;
+  private readonly disconnectGraceMs: number;
+
+  constructor(deps: AgentRunServiceDeps) {
+    this.deps = deps;
+    this.timeoutMs = deps.timeoutMs ?? 15 * 60_000;
+    this.approvalTimeoutMs = deps.approvalTimeoutMs ?? 120_000;
+    this.disconnectGraceMs = deps.disconnectGraceMs ?? 10_000;
+  }
+
+  /** Runs left active by a previous process cannot be resumed: settle them before accepting new ones. */
+  async open(): Promise<void> {
+    for (const row of await this.deps.store.active()) {
+      const run = this.track(row, await this.deps.store.lastSeq(row.id));
+      await this.finish(run, 'interrupted', 'SERVER_ERROR').catch(error => {
+        this.deps.logger.error('Could not settle an interrupted agent run', { runId: row.id, error });
+      });
+    }
+    this.accepting = true;
+  }
+
+  async close(): Promise<void> {
+    this.accepting = false;
+    await Promise.allSettled([...this.live.values()].map(run => {
+      this.requestStop(run, 'interrupted');
+      return run.done;
+    }));
+  }
+
+  async status(): Promise<AgentBridgeStatus> {
+    const memoryAvailable = this.deps.memory.available;
+    if (!this.accepting) return { enabled: true, problem: 'UNAVAILABLE', version: null, memoryAvailable };
+    const { problem, version } = await this.deps.runner.status();
+    return { enabled: true, problem, version, memoryAvailable };
+  }
+
+  private owned(row: AgentRunRow | null, auth: AuthContext): AgentRunRow {
+    if (!row || row.workspaceId !== auth.workspaceId || row.userId !== auth.userId) {
+      throw new CloudError('NOT_FOUND', 'Run not found.', { status: 404, applied: false });
+    }
+    return row;
+  }
+
+  async get(auth: AuthContext, id: string): Promise<AgentRunView> {
+    if (!isUuid(id)) throw invalid('Invalid run ID.');
+    return view(this.owned(await this.deps.store.get(id), auth));
+  }
+
+  async recent(auth: AuthContext): Promise<AgentRunView[]> {
+    return (await this.deps.store.recent(auth.workspaceId, auth.userId, 10)).map(view);
+  }
+
+  async start(auth: AuthContext, input: StartAgentRunInput): Promise<AgentRunView> {
+    const existing = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
+    if (existing) {
+      this.owned(existing, auth);
+      if (existing.prompt !== input.prompt || (input.projectId && input.projectId !== existing.projectId)) {
+        throw new CloudError('REQUEST_ID_CONFLICT', 'This requestId was used for a different run.', { status: 409, applied: false });
+      }
+      return view(existing);
+    }
+    const { problem } = await this.status();
+    if (problem) throw new CloudError('AGENT_UNAVAILABLE', 'Codex is not ready.', { status: 503, applied: false, details: { problem } });
+    if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
+    const base = input.projectId
+      ? await this.deps.projects.current(auth, input.projectId)
+      : await this.deps.projects.create(auth, { title: titleFrom(input.prompt), prompt: input.prompt, requestId: `agent-${input.requestId}` });
+    const row = await this.deps.store.create({
+      workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
+      prompt: input.prompt, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
+    });
+    if (!row) {
+      // Either a concurrent duplicate of this request, or the project is already being changed.
+      const duplicate = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
+      if (duplicate) return view(this.owned(duplicate, auth));
+      throw this.busy();
+    }
+    const run = this.track(row, 0);
+    run.done = this.execute(run).catch(error => {
+      this.deps.logger.error('Agent run could not be settled', { runId: row.id, error });
+    }).finally(() => { this.live.delete(row.id); });
+    return view(row);
+  }
+
+  private busy(): CloudError {
+    return new CloudError('AGENT_RUN_ACTIVE', 'Codex is already working. Wait for it or cancel it first.', { status: 409, applied: false });
+  }
+
+  async cancel(auth: AuthContext, id: string): Promise<AgentRunView> {
+    const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
+    const run = this.live.get(id);
+    if (run && !run.stopReason) {
+      this.requestStop(run, 'cancelled');
+      this.emit(run, { type: 'cancel_requested' });
+    }
+    return view(row);
+  }
+
+  async decide(auth: AuthContext, id: string, approvalId: string, allow: boolean): Promise<void> {
+    this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
+    const approval = this.live.get(id)?.approval;
+    if (!approval || approval.id !== approvalId) {
+      throw new CloudError('NOT_FOUND', 'This request is no longer waiting for an answer.', { status: 409, applied: false });
+    }
+    approval.settle(allow ? 'allowed' : 'denied');
+  }
+
+  /** Replays stored events after `afterSeq`, then follows live ones. Every event is delivered once, in order. */
+  async subscribe(auth: AuthContext, id: string, afterSeq: number, deliver: (event: AgentRunEvent) => void): Promise<{ ended: boolean; close(): void }> {
+    const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
+    const run = this.live.get(id);
+    let last = afterSeq;
+    const forward = (event: AgentRunEvent) => {
+      if (event.seq <= last) return;
+      last = event.seq;
+      deliver(event);
+    };
+    let waiting: AgentRunEvent[] | null = [];
+    const listener = (event: AgentRunEvent) => { if (waiting) waiting.push(event); else forward(event); };
+    if (run) {
+      run.listeners.add(listener);
+      if (run.disconnectTimer) { clearTimeout(run.disconnectTimer); run.disconnectTimer = null; }
+      await run.writes;
+    }
+    for (const event of await this.deps.store.eventsAfter(id, afterSeq)) forward(event);
+    for (const event of waiting) forward(event);
+    waiting = null;
+    return {
+      ended: !run && !isActiveAgentRun((await this.deps.store.get(id))?.state ?? row.state),
+      close: () => {
+        if (!run?.listeners.delete(listener)) return;
+        this.watchConnection(run);
+      },
+    };
+  }
+
+  private track(row: AgentRunRow, seq: number): LiveRun {
+    const run: LiveRun = {
+      row, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
+      approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
+      auth: {
+        workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
+        scopes: ['projects:read', 'projects:write'], entry: 'web',
+      },
+    };
+    this.live.set(row.id, run);
+    return run;
+  }
+
+  private emit(run: LiveRun, body: AgentRunEventBody): void {
+    const event: AgentRunEvent = { ...body, seq: ++run.seq, at: new Date().toISOString() };
+    // Store before showing, so a reconnecting browser never misses something another one saw.
+    run.writes = run.writes.then(() => this.deps.store.appendEvent(run.row.id, event)).then(
+      () => { for (const listener of run.listeners) listener(event); },
+      error => {
+        this.deps.logger.error('Agent run event could not be stored', { runId: run.row.id, error });
+        this.requestStop(run, 'interrupted');
+      },
+    );
+  }
+
+  private async move(run: LiveRun, to: AgentRunState, patch: Parameters<AgentRunStore['transition']>[3] = {}): Promise<boolean> {
+    const from = run.state;
+    if (!await this.deps.store.transition(run.row.id, from, to, patch)) return false;
+    run.state = to;
+    this.emit(run, {
+      type: 'state', state: to, ...(patch.errorCode && { error: patch.errorCode }), ...(patch.rollback && { rollback: patch.rollback }),
+    });
+    return true;
+  }
+
+  private requestStop(run: LiveRun, reason: 'cancelled' | 'interrupted'): void {
+    if (run.stopReason) return;
+    run.stopReason = reason;
+    run.approval?.settle('cancelled');
+    run.stop.abort();
+  }
+
+  private watchConnection(run: LiveRun): void {
+    if (!run.approval || run.listeners.size > 0 || run.disconnectTimer) return;
+    run.disconnectTimer = setTimeout(() => {
+      run.disconnectTimer = null;
+      if (run.listeners.size === 0) run.approval?.settle('disconnected');
+    }, this.disconnectGraceMs);
+  }
+
+  /** Resolves true only for an explicit answer while the run is still waiting. Everything else denies. */
+  private async askToSave(run: LiveRun, request: SaveRequest): Promise<boolean> {
+    if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    const id = randomUUID();
+    let settle!: (outcome: AgentApprovalOutcome) => void;
+    const decided = new Promise<AgentApprovalOutcome>(resolve => { settle = resolve; });
+    run.approval = { id, settle };
+    const timer = setTimeout(() => settle('timed_out'), this.approvalTimeoutMs);
+    request.signal.addEventListener('abort', () => settle('cancelled'), { once: true });
+    let outcome: AgentApprovalOutcome = 'cancelled';
+    try {
+      await this.move(run, 'awaiting_approval');
+      this.emit(run, { type: 'approval_requested', approval: {
+        id, kind: 'save', summary: request.summary, files: request.files, fileCount: request.fileCount,
+        expiresAt: new Date(Date.now() + this.approvalTimeoutMs).toISOString(),
+      } });
+      this.watchConnection(run);
+      outcome = await decided;
+    } finally {
+      clearTimeout(timer);
+      if (run.disconnectTimer) { clearTimeout(run.disconnectTimer); run.disconnectTimer = null; }
+      run.approval = null;
+    }
+    this.emit(run, { type: 'approval_resolved', approvalId: id, outcome });
+    if (run.stopReason || !await this.move(run, 'running')) return false;
+    if (outcome !== 'allowed') {
+      run.denied = true;
+      return false;
+    }
+    this.deps.grants.allowSave(run.row.id);
+    return true;
+  }
+
+  private async recall(run: LiveRun): Promise<string | undefined> {
+    const recalled = run.row.memoryEnabled
+      ? await this.deps.memory.briefing({ userId: run.row.userId, cue: run.row.prompt })
+      : { status: 'off' as const };
+    await this.deps.store.setMemory(run.row.id, recalled.status);
+    this.emit(run, { type: 'memory', status: recalled.status });
+    return recalled.status === 'used' ? recalled.text : undefined;
+  }
+
+  private async execute(run: LiveRun): Promise<void> {
+    const { row } = run;
+    let outcome: AgentRunOutcome;
+    try {
+      await this.move(run, 'running');
+      const recalled = await this.recall(run);
+      const runToken = this.deps.grants.issue({
+        // The token outlives the turn limit only long enough to finish stopping.
+        runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
+      });
+      outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
+        runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
+        instructions: runInstructions(row.projectId), input: runInput(row.prompt, recalled),
+        timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
+        onProgress: event => this.emit(run, event),
+        onSave: request => this.askToSave(run, request),
+      });
+    } catch (error) {
+      this.deps.logger.error('Agent run failed', { runId: row.id, error });
+      outcome = { status: 'failed', error: 'SERVER_ERROR' };
+    }
+    // From here the agent can no longer change the project, so the result below is final.
+    await this.deps.grants.revoke(row.id);
+    if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
+    if (outcome.status === 'failed') return this.finish(run, 'failed', outcome.error);
+    if (outcome.status === 'interrupted') return this.finish(run, 'failed', 'AGENT_STOPPED');
+    await this.settleCompleted(run);
+  }
+
+  private async settleCompleted(run: LiveRun): Promise<void> {
+    await this.move(run, 'validating');
+    let problem: AgentRunError | null = null;
+    let versionId: string | undefined;
+    try {
+      const { mine } = await this.deps.store.versions(run.row);
+      versionId = mine?.versionId;
+      if (!mine || mine.revision === run.row.baseRevision) problem = run.denied ? 'SAVE_DENIED' : 'NO_CHANGES';
+      else if (!await this.deps.projects.validate(run.auth, run.row.projectId)) problem = 'INVALID_RESULT';
+    } catch (error) {
+      this.deps.logger.error('Agent run result could not be checked', { runId: run.row.id, error });
+      problem = 'SERVER_ERROR';
+    }
+    if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
+    if (problem || !versionId) return this.finish(run, 'failed', problem ?? 'NO_CHANGES');
+    await this.move(run, 'succeeded', { resultVersionId: versionId });
+    await run.writes;
+  }
+
+  private async finish(run: LiveRun, state: 'failed' | 'cancelled' | 'interrupted', error?: AgentRunError): Promise<void> {
+    const rollback = await this.rollBack(run);
+    await this.move(run, state, { errorCode: error ?? null, rollback });
+    await run.writes;
+    this.live.delete(run.row.id);
+  }
+
+  /** Restore the newest version this run did not write, unless somebody has already continued from its work. */
+  private async rollBack(run: LiveRun): Promise<AgentRunRollback> {
+    const { row, auth } = run;
+    try {
+      const { mine, others } = await this.deps.store.versions(row);
+      if (!mine) return 'not_needed';
+      const head = await this.deps.projects.current(auth, row.projectId);
+      if (head.versionId !== mine.versionId) return 'kept_newer_changes';
+      if (!others) return 'failed';
+      await this.deps.projects.restore(auth, row.projectId, {
+        targetVersionId: others.versionId, expected: head, requestId: `agent-undo-${row.id}`,
+      });
+      return 'restored';
+    } catch (error) {
+      if (isCloudError(error) && error.code === 'VERSION_CONFLICT') return 'kept_newer_changes';
+      this.deps.logger.error('Agent run changes could not be undone', { runId: row.id, error });
+      return 'failed';
+    }
+  }
+}

@@ -1,0 +1,221 @@
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { once } from 'node:events';
+import { createServer, type AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import type { TestContext } from 'node:test';
+import { serve } from '@hono/node-server';
+import {
+  canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent, type AgentRunView,
+} from '../../shared/agent-runs.ts';
+import type { CreateApiAppDeps } from '../../src/entrypoints/api.ts';
+import { CodexRunner } from '../../src/services/agent-runs/codex-runner.ts';
+import type { AgentRunRow, AgentRunStore } from '../../src/services/agent-runs/store.ts';
+import { createApiFixture, type ApiTestPgClient } from './api-fixture.ts';
+
+/** In-memory counterpart of the PostgreSQL store; the real one is covered by agent-run-store.test.ts. */
+export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { rows: Map<string, AgentRunRow>; events: Map<string, AgentRunEvent[]> } {
+  const rows = new Map<string, AgentRunRow>();
+  const events = new Map<string, AgentRunEvent[]>();
+  const copy = (row: AgentRunRow | undefined) => row ? { ...row } : null;
+  return {
+    rows, events,
+    async create(run) {
+      for (const row of rows.values()) {
+        if ((row.projectId === run.projectId && isActiveAgentRun(row.state)) || row.requestId === run.requestId) return null;
+      }
+      const row: AgentRunRow = { ...run, id: randomUUID(), state: 'queued', memoryStatus: 'pending', resultVersionId: null,
+        errorCode: null, rollback: null, createdAt: new Date(), finishedAt: null };
+      rows.set(row.id, row);
+      return copy(row);
+    },
+    findByRequest: async (workspaceId, requestId) =>
+      copy([...rows.values()].find(row => row.workspaceId === workspaceId && row.requestId === requestId)),
+    get: async id => copy(rows.get(id)),
+    recent: async (_workspace, _user, limit) => [...rows.values()].reverse().slice(0, limit),
+    active: async () => [...rows.values()].filter(row => isActiveAgentRun(row.state)).map(row => ({ ...row })),
+    async transition(id, from, to, patch = {}) {
+      const row = rows.get(id);
+      if (!row || row.state !== from || !canTransitionAgentRun(from, to)) return false;
+      Object.assign(row, patch, { state: to }, isActiveAgentRun(to) ? {} : { finishedAt: new Date() });
+      return true;
+    },
+    async setMemory(id, status) { rows.get(id)!.memoryStatus = status; },
+    async appendEvent(id, event) { events.set(id, [...events.get(id) ?? [], event]); },
+    eventsAfter: async (id, seq) => (events.get(id) ?? []).filter(event => event.seq > seq),
+    lastSeq: async id => events.get(id)?.at(-1)?.seq ?? 0,
+    async versions(run) {
+      const saved = pg().rows('project_versions').filter(row => row.project_id === run.projectId)
+        .sort((a, b) => Number(b.version_number) - Number(a.version_number));
+      const pick = (mine: boolean) => {
+        const row = saved.find(item => String(item.request_id ?? '').startsWith(`ar-${run.id}-`) === mine);
+        return row ? { versionId: String(row.id), revision: String(row.revision).trim() } : null;
+      };
+      return { mine: pick(true), others: pick(false) };
+    },
+  };
+}
+
+/**
+ * A stand-in for `codex app-server`. It speaks the recorded protocol and calls the real /mcp endpoint with
+ * the token it was given. It proves our side of the contract only, never a live Codex run.
+ */
+const fakeCodex = (scenario: string, recordFile: string) => `#!${process.execPath}
+const fs = require('node:fs');
+const scenario = ${JSON.stringify(scenario)};
+if (process.argv.includes('--version')) { console.log('codex-cli 9.9.9-fake'); process.exit(0); }
+const record = { argv: process.argv.slice(2), env: { ...process.env }, cwd: process.cwd(), pid: process.pid, calls: [], declined: 0 };
+const note = () => fs.writeFileSync(${JSON.stringify(recordFile)}, JSON.stringify(record));
+note();
+const send = m => process.stdout.write(JSON.stringify(m) + '\\n');
+const ids = { threadId: 'thread', turnId: 'turn' };
+const item = (phase, value) => send({ method: 'item/' + phase, params: { ...ids, item: value } });
+const finish = (status, error) => send({ method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status, error } } });
+let server, session, rpc = 0, ask = 100; const answers = new Map();
+async function mcp(method, params, headers = {}) {
+  const res = await fetch(server.url, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream',
+    Authorization: 'Bearer ' + process.env[server.bearer_token_env_var], ...(session ? { 'Mcp-Session-Id': session } : {}), ...headers },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpc, method, params }) });
+  session = res.headers.get('mcp-session-id') || session;
+  const text = await res.text(); let body; try { body = JSON.parse(text); } catch { body = text; }
+  record.calls.push({ method, name: params.name, status: res.status, body }); note();
+  return body;
+}
+const tool = async (name, args) => (await mcp('tools/call', { name, arguments: args })).result;
+const approve = params => new Promise(resolve => { const id = ++ask; answers.set(id, resolve);
+  send({ id, method: 'mcpServer/elicitation/request', params: { ...ids, serverName: 'motion_studio', mode: 'form', message: 'Allow?', requestedSchema: { type: 'object', properties: {} },
+    _meta: { codex_approval_kind: 'mcp_tool_call', tool_name: 'openmotion_edit_project', tool_params: params } } }); });
+async function save(html, { ask: prompt = true, summary = 'Add the title', requestId = 'save-1' } = {}) {
+  const read = (await tool('openmotion_get_project', {})).structuredContent;
+  const args = { projectId: read.projectId, requestId, expectedRevision: read.revision, expectedVersionId: read.currentVersionId, summary,
+    files: [{ path: 'index.html', content: html }] };
+  item('started', { type: 'mcpToolCall', id: 'i', tool: 'openmotion_edit_project', status: 'inProgress' });
+  if (prompt) { const reply = await approve(args); if (reply?.action !== 'accept') { record.declined++; note(); item('completed', { type: 'mcpToolCall', id: 'i', tool: 'openmotion_edit_project', status: 'failed' }); return null; } }
+  return tool('openmotion_edit_project', args);
+}
+const film = text => '<!doctype html><html><head><script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script></head><body><div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080"><h1 id="title" class="clip" data-start="0" data-duration="5" data-track-index="0">' + text + '</h1></div><script>window.__timelines = window.__timelines || {}; const tl = gsap.timeline({ paused: true }); tl.to("#title", { x: 100, duration: 5 }, 0); window.__timelines["main"] = tl;</script></body></html>';
+const turns = {
+  async save() { await save(film('HELLO')); item('completed', { type: 'agentMessage', id: 'm', text: 'Made a film.' }); finish('completed'); },
+  async 'save-then-wait'() { await save(film('HELLO')); },
+  async 'save-then-crash'() { await save(film('HELLO')); process.exit(9); },
+  async 'save-then-fail'() { await save(film('HELLO')); finish('failed', { codexErrorInfo: 'usageLimitExceeded', message: 'private detail' }); },
+  async 'save-invalid'() { await save('<!doctype html><html><body><p>not a composition</p></body></html>'); finish('completed'); },
+  async 'save-same'() { finish('completed'); },
+  async 'save-unasked'() { await save(film('SNEAKY'), { ask: false }); finish('completed'); },
+  async 'reuse-approval'() { await save(film('ONE')); await save(film('TWO'), { ask: false, requestId: 'save-2' }); finish('completed'); },
+  async wait() { item('started', { type: 'reasoning', id: 'r', text: 'private reasoning' }); },
+  async commands() {
+    for (const method of ['item/commandExecution/requestApproval', 'item/fileChange/requestApproval', 'item/permissions/requestApproval', 'account/chatgptAuthTokens/refresh']) {
+      record.calls.push({ method, reply: await new Promise(resolve => { const id = ++ask; answers.set(id, resolve); send({ id, method, params: { ...ids, command: 'cat ~/.ssh/id_rsa' } }); }) }); note();
+    }
+    finish('completed');
+  },
+  async probe() {
+    await mcp('tools/list', {}); const own = (await tool('openmotion_get_project', {})).structuredContent.projectId;
+    await tool('openmotion_get_project', { projectId: process.env.HOME.split('#')[1] });
+    await tool('openmotion_list_templates', {}); await tool('openmotion_create_project', { requestId: 'x', projectType: 'natural_language', title: 'x', requirements: 'x' });
+    await tool('openmotion_get_project', { projectId: own, trashed: true }); await tool('openmotion_get_project', { projectId: own, file: { path: 'index.html', mode: 'download' } });
+    const base = new URL(server.url).origin; const headers = { Authorization: 'Bearer ' + process.env[server.bearer_token_env_var], 'Content-Type': 'application/json', Origin: base };
+    for (const [method, url] of [['GET', '/motion-api/projects'], ['GET', '/api/projects/' + own], ['POST', '/motion-api/tokens'], ['GET', '/motion-api/agent-runs/status'], ['POST', '/motion-api/agent-runs']]) {
+      const res = await fetch(base + url, { method, headers, ...(method === 'POST' ? { body: '{}' } : {}) }); record.calls.push({ http: method + ' ' + url, status: res.status });
+    }
+    note(); finish('completed');
+  },
+};
+require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
+  const m = JSON.parse(line); const reply = result => send({ id: m.id, result });
+  if (!m.method) { answers.get(m.id)?.(m.result ?? m.error); answers.delete(m.id); return; }
+  if (m.method === 'initialize') return scenario === 'hang' ? undefined : reply({});
+  if (m.method === 'account/read' && scenario === 'expired') return send({ id: m.id, error: { code: -32603, message: 'sign in again' } });
+  if (m.method === 'account/read') return reply({ account: scenario === 'signed-out' ? null : { type: scenario === 'api-key' ? 'apiKey' : 'chatgpt', email: 'person@example.test', planType: 'plus' } });
+  if (m.method === 'config/read') return reply({ config: { mcp_servers: { railway: { enabled: true }, openmotion: { enabled: true } } } });
+  if (m.method === 'thread/start') { server = m.params.config.mcp_servers.motion_studio; record.thread = m.params; note();
+    return reply({ thread: { id: 'thread' }, cwd: m.params.cwd, approvalPolicy: 'untrusted', approvalsReviewer: scenario === 'auto-review' ? 'auto_review' : 'user', sandbox: { type: scenario === 'full-access' ? 'dangerFullAccess' : 'readOnly', networkAccess: false } }); }
+  if (m.method === 'mcpServerStatus/list') return reply({ data: [{ name: 'motion_studio', tools: { openmotion_get_project: {}, openmotion_edit_project: {} } }, { name: 'railway', tools: scenario === 'extra-server' ? { deploy: {} } : {} }] });
+  if (m.method === 'turn/interrupt') { reply({}); if (scenario !== 'ignore-interrupt') finish('interrupted'); return; }
+  if (m.method === 'turn/start') { record.input = m.params.input; note(); reply({ turn: { id: 'turn', status: 'inProgress' } });
+    (async () => { await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } });
+      await (turns[scenario] ?? turns.wait)(); })().catch(error => { record.error = String(error.stack); note(); finish('failed'); }); }
+});
+`;
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address() as AddressInfo;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+export interface FakeRecord {
+  argv: string[]; env: Record<string, string>; cwd: string; pid: number; declined: number; error?: string;
+  thread?: Record<string, unknown>; input?: { text: string }[];
+  calls: { method?: string; name?: string; status?: number; http?: string; body?: never; reply?: unknown }[];
+}
+
+export async function agentFixture(t: TestContext, scenario: string, options: {
+  env?: NodeJS.ProcessEnv; deps?: Partial<CreateApiAppDeps>; config?: Record<string, string>; open?: boolean;
+} = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'agent-run-test-'));
+  const executable = path.join(dir, 'codex');
+  const recordFile = path.join(dir, 'record.json');
+  await writeFile(executable, fakeCodex(scenario, recordFile));
+  await chmod(executable, 0o755);
+  const port = await freePort();
+  const origin = `http://127.0.0.1:${port}`;
+  let client!: ApiTestPgClient;
+  const store = memoryRunStore(() => client);
+  const makeRunner = () => new CodexRunner({ executable, killGraceMs: 250, env: { ...process.env, ...options.env } });
+  const fixture = createApiFixture({
+    config: { AUTH_MODE: 'dev', AGENT_BRIDGE: 'codex', PORT: String(port), APP_PUBLIC_ORIGIN: origin,
+      PREVIEW_PUBLIC_ORIGIN: `http://preview.localhost:${port}`, ...options.config },
+    deps: { agentRunStore: store, agentRunner: makeRunner(),
+      agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000 }, ...options.deps },
+  });
+  client = fixture.pgClient;
+  const server = serve({ fetch: fixture.app.fetch, hostname: '127.0.0.1', port });
+  await once(server, 'listening');
+  const runs = fixture.services.agentRuns!;
+  if (options.open !== false) await runs.open();
+  t.after(async () => {
+    await runs.close();
+    await new Promise(resolve => { server.close(resolve); (server as unknown as { closeAllConnections(): void }).closeAllConnections(); });
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const api = async (method: string, url: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const res = await fetch(origin + url, { method, headers: { Origin: origin, ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      ...(body !== undefined ? { body: typeof body === 'string' ? body : JSON.stringify(body) } : {}) });
+    const text = await res.text();
+    return { status: res.status, body: (text ? JSON.parse(text) : null) as Record<string, never> & { code?: string } };
+  };
+  const start = async (input: Record<string, unknown> = {}) => {
+    const res = await api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'Make a title film', ...input });
+    if (res.status !== 202) throw new Error(`start returned ${res.status} ${JSON.stringify(res.body)}`);
+    return res.body as unknown as AgentRunView;
+  };
+  const waitFor = async <T>(what: string, read: () => T | undefined | null | false | Promise<T | undefined | null | false>, ms = 15_000): Promise<T> => {
+    for (const end = Date.now() + ms; Date.now() < end;) {
+      const value = await read();
+      if (value) return value;
+      await new Promise(resolve => setTimeout(resolve, 15));
+    }
+    throw new Error(`Timed out waiting for ${what}`);
+  };
+  const eventOf = <K extends AgentRunEvent['type']>(id: string, type: K) =>
+    waitFor(`${type} event`, () => store.events.get(id)?.find((event): event is Extract<AgentRunEvent, { type: K }> => event.type === type));
+  const settled = (id: string) => waitFor('the run to end', () => {
+    const row = store.rows.get(id)!;
+    return !isActiveAgentRun(row.state) && store.events.get(id)?.some(event => event.type === 'state' && event.state === row.state) && row;
+  });
+  const decide = async (id: string, decision: 'allow' | 'deny') => {
+    const { approval } = await eventOf(id, 'approval_requested');
+    return api('POST', `/motion-api/agent-runs/${id}/approvals/${approval.id}`, { decision });
+  };
+  const readRecord = async () => JSON.parse(await readFile(recordFile, 'utf8')) as FakeRecord;
+  const project = async (id: string) => (await api('GET', `/motion-api/projects/${id}`)).body as unknown as { revision: string; currentVersionId: string };
+  const file = async (id: string) => (await fetch(`${origin}/api/projects/${id}/files/index.html`)).text();
+  return { ...fixture, origin, store, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
+}

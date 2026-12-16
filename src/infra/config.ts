@@ -174,6 +174,8 @@ const rawConfigSchema = z.object({
 
   // Lets Studio start the signed-in user's own Codex on this machine. Local single-user use only.
   AGENT_BRIDGE: z.enum(['off', 'codex']).default('off'),
+  // Absolute path to Codex when it is not on PATH or in a standard location.
+  CODEX_BIN: optionalNonEmptyString.refine(value => !value || value.startsWith('/'), 'must be an absolute path'),
 
   // Auth & sessions
   TEXT_PATCH_WRITES: booleanEnv.default(false),

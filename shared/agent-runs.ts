@@ -1,0 +1,78 @@
+/** Contract between the local agent bridge and Studio. Starting or approving a run is never an MCP tool. */
+export const AGENT_RUN_STATES = [
+  'queued', 'running', 'awaiting_approval', 'validating', 'succeeded', 'failed', 'cancelled', 'interrupted',
+] as const;
+export type AgentRunState = (typeof AGENT_RUN_STATES)[number];
+export const ACTIVE_AGENT_RUN_STATES = ['queued', 'running', 'awaiting_approval', 'validating'] as const;
+
+const TRANSITIONS: Readonly<Record<AgentRunState, readonly AgentRunState[]>> = {
+  queued: ['running', 'failed', 'cancelled', 'interrupted'],
+  running: ['awaiting_approval', 'validating', 'failed', 'cancelled', 'interrupted'],
+  awaiting_approval: ['running', 'failed', 'cancelled', 'interrupted'],
+  validating: ['succeeded', 'failed', 'cancelled', 'interrupted'],
+  succeeded: [], failed: [], cancelled: [], interrupted: [],
+};
+
+export function canTransitionAgentRun(from: AgentRunState, to: AgentRunState): boolean {
+  return TRANSITIONS[from].includes(to);
+}
+
+export function isActiveAgentRun(state: AgentRunState): boolean {
+  return TRANSITIONS[state].length > 0;
+}
+
+export const AGENT_RUN_ERRORS = [
+  'NOT_INSTALLED', 'SIGN_IN_REQUIRED', 'USAGE_LIMIT', 'UNSAFE_SETTINGS', 'AGENT_STOPPED', 'TIMED_OUT',
+  'SAVE_DENIED', 'NO_CHANGES', 'INVALID_RESULT', 'SERVER_ERROR',
+] as const;
+export type AgentRunError = (typeof AGENT_RUN_ERRORS)[number];
+
+/** `off` is the user's choice; every other value except `used` explains why memory did not contribute. */
+export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavailable' | 'used';
+/** What happened to the project after a run that did not succeed. */
+export type AgentRunRollback = 'not_needed' | 'restored' | 'kept_newer_changes' | 'failed';
+export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading_project' | 'saving' | 'working';
+export type AgentApprovalOutcome = 'allowed' | 'denied' | 'timed_out' | 'disconnected' | 'cancelled';
+
+export interface AgentApprovalRequest {
+  id: string;
+  /** Codex may only ask to save: commands, file patches and wider permissions are refused by the server. */
+  kind: 'save';
+  summary: string | null;
+  files: string[];
+  fileCount: number;
+  expiresAt: string;
+}
+
+export type AgentRunEventBody =
+  | { type: 'state'; state: AgentRunState; error?: AgentRunError; rollback?: AgentRunRollback }
+  | { type: 'activity'; activity: AgentActivity; failed?: boolean }
+  | { type: 'message'; text: string }
+  | { type: 'memory'; status: AgentMemoryStatus }
+  | { type: 'approval_requested'; approval: AgentApprovalRequest }
+  | { type: 'approval_resolved'; approvalId: string; outcome: AgentApprovalOutcome }
+  | { type: 'cancel_requested' };
+export type AgentRunEvent = AgentRunEventBody & { seq: number; at: string };
+
+export interface AgentRunView {
+  id: string;
+  projectId: string;
+  prompt: string;
+  state: AgentRunState;
+  memory: AgentMemoryStatus;
+  error: AgentRunError | null;
+  rollback: AgentRunRollback | null;
+  resultVersionId: string | null;
+  createdAt: string;
+  finishedAt: string | null;
+}
+
+export interface AgentBridgeStatus {
+  enabled: boolean;
+  /** Null when the bridge is off or Codex can be used now. */
+  problem: 'NOT_INSTALLED' | 'SIGN_IN_REQUIRED' | 'UNAVAILABLE' | null;
+  version: string | null;
+  memoryAvailable: boolean;
+}
+
+export const MAX_AGENT_PROMPT_LENGTH = 8_000;

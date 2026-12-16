@@ -1,0 +1,375 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { describe, it } from 'node:test';
+import { phase1Tools } from '../../shared/phase1-tools.ts';
+import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent } from '../../shared/agent-runs.ts';
+import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
+import { describeSave, plainText } from '../../src/services/agent-runs/codex-runner.ts';
+import { agentFixture } from './agent-run-fixture.ts';
+
+const states = (events: AgentRunEvent[]) => events.flatMap(event => event.type === 'state' ? [event.state] : []);
+
+describe('Agent runs — states', () => {
+  it('never leaves a finished state and never skips validation', () => {
+    for (const from of AGENT_RUN_STATES) {
+      for (const to of AGENT_RUN_STATES) {
+        if (!isActiveAgentRun(from)) assert.equal(canTransitionAgentRun(from, to), false, `${from} -> ${to}`);
+        if (to === 'succeeded') assert.equal(canTransitionAgentRun(from, to), from === 'validating');
+      }
+    }
+  });
+});
+
+describe('Agent runs — outcomes', () => {
+  it('creates a project and succeeds only after an allowed, valid save', async t => {
+    const f = await agentFixture(t, 'save');
+    const run = await f.start({ prompt: 'A calm title film' });
+    const { approval } = await f.eventOf(run.id, 'approval_requested');
+    assert.equal(approval.summary, 'Add the title');
+    assert.deepEqual(approval.files, ['index.html']);
+    assert.equal(f.store.rows.get(run.id)!.state, 'awaiting_approval');
+    assert.equal((await f.decide(run.id, 'allow')).status, 200);
+    const row = await f.settled(run.id);
+    assert.equal(row.state, 'succeeded', JSON.stringify([row.errorCode, (await f.readRecord()).calls.at(-1)]));
+    const head = await f.project(run.projectId);
+    assert.equal(head.currentVersionId, row.resultVersionId);
+    assert.notEqual(head.revision, row.baseRevision);
+    assert.match(await f.file(run.projectId), /HELLO/);
+
+    const events = f.store.events.get(run.id)!;
+    assert.deepEqual(events.map(event => event.seq), events.map((_, index) => index + 1));
+    assert.deepEqual(states(events), ['running', 'awaiting_approval', 'running', 'validating', 'succeeded']);
+    assert.ok(events.some(event => event.type === 'message' && event.text === 'Made a film.'));
+    assert.ok(events.some(event => event.type === 'memory' && event.status === 'off'));
+  });
+
+  it('keeps the project unchanged when the save is denied', async t => {
+    const f = await agentFixture(t, 'save');
+    const run = await f.start();
+    await f.decide(run.id, 'deny');
+    const row = await f.settled(run.id);
+    assert.deepEqual([row.state, row.errorCode, row.rollback], ['failed', 'SAVE_DENIED', 'not_needed']);
+    assert.equal((await f.readRecord()).declined, 1);
+    assert.equal((await f.project(run.projectId)).revision, row.baseRevision);
+  });
+
+  it('denies when nobody answers or the browser goes away', async t => {
+    for (const [timeouts, outcome] of [
+      [{ approvalTimeoutMs: 200, disconnectGraceMs: 60_000 }, 'timed_out'],
+      [{ approvalTimeoutMs: 10_000, disconnectGraceMs: 100 }, 'disconnected'],
+    ] as const) {
+      const f = await agentFixture(t, 'save', { deps: { agentRunTimeouts: timeouts } });
+      const run = await f.start();
+      assert.equal((await f.settled(run.id)).errorCode, 'SAVE_DENIED');
+      assert.equal((await f.eventOf(run.id, 'approval_resolved')).outcome, outcome);
+      assert.equal((await f.readRecord()).declined, 1);
+    }
+  });
+
+  it('does not treat "completed" as success', async t => {
+    const f = await agentFixture(t, 'save-same');
+    const row = await f.settled((await f.start()).id);
+    assert.deepEqual([row.state, row.errorCode, row.resultVersionId], ['failed', 'NO_CHANGES', null]);
+  });
+
+  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-then-fail', 'USAGE_LIMIT']] as const) {
+    it(`restores the last good version after ${scenario}`, async t => {
+      const f = await agentFixture(t, scenario);
+      const run = await f.start();
+      const before = await f.file(run.projectId);
+      await f.decide(run.id, 'allow');
+      const row = await f.settled(run.id);
+      assert.deepEqual([row.state, row.errorCode, row.rollback], ['failed', error, 'restored']);
+      assert.equal((await f.project(run.projectId)).revision, row.baseRevision);
+      assert.equal(await f.file(run.projectId), before);
+      assert.doesNotMatch(JSON.stringify(f.store.events.get(run.id)), /private detail/);
+    });
+  }
+
+  it('restores the last good version when a run is cancelled after saving', async t => {
+    const f = await agentFixture(t, 'save-then-wait');
+    const run = await f.start();
+    await f.decide(run.id, 'allow');
+    await f.waitFor('the save', async () => (await f.project(run.projectId)).revision !== f.store.rows.get(run.id)!.baseRevision);
+    assert.equal((await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`)).status, 202);
+    const row = await f.settled(run.id);
+    assert.deepEqual([row.state, row.rollback], ['cancelled', 'restored']);
+    assert.equal((await f.project(run.projectId)).revision, row.baseRevision);
+  });
+
+  it('never overwrites a change someone made after the agent saved', async t => {
+    const f = await agentFixture(t, 'save-then-wait');
+    const run = await f.start();
+    await f.decide(run.id, 'allow');
+    await f.waitFor('the save', async () => (await f.project(run.projectId)).revision !== f.store.rows.get(run.id)!.baseRevision);
+    const auth = f.runs['live'].get(run.id)!.auth;
+    const head = await f.project(run.projectId);
+    const text = await f.file(run.projectId);
+    const content = (JSON.parse(text) as { content?: string }).content ?? text;
+    await f.services.files.commitChanges(auth, { projectId: run.projectId, expectedRevision: head.revision, expectedVersionId: head.currentVersionId,
+      source: 'studio', requestId: 'my-edit', ops: [{ op: 'upsert_text', path: 'index.html', content: content.replace('HELLO', 'MINE'), stampHfIds: false }] });
+    await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`);
+    const row = await f.settled(run.id);
+    assert.deepEqual([row.state, row.rollback], ['cancelled', 'kept_newer_changes']);
+    assert.match(await f.file(run.projectId), /MINE/);
+  });
+
+  it('cancels while waiting for an answer, during startup and when Codex ignores the interrupt', async t => {
+    for (const scenario of ['save', 'hang', 'ignore-interrupt']) {
+      const f = await agentFixture(t, scenario);
+      // Status shares the fake, which never completes its handshake in the hang case.
+      if (scenario === 'hang') t.mock.method(f.runs['deps'].runner, 'status', async () => ({ problem: null, version: null }));
+      const run = await f.start();
+      if (scenario === 'save') await f.eventOf(run.id, 'approval_requested');
+      else await f.waitFor('Codex to start', () => f.readRecord().then(record => scenario === 'hang' || record.input, () => false));
+      await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`);
+      const row = await f.settled(run.id);
+      assert.equal(row.state, 'cancelled', scenario);
+      const { pid } = await f.readRecord();
+      assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, `${scenario}: the owned process must be gone`);
+    }
+  });
+
+  it('stops a run that takes too long', async t => {
+    const f = await agentFixture(t, 'wait', { deps: { agentRunTimeouts: { timeoutMs: 300 } } });
+    const row = await f.settled((await f.start()).id);
+    assert.equal(row.state, 'failed');
+    assert.equal(row.errorCode, 'TIMED_OUT');
+  });
+
+  it('refuses to run unless Codex confirms the user is the reviewer and nothing else is exposed', async t => {
+    for (const scenario of ['auto-review', 'full-access', 'extra-server']) {
+      const f = await agentFixture(t, scenario);
+      const row = await f.settled((await f.start()).id);
+      assert.deepEqual([scenario, row.state, row.errorCode], [scenario, 'failed', 'UNSAFE_SETTINGS']);
+      assert.equal((await f.readRecord()).input, undefined, 'no turn may start');
+    }
+  });
+
+  it('needs the user\'s own Codex sign-in and has no API-key fallback', async t => {
+    for (const scenario of ['signed-out', 'api-key', 'expired']) {
+      const f = await agentFixture(t, scenario);
+      const status = await f.api('GET', '/motion-api/agent-runs/status');
+      assert.equal(status.body.problem, 'SIGN_IN_REQUIRED');
+      assert.doesNotMatch(JSON.stringify(status.body), /example\.test|plus/);
+      const res = await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x' });
+      assert.equal(res.status, 503);
+      assert.equal(f.pgClient.rows('projects').length, 0);
+    }
+  });
+});
+
+describe('Agent runs — restart', () => {
+  it('marks an unfinished run interrupted, undoes its work and accepts a new one', async t => {
+    const f = await agentFixture(t, 'save-then-wait');
+    const run = await f.start();
+    await f.decide(run.id, 'allow');
+    await f.waitFor('the save', async () => (await f.project(run.projectId)).revision !== f.store.rows.get(run.id)!.baseRevision);
+    // A killed process leaves the row active and settles nothing. A new service then opens the same store.
+    const crashed = { ...f.store.rows.get(run.id)! };
+    await f.runs.close();
+    const head = await f.project(run.projectId);
+    assert.equal(head.revision, crashed.baseRevision, 'a clean shutdown also restores');
+    assert.equal(f.store.rows.get(run.id)!.state, 'interrupted');
+
+    const next = await agentFixture(t, 'save-then-wait', { open: false });
+    const refused = await next.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x' });
+    assert.equal(refused.status, 503, 'no run may start before recovery');
+    const project = (await next.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
+    const orphan = (await next.store.create({ workspaceId: next.config.DEV_WORKSPACE_ID, userId: next.config.DEV_USER_ID, projectId: project.projectId,
+      requestId: randomUUID(), prompt: 'x', memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+    await next.store.transition(orphan.id, 'queued', 'running');
+    await next.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
+    const auth = { workspaceId: orphan.workspaceId, userId: orphan.userId, role: 'owner', scopes: ['projects:read', 'projects:write'], authMode: 'dev', authMethod: 'dev_bypass' } as const;
+    await next.services.files.commitChanges(auth, { projectId: project.projectId, expectedRevision: project.revision, expectedVersionId: project.versionId,
+      source: 'agent', requestId: `ar-${orphan.id}-x`, ops: [{ op: 'upsert_text', path: 'index.html', content: '<html>half done</html>', stampHfIds: false }] });
+    await next.runs.open();
+    const row = next.store.rows.get(orphan.id)!;
+    assert.deepEqual([row.state, row.rollback], ['interrupted', 'restored']);
+    assert.equal((await next.project(project.projectId)).revision, project.revision);
+    assert.deepEqual(next.store.events.get(orphan.id)!.map(event => event.seq), [1, 2]);
+    await next.start({ projectId: project.projectId });
+  });
+});
+
+describe('Agent runs — browser API', () => {
+  it('allows one changing run per project and replays a repeated request', async t => {
+    const f = await agentFixture(t, 'wait');
+    const requestId = randomUUID();
+    const run = await f.start({ requestId });
+    assert.equal((await f.start({ requestId })).id, run.id);
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', { requestId, prompt: 'different' })).status, 409);
+    const second = await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), prompt: 'x', projectId: run.projectId });
+    assert.deepEqual([second.status, second.body.code], [409, 'AGENT_RUN_ACTIVE']);
+    assert.equal(f.pgClient.rows('projects').length, 1);
+  });
+
+  it('accepts no executable, flag, path or unknown field', async t => {
+    const f = await agentFixture(t, 'wait');
+    const requestId = randomUUID();
+    for (const extra of [{ executable: '/bin/sh' }, { args: ['--yolo'] }, { cwd: '/' }, { config: {} }, { model: 'x' }, { projectId: '../x' },
+      { prompt: '' }, { prompt: 'x'.repeat(8_001) }, { prompt: 'a\0b' }, { memory: 'yes' }, { requestId: 'x' }]) {
+      const res = await f.api('POST', '/motion-api/agent-runs', { requestId, prompt: 'x', ...extra });
+      assert.equal(res.status, 400, JSON.stringify(extra).slice(0, 60));
+    }
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', 'x'.repeat(70_000))).status, 413);
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', '{}', { 'Content-Type': 'text/plain' })).status, 415);
+    assert.equal(f.store.rows.size, 0);
+  });
+
+  it('refuses tokens, foreign pages and callers that are not a page', async t => {
+    const f = await agentFixture(t, 'save');
+    const run = await f.start();
+    const { approval } = await f.eventOf(run.id, 'approval_requested');
+    const url = `/motion-api/agent-runs/${run.id}/approvals/${approval.id}`;
+    const body = { decision: 'allow' };
+    assert.equal((await f.api('POST', url, body, { Authorization: `Bearer ${f.config.DEV_PAT}` })).status, 403);
+    assert.equal((await f.api('POST', url, body, { Origin: 'https://evil.example' })).status, 403);
+    assert.equal((await f.api('POST', url, body, { Origin: f.origin.replace('127.0.0.1', 'preview.localhost') })).status, 403);
+    const plain = await fetch(f.origin + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    assert.equal(plain.status, 403);
+    assert.equal((await f.api('POST', url, { decision: 'always' })).status, 400);
+    assert.equal((await f.api('POST', url.replace(approval.id, randomUUID()), body)).status, 409);
+    assert.equal(f.store.rows.get(run.id)!.state, 'awaiting_approval');
+    assert.equal((await f.api('POST', url, { decision: 'deny' })).status, 200);
+    assert.equal((await f.api('POST', url, body)).status, 409, 'an answer counts once');
+  });
+
+  it('streams events in order and resumes after a reconnect without gaps or repeats', async t => {
+    const f = await agentFixture(t, 'save');
+    const run = await f.start();
+    const read = async (after: number, until: (event: AgentRunEvent) => boolean) => {
+      const controller = new AbortController();
+      const res = await fetch(`${f.origin}/motion-api/agent-runs/${run.id}/events`, { signal: controller.signal, headers: { 'Last-Event-ID': String(after) } });
+      assert.equal(res.headers.get('content-type'), 'text/event-stream');
+      const seen: AgentRunEvent[] = [];
+      let buffer = '';
+      const decoder = new TextDecoder();
+      try {
+        for await (const chunk of res.body!) {
+          buffer += decoder.decode(chunk as Uint8Array, { stream: true });
+          for (let end; (end = buffer.indexOf('\n\n')) >= 0; buffer = buffer.slice(end + 2)) {
+            const data = /^data: (.*)$/m.exec(buffer.slice(0, end))?.[1];
+            if (!data) continue;
+            seen.push(JSON.parse(data) as AgentRunEvent);
+            if (until(seen.at(-1)!)) { controller.abort(); return seen; }
+          }
+        }
+      } catch (error) { if (!controller.signal.aborted) throw error; }
+      return seen;
+    };
+    const first = await read(0, event => event.type === 'approval_requested');
+    await f.decide(run.id, 'allow');
+    const second = await read(first.at(-1)!.seq, () => false); // The server ends the stream after the final state.
+    const all = [...first, ...second];
+    assert.deepEqual(all.map(event => event.seq), all.map((_, index) => index + 1));
+    assert.equal(states(all).at(-1), 'succeeded');
+    assert.deepEqual(await read(0, () => false), all, 'a finished run replays the same history');
+  });
+
+  it('is off by default', async t => {
+    const { createApiFixture } = await import('./api-fixture.ts');
+    const f = createApiFixture({ config: { APP_PUBLIC_ORIGIN: 'http://127.0.0.1:4173' } });
+    t.after(() => {});
+    assert.equal(f.services.agentRuns, undefined);
+    const status = await f.app.request('/motion-api/agent-runs/status');
+    assert.equal((await status.json() as { enabled: boolean }).enabled, false);
+    const start = await f.app.request('/motion-api/agent-runs', { method: 'POST', headers: { Origin: 'http://127.0.0.1:4173', 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(start.status, 404);
+  });
+});
+
+describe('Agent runs — what Codex can reach', () => {
+  it('gets an allowlisted environment, no secrets in arguments and an empty folder', async t => {
+    const secrets = { OPENAI_API_KEY: 'sk-secret', CODEX_API_KEY: 'sk-secret', WC_PRIVATE_KEY: 'secret', GENIFFY_API_KEY: 'gnf-secret', DATABASE_URL: 'postgres://secret', S3_SECRET_ACCESS_KEY: 'secret' };
+    const f = await agentFixture(t, 'wait', { env: secrets });
+    const run = await f.start();
+    const record = await f.waitFor('the turn', () => f.readRecord().then(value => value.input && value, () => null));
+    const allowed = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'CODEX_HOME', 'MOTION_STUDIO_RUN_TOKEN', '__CF_USER_TEXT_ENCODING'];
+    assert.deepEqual(Object.keys(record.env).filter(name => !allowed.includes(name)), []);
+    const token = record.env.MOTION_STUDIO_RUN_TOKEN;
+    assert.match(token, /^om_run_/);
+    assert.doesNotMatch(JSON.stringify([record.argv, record.thread, record.input, f.store.events.get(run.id), [...f.store.rows.values()]]), new RegExp(`${token}|secret`));
+    assert.notEqual(record.cwd, process.cwd());
+    for (const setting of ['features.shell_tool=false', 'features.multi_agent=false', 'web_search="disabled"', 'forced_login_method="chatgpt"']) assert.ok(record.argv.includes(setting), setting);
+    const thread = record.thread as { approvalsReviewer: string; config: { mcp_servers: Record<string, { enabled: boolean; tools?: Record<string, unknown> }> } };
+    assert.equal(thread.approvalsReviewer, 'user');
+    assert.equal(thread.config.mcp_servers.railway.enabled, false);
+    assert.equal(thread.config.mcp_servers.openmotion.enabled, false);
+    assert.deepEqual(thread.config.mcp_servers.motion_studio.tools!.openmotion_edit_project, { approval_mode: 'prompt' });
+  });
+
+  it('can use two tools on one project, and its token works nowhere else', async t => {
+    const other = randomUUID();
+    const f = await agentFixture(t, 'probe', { env: { HOME: `${process.env.HOME}#${other}` } });
+    const run = await f.start();
+    await f.settled(run.id);
+    const { calls, env, error } = await f.readRecord();
+    assert.equal(error, undefined);
+    const listed = calls.find(call => call.method === 'tools/list')!.body as unknown as { result: { tools: { name: string }[] } };
+    assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), ['openmotion_edit_project', 'openmotion_get_project']);
+    const results = calls.filter(call => call.method === 'tools/call').map(call => (call.body as unknown as { result: { isError?: boolean } }).result.isError === true);
+    assert.deepEqual(results, [false, true, true, true, true, true]);
+    for (const call of calls.filter(item => item.http)) assert.equal(call.status, 401, call.http);
+    assert.equal(f.pgClient.rows('projects').length, 1);
+
+    const late = await fetch(`${f.origin}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${env.MOTION_STUDIO_RUN_TOKEN}`, 'Content-Type': 'application/json' }, body: '{}' });
+    assert.equal(late.status, 401, 'the token ends with the run');
+  });
+
+  it('cannot save without a fresh answer from the user', async t => {
+    const sneaky = await agentFixture(t, 'save-unasked');
+    const row = await sneaky.settled((await sneaky.start()).id);
+    assert.equal(row.errorCode, 'NO_CHANGES');
+
+    const reused = await agentFixture(t, 'reuse-approval');
+    const run = await reused.start();
+    await reused.decide(run.id, 'allow');
+    assert.equal((await reused.settled(run.id)).state, 'succeeded');
+    assert.match(await reused.file(run.projectId), /ONE/);
+  });
+
+  it('is refused commands, file changes, wider permissions and token refreshes', async t => {
+    const f = await agentFixture(t, 'commands');
+    const run = await f.start();
+    await f.settled(run.id);
+    const replies = (await f.readRecord()).calls.filter(call => 'reply' in call).map(call => call.reply as { decision?: string; code?: number });
+    assert.equal(replies.length, 4);
+    for (const reply of replies) assert.ok(reply.decision === 'decline' || reply.code === -32601, JSON.stringify(reply));
+    assert.ok(!f.store.events.get(run.id)!.some(event => event.type === 'approval_requested'));
+  });
+
+  it('shows untrusted approval text without hidden or reordering characters', () => {
+    assert.equal(plainText('safe‮gnp.exe\u0000\n​end', 100), 'safe gnp.exe end');
+    const call = (params: Record<string, unknown>, server = 'motion_studio', tool = 'openmotion_edit_project') => ({ toolCall: { server, tool, params } });
+    assert.equal(describeSave(call({ projectId: 'other' }), 'mine'), null);
+    assert.equal(describeSave(call({ projectId: 'mine' }, 'railway'), 'mine'), null);
+    assert.equal(describeSave(call({ projectId: 'mine' }, 'motion_studio', 'deploy'), 'mine'), null);
+    assert.equal(describeSave(call({ projectId: 'mine', files: Array.from({ length: 40 }, () => ({ path: 'a.html' })) }), 'mine')!.files.length, 12);
+  });
+
+  it('has no MCP tool that starts a run or answers an approval', () => {
+    for (const tool of phase1Tools) assert.doesNotMatch(tool.name, /run|approv|agent/i);
+    assert.doesNotMatch(JSON.stringify(phase1Tools), /agent-runs|approvalId/);
+  });
+
+  it('waits for a write in progress before the project is settled', async () => {
+    const grants = new AgentRunGrants();
+    const owner = { workspaceId: 'w', userId: 'u', role: 'owner', scopes: [], authMode: 'dev', authMethod: 'dev_bypass' } as const;
+    const token = grants.issue({ runId: 'r', projectId: 'p', owner, ttlMs: 1_000 });
+    assert.deepEqual(grants.verify(token)!.scopes, ['mcp:tools', 'projects:read', 'projects:write']);
+    assert.throws(() => grants.enter('r', { save: true }), /not allowed/);
+    grants.allowSave('r');
+    const release = grants.enter('r', { save: true });
+    let revoked = false;
+    const revoking = grants.revoke('r').then(() => { revoked = true; });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(revoked, false);
+    assert.equal(grants.verify(token), null);
+    assert.throws(() => grants.enter('r', { save: false }), /ended/);
+    release();
+    await revoking;
+    const expired = grants.issue({ runId: 'r2', projectId: 'p', owner, ttlMs: -1 });
+    assert.equal(grants.verify(expired), null);
+  });
+});
