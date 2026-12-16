@@ -18,6 +18,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
   if (m.method === 'silent') return;
   if (m.method === 'turn/interrupt') { send({ id: m.id, result: {} }); if (scenario !== 'ignore-interrupt') finish('interrupted'); return; }
   if (m.method === 'turn/start') {
+    if (scenario === 'one-write') return process.stdout.write([{ id: m.id, result: { turn: { id: 'turn', status: 'inProgress' } } },
+      { method: 'turn/completed', params: { threadId: 'thread', turn: { id: 'turn', status: 'completed' } } }].map(x => JSON.stringify(x) + '\\n').join(''));
     if (scenario === 'early') { send({ method: 'turn/started', params: { threadId: 'thread', turn: { id: 'turn' } } }); finish('completed'); }
     send({ id: m.id, result: { turn: { id: 'turn', status: 'inProgress' } } });
     if (scenario === 'crash') return process.exit(9);
@@ -59,6 +61,9 @@ test('a silent request times out', () => withClient('idle', ({ client }) =>
 
 test('terminal notifications that precede the turn/start response are kept', () => withClient('early', async ({ turn }) =>
   assert.equal((await turn()).status, 'completed')));
+
+test('a completion in the same write as the turn/start response is kept', () => withClient('one-write', async ({ turn }) =>
+  assert.equal((await turn({ timeoutMs: 1_000 })).status, 'completed')));
 
 for (const [scenario, error] of [['crash', 'SERVER_EXITED'], ['malformed', 'PROTOCOL_INVALID'], ['unknown-status', 'UNKNOWN_TERMINAL_STATUS'], ['failed', 'TURN_FAILED'], ['other-turn', 'TURN_FAILED']]) {
   test(`${scenario} never reports success`, () => withClient(scenario, async ({ turn }) => {

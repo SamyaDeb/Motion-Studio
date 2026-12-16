@@ -167,7 +167,12 @@ export class AppServerClient {
     this.#pending.delete(message.id);
     clearTimeout(entry.timer);
     if (message.error) entry.reject(new CodexClientError('REQUEST_REJECTED', `${entry.method} rejected (${message.error.code})`));
-    else entry.resolve(message.result);
+    else {
+      // Bind now: the completion can follow in the same chunk, before the awaiting caller resumes.
+      const turnId = entry.method === 'turn/start' ? message.result?.turn?.id : undefined;
+      if (turnId) this.#turn?.bind(turnId);
+      entry.resolve(message.result);
+    }
   }
 
   #notification(method: string, params: ProtocolParams): void {
