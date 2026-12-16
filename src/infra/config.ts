@@ -105,10 +105,34 @@ function validateOidcTrustedHosts(config: AppConfig): void {
   }
 }
 
+const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
+
+/** Starting a local program from a browser is allowed only behind every local protection. */
+function validateAgentBridge(config: AppConfig): void {
+  if (config.AGENT_BRIDGE === 'off' || config.WORKER_ROLE !== 'api') return;
+  const app = new URL(config.APP_PUBLIC_ORIGIN);
+  const preview = config.PREVIEW_PUBLIC_ORIGIN ? new URL(config.PREVIEW_PUBLIC_ORIGIN) : null;
+  const problems = [
+    config.AUTH_MODE !== 'dev' && 'AUTH_MODE=dev',
+    config.NODE_ENV === 'production' && 'NODE_ENV other than production',
+    !['127.0.0.1', '::1'].includes(config.BIND_HOST) && 'a loopback BIND_HOST',
+    !LOOPBACK_HOSTNAMES.has(app.hostname) && 'a loopback APP_PUBLIC_ORIGIN',
+    // Cookies ignore ports and loopback names are interchangeable, so a different port is not enough.
+    (!preview || LOOPBACK_HOSTNAMES.has(preview.hostname)) &&
+      'PREVIEW_PUBLIC_ORIGIN on its own hostname, such as http://preview.localhost:4173',
+    !config.MCP_REQUIRE_BEARER && 'MCP_REQUIRE_BEARER=true',
+  ].filter(Boolean);
+  if (problems.length > 0) {
+    throw new Error(`INVALID_CONFIG: AGENT_BRIDGE requires ${problems.join(', ')}`);
+  }
+}
+
 const rawConfigSchema = z.object({
   // Core service
   APP_PUBLIC_ORIGIN: z.string().url().default('http://127.0.0.1:4173'),
   APP_REDIRECT_FROM_HOSTS: optionalNonEmptyString,
+  // Extra Host values this deployment answers to, e.g. an internal service name (comma-separated host[:port]).
+  APP_ALLOWED_HOSTS: optionalNonEmptyString,
   PREVIEW_PUBLIC_ORIGIN: optionalUrl,
   GAME_PLAY_PUBLIC_ORIGIN: optionalUrl,
   PRISM_CONTENT_ENV: z.preprocess(value => value === '' ? undefined : value, z.enum(['dev', 'prod']).optional()),
@@ -119,7 +143,8 @@ const rawConfigSchema = z.object({
   CATALOG_FILMSTRIP_AUTO_BAKE: booleanEnv.default(true),
   PREVIEW_TOKEN_TTL_SEC: z.coerce.number().int().positive().default(900),
   PORT: z.coerce.number().int().min(1).max(65535).default(4173),
-  BIND_HOST: z.string().min(1).default('0.0.0.0'),
+  // Unset: loopback in AUTH_MODE=dev, all interfaces otherwise.
+  BIND_HOST: optionalNonEmptyString,
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   WORKER_ROLE: z.enum(['api', 'media', 'render']).default('api'),
   LOG_LEVEL: z.enum(['debug', 'info', 'warn', 'error']).default('info'),
@@ -147,6 +172,9 @@ const rawConfigSchema = z.object({
 
   STUDIO_PROFILE: z.enum(['full', 'motion']).default('full'),
 
+  // Lets Studio start the signed-in user's own Codex on this machine. Local single-user use only.
+  AGENT_BRIDGE: z.enum(['off', 'codex']).default('off'),
+
   // Auth & sessions
   TEXT_PATCH_WRITES: booleanEnv.default(false),
   AUTH_MODE: z.enum(['oidc', 'dev']).default('oidc'),
@@ -172,6 +200,8 @@ const rawConfigSchema = z.object({
   // Remote MCP OAuth 2.1
   MCP_OAUTH_MODE: z.enum(['proxy', 'delegated']).default('proxy'),
   MCP_OAUTH_ISSUER: optionalUrl,
+  // Only AUTH_MODE=dev can opt out of requiring a token on /mcp.
+  MCP_REQUIRE_BEARER: booleanEnv.default(true),
   MCP_MAX_BODY_BYTES: z.coerce.number().int().min(1024 * 1024).max(64 * 1024 * 1024).default(10_485_760),
   OAUTH_DCR_ALLOWED_HTTPS_HOSTS: optionalNonEmptyString,
   OAUTH_DCR_BLOCKED_HTTPS_HOSTS: optionalNonEmptyString,
@@ -222,7 +252,8 @@ const rawConfigSchema = z.object({
   CUTOVER_RELOAD_JITTER_MAX_SEC: z.coerce.number().int().min(0).max(60).default(10),
 });
 
-export type AppConfig = Omit<z.infer<typeof rawConfigSchema>, 'OPENDESIGN_CONSOLE_URL'> & {
+export type AppConfig = Omit<z.infer<typeof rawConfigSchema>, 'OPENDESIGN_CONSOLE_URL' | 'BIND_HOST'> & {
+  BIND_HOST: string;
   OPENDESIGN_CONSOLE_URL: string;
 };
 
@@ -239,6 +270,7 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   const config: AppConfig = {
     ...parsed.data,
+    BIND_HOST: parsed.data.BIND_HOST ?? (parsed.data.AUTH_MODE === 'dev' ? '127.0.0.1' : '0.0.0.0'),
     OPENDESIGN_CONSOLE_URL:
       parsed.data.OPENDESIGN_CONSOLE_URL ??
       deriveOpenDesignConsoleUrlFromOrigin(parsed.data.APP_PUBLIC_ORIGIN),
@@ -265,6 +297,7 @@ export function parseConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   }
 
   validateOidcTrustedHosts(config);
+  validateAgentBridge(config);
 
   // OpenDesign internal token requirement when live gateway mode is active on api or media worker.
   if (

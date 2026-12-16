@@ -181,6 +181,7 @@ export function createAccountRoutes(deps: AccountRoutesDeps): Hono<AuthEnv> {
       version: VERSION,
       workspaceId: auth.workspaceId,
       authMode: deps.config.AUTH_MODE,
+      mcpRequiresToken: deps.config.MCP_REQUIRE_BEARER,
       oauth2Enabled: true,
       patEnabled: true,
       authorizationServerUrl: oauthCfg.issuer,

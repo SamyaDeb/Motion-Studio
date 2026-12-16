@@ -20,6 +20,7 @@ import {
   mountDesktopHandoffRoutes,
   parseDesktopStartReturnTo,
 } from './desktop-handoff.ts';
+import { createRequestGuard } from './request-guard.ts';
 import { authNoStore, createAuthMiddleware, getAuthContext, type AuthEnv, type AuthMiddlewareDeps } from './middleware.ts';
 import {
   buildAuthorizationServerMetadata,
@@ -547,6 +548,7 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
     await next();
   });
   const authMiddleware = createAuthMiddleware({ ...deps, oauth21: oauthCfg });
+  const requestGuard = createRequestGuard(deps.config);
   const desktopOidcProvenanceStore = new DesktopOidcProvenanceStore(deps.cache);
   const trackingAttestationSecret = resolveTrackingAttestationSecret(deps.config);
 
@@ -1998,6 +2000,9 @@ export function createAuthRoutes(deps: AuthRoutesDeps): Hono<AuthEnv> {
         throw error;
       }
     } else if (deps.config.AUTH_MODE === 'dev') {
+      if (!requestGuard.mayUseAmbientIdentity(c.req.raw)) {
+        return c.json({ error: 'access_denied', error_description: 'Untrusted Origin' }, 403);
+      }
       const dev = await deps.store.ensureDevTenant({
         workspaceId: deps.config.DEV_WORKSPACE_ID,
         userId: deps.config.DEV_USER_ID,

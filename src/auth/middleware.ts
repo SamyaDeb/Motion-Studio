@@ -22,6 +22,7 @@ import {
 import { resolveBrowserAuthHost, type BrowserAuthHost } from './hosts.ts';
 import type { OidcService } from './oidc.ts';
 import { isPatToken, verifyPat } from './pat.ts';
+import { createRequestGuard } from './request-guard.ts';
 import {
   SESSION_COOKIE_NAME,
   isMutatingMethod,
@@ -58,7 +59,7 @@ export interface AuthMiddlewareDeps {
   amrIdentity?: AmrIdentityClient;
   /**
    * When true, even in AUTH_MODE=dev, `/mcp` requires an explicit Bearer token (`DEV_PAT` or DB PAT/OAuth).
-   * Defaults to false so local Compose DX works smoothly when no Authorization header AND no Cookie are sent.
+   * Defaults to `MCP_REQUIRE_BEARER` (true); anonymous local access is an explicit opt-out.
    */
   requireBearerOnDevMcp?: boolean;
 }
@@ -196,6 +197,7 @@ export async function resolveOptionalTrackingAuth(
 export function createAuthMiddleware(deps: AuthMiddlewareDeps): MiddlewareHandler<AuthEnv> {
   const oauthCfg = deps.oauth21 ?? buildOAuth21Config(deps.config);
   const provisionDev = createDevTenantProvisioner(deps.store, deps.config);
+  const guard = createRequestGuard(deps.config);
 
   return async (c, next) => {
     const requestedWorkspaceId = c.req.header('x-openmotion-workspace-id') ?? null;
@@ -280,6 +282,9 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps): MiddlewareHandle
 
     // Branch C: Local `AUTH_MODE=dev` auto-provisioned single tenant.
     if (deps.config.AUTH_MODE === 'dev') {
+      if (!guard.mayUseAmbientIdentity(c.req.raw)) {
+        return c.json({ code: 'FORBIDDEN', error: 'Cross-origin request blocked (untrusted Origin)' }, 403);
+      }
       const auth = { ...(await provisionDev()), entry: 'web' as const };
       c.set('auth', auth);
       await next();
@@ -369,7 +374,7 @@ export function createMcpBearerAuthMiddleware(deps: AuthMiddlewareDeps): Middlew
     }
 
     // In AUTH_MODE=dev without cookie and without requireBearerOnDevMcp, allow local DX bypass.
-    if (deps.config.AUTH_MODE === 'dev' && !deps.requireBearerOnDevMcp) {
+    if (deps.config.AUTH_MODE === 'dev' && !(deps.requireBearerOnDevMcp ?? deps.config.MCP_REQUIRE_BEARER)) {
       const auth = { ...(await provisionDev()), entry: 'mcp' as const };
       c.set('auth', auth);
       await next();

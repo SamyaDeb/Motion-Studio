@@ -92,10 +92,13 @@ All runtime variables are validated strictly by [`src/infra/config.ts`](../src/i
 | Variable | Default (Compose) | Purpose |
 | --- | --- | --- |
 | `APP_PUBLIC_ORIGIN` | `http://127.0.0.1:4173` | Canonical external origin for OAuth metadata, MCP URLs, S3 CORS, and CSRF checks. |
-| `PREVIEW_PUBLIC_ORIGIN` | *(empty)* | Optional cookie-less preview origin (e.g. `https://preview.openmotion.example.com`). When configured on a distinct host, `api` isolates preview iframes from session cookies and blocks `/motion-api/*`, `/auth/*`, `/oauth/*`, `/mcp`, and mutations with `403 PREVIEW_ORIGIN_ISOLATED`. Leave empty for single-host local Compose dev. |
+| `APP_ALLOWED_HOSTS` | *(empty)* | Extra `Host` values the API answers to, such as an in-cluster service name. Any other host is refused with `403`; health probes are exempt. |
+| `PREVIEW_PUBLIC_ORIGIN` | `http://preview.localhost:4173` in Compose | Cookie-less preview origin (e.g. `https://preview.openmotion.example.com`). When configured on a distinct host, `api` isolates preview iframes from session cookies and blocks `/motion-api/*`, `/auth/*`, `/oauth/*`, `/mcp`, and mutations with `403 PREVIEW_ORIGIN_ISOLATED`. On loopback, preview code may also contact only its own origin, public HTTPS and object storage. Set it empty to serve previews from the app origin without isolation. |
 | `PREVIEW_TOKEN_TTL_SEC` | `900` | Lifetime (seconds) of HS256 project-scoped preview tokens minted by `POST /api/projects/:id/preview-token`. |
 | `AUTH_MODE` | `dev` | `dev` for local Compose; `oidc` required in production (`NODE_ENV=production` refuses `AUTH_MODE=dev` unless `ALLOW_INSECURE_DEV_AUTH=true`). |
 | `DEV_PAT` | `om_pat_devlocal_...` | Synthetic local Bearer token for `/mcp` when `AUTH_MODE=dev`. |
+| `MCP_REQUIRE_BEARER` | `true` | Requires a token on `/mcp` in every mode. `false` allows anonymous local access and works only with `AUTH_MODE=dev`. |
+| `BIND_HOST` | `127.0.0.1` with `AUTH_MODE=dev`, otherwise `0.0.0.0` | Listening address. The container image sets `0.0.0.0` and Compose publishes the port on loopback only. |
 | `MCP_MAX_BODY_BYTES` | `10485760` | 10 MiB JSON-RPC body cap for large project edits on `/mcp`. |
 | `STUDIO_PROFILE` | `motion` | Local Compose serves Motion Studio with Projects, Templates, Editor, Settings and MCP setup. Set `full` to display the full Studio shell. A source API started without this variable defaults to `full`. |
 | `MODEL_GATEWAY_MODE` | `mock` | `mock` returns deterministic media fixtures locally; set `opendesign` + `OPENDESIGN_S2S_API_KEY` for live media generation. |

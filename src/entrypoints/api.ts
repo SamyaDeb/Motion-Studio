@@ -88,6 +88,7 @@ import {
 } from '../auth/index.ts';
 import { resolveOptionalTrackingAuth } from '../auth/middleware.ts';
 import { resolveBrowserAuthHost } from '../auth/hosts.ts';
+import { createRequestGuard, isLoopbackHostname } from '../auth/request-guard.ts';
 import {
   PREVIEW_TOKEN_QUERY_PARAM,
   buildPreviewAuthContext,
@@ -285,12 +286,12 @@ function normalizeHostForOrigin(rawHost: string, expectedOrigin: URL): string {
 
 function applyIsolatedPreviewHeaders(
   response: Response,
-  appOrigin: string,
+  contentPolicy: string,
   allowedCorsOrigins: ReadonlySet<string>,
   requestOrigin: string | null,
 ): Response {
   const apply = (headers: Headers): void => {
-    headers.set('Content-Security-Policy', `frame-ancestors 'self' ${appOrigin};`);
+    headers.set('Content-Security-Policy', contentPolicy);
     headers.set('Referrer-Policy', 'no-referrer');
     headers.set('X-Content-Type-Options', 'nosniff');
     headers.set('Origin-Agent-Cluster', '?1');
@@ -2536,6 +2537,18 @@ export function createApiApp(deps: CreateApiAppDeps): {
   const corsAllowedOrigins = resolveApiCorsAllowedOrigins(config);
   const corsAllowedOriginSet = new Set(corsAllowedOrigins);
   const previewTokenSecret = resolvePreviewTokenSecret(config);
+  const requestGuard = createRequestGuard(config);
+  // On a local machine the app, its storage and other dev servers all sit on loopback, so generated
+  // code may only contact its own origin, public HTTPS and the object storage behind media redirects.
+  const isolatedContentPolicy = [
+    `frame-ancestors 'self' ${appOriginUrl.origin}`,
+    ...(isLoopbackHostname(appOriginUrl.hostname)
+      ? [
+          `connect-src 'self' data: blob: https: ${normalizeCspOrigin(config.S3_PUBLIC_ENDPOINT ?? config.S3_ENDPOINT) ?? ''}`.trim(),
+          "form-action 'none'",
+        ]
+      : []),
+  ].join('; ') + ';';
   const previewHostRequests = new WeakSet<Request>();
   const isolatedGamePlayRequests = new WeakSet<Request>();
 
@@ -2611,6 +2624,15 @@ export function createApiApp(deps: CreateApiAppDeps): {
   // Cover responses that short-circuit before the auth router (legacy host redirects and isolated hosts).
   app.use('/auth/*', authNoStore);
 
+  // Reject DNS rebinding before any route, redirect or static file can answer.
+  // Orchestrator probes address the process by IP and receive no tenant data.
+  app.use('*', async (c, next) => {
+    if (!c.req.path.startsWith('/api/health') && !requestGuard.hasTrustedHost(c.req.raw)) {
+      return c.json({ code: 'FORBIDDEN', error: 'Untrusted Host header' }, 403);
+    }
+    await next();
+  });
+
   // -------------------------------------------------------------------------
   // 0a. Legacy Host 301 Redirect Middleware (`APP_REDIRECT_FROM_HOSTS`, e.g. `app.` -> `apps.`)
   // -------------------------------------------------------------------------
@@ -2659,17 +2681,16 @@ export function createApiApp(deps: CreateApiAppDeps): {
       return;
     }
 
-    const incomingHost = resolveIncomingRequestHost(c.req.raw, config.TRUST_PROXY_HOPS);
-    const isPreviewHost = Boolean(
-      previewHostIsolationEnabled &&
-      previewOriginUrl &&
-      normalizeHostForOrigin(incomingHost, previewOriginUrl) === previewOriginUrl.host.toLowerCase(),
-    );
-    const isGamePlayHost = Boolean(
-      gamePlayHostIsolationEnabled &&
-      gamePlayOriginUrl &&
-      normalizeHostForOrigin(incomingHost, gamePlayOriginUrl) === gamePlayOriginUrl.host.toLowerCase(),
-    );
+    // Isolated content can set X-Forwarded-Host on its own requests, so either header naming the
+    // isolated host is enough to isolate. A forwarded app host never lifts the restriction.
+    const incomingHosts = [
+      resolveIncomingRequestHost(c.req.raw, 0),
+      resolveIncomingRequestHost(c.req.raw, config.TRUST_PROXY_HOPS),
+    ];
+    const targets = (origin: URL) =>
+      incomingHosts.some(host => normalizeHostForOrigin(host, origin) === origin.host.toLowerCase());
+    const isPreviewHost = Boolean(previewHostIsolationEnabled && previewOriginUrl && targets(previewOriginUrl));
+    const isGamePlayHost = Boolean(gamePlayHostIsolationEnabled && gamePlayOriginUrl && targets(gamePlayOriginUrl));
     if (!isPreviewHost && !isGamePlayHost) {
       await next();
       return;
@@ -2682,7 +2703,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     const rejectIsolated = (message: string) =>
       applyIsolatedPreviewHeaders(
         c.json({ code: 'PREVIEW_ORIGIN_ISOLATED', error: message, applied: false }, 403),
-        appOriginUrl.origin,
+        isolatedContentPolicy,
         corsAllowedOriginSet,
         requestOrigin,
       );
@@ -2710,7 +2731,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
               'Access-Control-Max-Age': '600',
             },
           }),
-          appOriginUrl.origin,
+          isolatedContentPolicy,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2720,7 +2741,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
         previewHostRequests.add(c.req.raw);
       }
       await next();
-      c.res = applyIsolatedPreviewHeaders(c.res, appOriginUrl.origin, corsAllowedOriginSet, requestOrigin);
+      c.res = applyIsolatedPreviewHeaders(c.res, isolatedContentPolicy, corsAllowedOriginSet, requestOrigin);
       return;
     }
 
@@ -2748,7 +2769,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
             'Access-Control-Max-Age': '600',
           },
         }),
-        appOriginUrl.origin,
+        isolatedContentPolicy,
         corsAllowedOriginSet,
         requestOrigin,
       );
@@ -2764,7 +2785,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       } catch {
         return applyIsolatedPreviewHeaders(
           c.json({ code: 'INVALID_PATH', error: 'Malformed projectId in preview path.', applied: false }, 400),
-          appOriginUrl.origin,
+          isolatedContentPolicy,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2786,7 +2807,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
             },
             401,
           ),
-          appOriginUrl.origin,
+          isolatedContentPolicy,
           corsAllowedOriginSet,
           requestOrigin,
         );
@@ -2810,7 +2831,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     }
 
     await next();
-    c.res = applyIsolatedPreviewHeaders(c.res, appOriginUrl.origin, corsAllowedOriginSet, requestOrigin);
+    c.res = applyIsolatedPreviewHeaders(c.res, isolatedContentPolicy, corsAllowedOriginSet, requestOrigin);
   });
 
   // -------------------------------------------------------------------------
@@ -3029,6 +3050,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       version: VERSION,
       ...(auth ? { workspaceId: auth.workspaceId } : {}),
       authMode: config.AUTH_MODE,
+      mcpRequiresToken: config.MCP_REQUIRE_BEARER,
       oauth2Enabled: true,
       patEnabled: true,
       authorizationServerUrl: oauth21.issuer,
@@ -3752,6 +3774,10 @@ export function createApiApp(deps: CreateApiAppDeps): {
         gamePlayOrigin: gamePlayOriginUrl ? gamePlayOriginUrl.origin : null,
         storagePublicOrigin: normalizeCspOrigin(config.S3_PUBLIC_ENDPOINT ?? config.S3_ENDPOINT),
       });
+      if (config.AUTH_MODE === 'dev') {
+        // There is no sign-in locally, so another site must not be able to frame Studio and steer clicks.
+        documentSecurityHeaders['Content-Security-Policy'] = "frame-ancestors 'self'";
+      }
       if (!notFoundRoute && c.req.header('if-none-match')?.trim() === etag) {
         return new Response(null, {
           status: 304,

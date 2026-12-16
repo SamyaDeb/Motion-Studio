@@ -319,7 +319,7 @@ describe('cloud-web 21-param attribution contract (od-site-attribution)', () => 
         MODEL_GATEWAY_MODE: 'mock',
         DATABASE_URL: 'postgres://test:test@127.0.0.1:5432/test',
         REDIS_URL: 'redis://127.0.0.1:6379',
-        PUBLIC_BASE_URL: 'https://apps.open-design.ai',
+        APP_PUBLIC_ORIGIN: 'https://apps.open-design.ai',
         TRUST_PROXY_HOPS: String(trustProxyHops),
       });
       const { app, cloudTracking } = createApiApp({

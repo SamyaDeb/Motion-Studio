@@ -75,6 +75,8 @@ export function buildCloudIntegrationInfo(options: {
   version: string;
   workspaceId?: string;
   authMode: 'oidc' | 'dev';
+  /** Defaults to true; only a local dev server can opt out. */
+  mcpRequiresToken?: boolean;
   oauth2Enabled?: boolean;
   patEnabled?: boolean;
   authorizationServerUrl?: string;
@@ -100,7 +102,7 @@ export function buildCloudIntegrationInfo(options: {
         mode: options.authMode,
         oauth2: options.oauth2Enabled ?? true,
         pat: options.patEnabled ?? true,
-        devBypass: options.authMode === 'dev',
+        devBypass: options.authMode === 'dev' && options.mcpRequiresToken === false,
         authorizationServerUrl: options.authorizationServerUrl ?? origin,
         resourceMetadataUrl:
           options.resourceMetadataUrl ?? `${origin}/.well-known/oauth-protected-resource/mcp`,
