@@ -38,6 +38,7 @@ let memory: MemoryView;
 let requests: { url: string; method: string; body: Record<string, unknown> | null }[];
 let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
+let memoryDown = false;
 /** A small stand-in for the brief API: same revision rules, no checks of its own. */
 let server: { revision: number; draft: CreativeBrief; approved: BriefView['approved']; analyses: BriefAnalysisView[] };
 const view = (): BriefView => ({ projectId: 'project-2', ...server });
@@ -63,7 +64,7 @@ const website = (status: BriefAnalysisView['status'], inputId: string, extra: Pa
 beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
-  seq = 0; status = ready; recent = []; requests = []; failNext = null; unfinished = []; version = 'v1'; latest = run;
+  seq = 0; status = ready; recent = []; requests = []; failNext = null; memoryDown = false; unfinished = []; version = 'v1'; latest = run;
   memory = { available: true, enabled: false, agreedAt: null, preferences: [], decisions: [], removing: 0 };
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -84,6 +85,7 @@ beforeEach(() => {
       return reply(view());
     }
     if (input.includes('/motion-api/memory')) {
+      if (memoryDown) return reply({ code: 'UNAVAILABLE', error: 'x' }, 503);
       const { body } = requests.at(-1)! as { body: { enabled?: boolean; projectId?: string; text?: string } | null };
       const [, kind, id] = input.slice('/motion-api/memory'.length).split('/');
       const film = { projectId: body?.projectId ?? 'project-2', title: 'Tidepool' };
@@ -606,6 +608,15 @@ describe('AgentCreatePanel', () => {
     await click('Approve and create film');
     expect(server.approved!.brief.prompt).toBe('Mine, edited');
     expect(starts()).toHaveLength(1);
+  });
+
+  it('asks for memory, and lets the server decide, while the settings have not loaded', async () => {
+    memoryDown = true;
+    await mount();
+    await type('A film');
+    await click('Review');
+    await click('Approve and create film');
+    expect(starts()[0].body).toMatchObject({ memory: true });
   });
 
   it('ignores events that were already shown', () => {

@@ -180,6 +180,8 @@ export function AgentCreatePanel() {
   const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
   /** Both are needed: memory is on, and this request may use it. */
   const remembers = useSaved && Boolean(memory.view?.enabled && memory.view.available);
+  // Until the settings have loaded, ask for memory: the server knows whether it is on. Sending "off" would skip it without a word.
+  const asksMemory = memory.view ? remembers : useSaved;
   const request = brief.brief.prompt.trim();
   const unfinished = isBlocked(brief);
   const blocked = unfinished || needsFontRights(brief);
@@ -234,7 +236,7 @@ export function AgentCreatePanel() {
     (await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`)).approved!.revision;
   const handOff = async (input: { projectId: string; briefRevision: number; change?: string }) => {
     const { currentVersionId } = await motionApi<{ currentVersionId?: string | null }>(`/projects/${input.projectId}`);
-    const view = await motionApi<HandoffView>('/agent-runs/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, memory: remembers }) });
+    const view = await motionApi<HandoffView>('/agent-runs/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, memory: asksMemory }) });
     setExternal({ ...view, projectId: input.projectId, change: input.change ?? null, versionId: currentVersionId ?? null });
   };
   const inputFailed = (error: unknown) => explain(error, 'That did not work. Try again.');
@@ -246,7 +248,7 @@ export function AgentCreatePanel() {
   } else if (run && progress) {
     body = <RunView progress={progress} run={run} connected={connected} starting={busy}
       onChange={change => submit(async () => {
-        await start({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), memory: remembers, change });
+        await start({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), memory: asksMemory, change });
       }, 'Could not start Codex. Try again.')}
       onHandoff={change => submit(async () => handOff({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), change }), 'Could not prepare the request. Try again.')}
       onFail={error => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film was changed since then, so nothing was replaced. Open it and use its history.' : 'That did not work. Try again.')}
@@ -258,7 +260,7 @@ export function AgentCreatePanel() {
       if (!review) void submit(async () => { await brief.save(); show(true); }, 'Could not save your request. It is still here; try again.');
       else void submit(async () => {
         const { projectId, approved } = await brief.approve();
-        await start({ projectId, briefRevision: approved.revision, memory: remembers });
+        await start({ projectId, briefRevision: approved.revision, memory: asksMemory });
       }, 'Could not start Codex. Try again.');
     }}>
       {brief.other && <section className="om-card om-card-stack om-agent-approval" role="alert">
