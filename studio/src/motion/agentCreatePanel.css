@@ -20,7 +20,7 @@
 .om-brief-website { display: grid; grid-template-columns: minmax(0, 480px) auto; justify-content: start; gap: var(--motion-space-8); }
 .om-brief-website > p { grid-column: 1 / -1; }
 .om-brief-section { display: grid; justify-items: start; gap: var(--motion-space-8); padding-block: var(--motion-space-8); }
-.om-brief-section > ul { width: 100%; }
+.om-brief-section > :is(ul, label) { width: 100%; }
 .om-brief-fact, .om-brief-trait { display: grid; align-items: center; gap: var(--motion-space-8); }
 .om-brief-fact { grid-template-columns: minmax(0, 1fr) minmax(120px, 220px) auto; }
 .om-brief-trait { grid-template-columns: 140px minmax(0, 1fr) minmax(120px, 220px); }

@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  BRIEF_DOCUMENTS, BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, readDocument, removeInput,
+  BRIEF_DOCUMENTS, BRIEF_FONTS, BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, readDocument, removeInput,
   type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
 import { uploadLibraryAsset } from './assetClient';
 import { AssetUploadError, type AssetUploadReason } from './assetUploadError';
+import { uploadCloudProjectFile } from '../hooks/cloudProjectUpload';
 import { motionApi } from './useWorkspace';
 
 const STORED = 'om-creative-brief';
-export type FileRole = BriefFileRole | 'document';
+export type FileRole = BriefFileRole | 'document' | 'font';
 
 /** What this page last typed, kept in the browser so an error or reload loses nothing. */
 interface Local {
@@ -51,6 +52,18 @@ export async function svgToPng(file: File): Promise<File> {
     throw new AssetUploadError('rejected', 'unreadable');
   } finally { URL.revokeObjectURL(url); }
 }
+
+/** The browser's own font checker reads the whole file, so a damaged font is refused here and not found missing in the film. */
+async function assertFont(file: File): Promise<void> {
+  if (!/\.(?:ttf|otf|woff2)$/i.test(file.name)) throw new AssetUploadError('rejected', 'unsupported');
+  if (file.size > BRIEF_FONTS.maxBytes) throw new AssetUploadError('rejected', 'size');
+  try { await new FontFace('check', await file.arrayBuffer()).load(); } catch { throw new AssetUploadError('rejected', 'unreadable'); }
+}
+const fontPath = (id: string, name: string) => {
+  const dot = name.lastIndexOf('.');
+  const stem = name.slice(0, dot).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'font';
+  return `fonts/brief-${stem}-${id.slice(0, 8)}${name.slice(dot).toLowerCase()}`;
+};
 
 export const checkImageUrl = (projectId: string, checkId: string, name: string) =>
   `/motion-api/projects/${encodeURIComponent(projectId)}/brief/checks/${encodeURIComponent(checkId)}/images/${encodeURIComponent(name)}`;
@@ -100,10 +113,11 @@ export function useBrief() {
     const { projectId } = now.current;
     if (!projectId) return;
     try { receive(await motionApi<BriefView>(url())); } catch (error) {
-      if ((error as { status?: number }).status !== 404 || now.current.projectId !== projectId) return;
-      // The project is gone. Keep what was typed and start a new one; its website and video checks went with it.
+      const { status, code } = error as { status?: number; code?: string };
+      if ((status !== 404 && code !== 'PROJECT_TRASHED') || now.current.projectId !== projectId) return;
+      // The project is gone or in the trash. Keep what was typed and start a new one; its fonts, website and video checks went with it.
       const { brief } = now.current;
-      put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.map(({ analysisId: _, ...input }) => input),
+      put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.filter(input => input.role !== 'font').map(({ analysisId: _, ...input }) => input),
         websiteFacts: brief.websiteFacts.filter(fact => fact.provenance.source === 'user'), referenceObservations: [] } });
       setChecks([]); setApproved(null);
     }
@@ -164,7 +178,7 @@ export function useBrief() {
     putUploads(items => [...items.filter(other => other.id !== item.id), { ...item, status: 'uploading', reason: undefined }]);
     let added = false;
     try {
-      const finish = (input: Pick<BriefInput, 'assetId' | 'versionId' | 'text'>) => {
+      const finish = (input: Pick<BriefInput, 'assetId' | 'versionId' | 'text' | 'path'>) => {
         if (!uploadsNow.current.some(other => other.id === item.id)) return; // Removed while it was uploading.
         update(brief => ({ ...brief, inputs: [...brief.inputs, { id: item.id, role: item.role, name: item.name, notes: '', ...input }] }));
         added = true;
@@ -174,6 +188,16 @@ export function useBrief() {
         const text = readDocument(new Uint8Array(await item.file.arrayBuffer()));
         if (text === null) throw new AssetUploadError('rejected', 'unreadable');
         finish({ text });
+        putUploads(items => items.filter(other => other.id !== item.id));
+        return;
+      }
+      if (item.role === 'font') {
+        await assertFont(item.file);
+        if (!now.current.projectId) await save(); // The font goes into the project, so there has to be one.
+        const { projectId } = now.current;
+        const result = await uploadCloudProjectFile({ projectId: projectId!, file: item.file, targetPath: fontPath(item.id, item.name) });
+        if (result.status !== 'imported' || !result.path) throw new AssetUploadError(result.category === 'other' ? 'unknown' : 'rejected', result.category === 'too_large' ? 'size' : result.category === 'other' ? undefined : 'unreadable');
+        if (now.current.projectId === projectId) finish({ path: result.path });
         putUploads(items => items.filter(other => other.id !== item.id));
         return;
       }
@@ -190,7 +214,7 @@ export function useBrief() {
     }
     putUploads(items => items.filter(other => other.id !== item.id));
     if (added && item.role === 'reference') await check(item.id);
-  }, [check, putUploads, update]);
+  }, [check, putUploads, save, update]);
 
   const remove = useCallback((id: string) => {
     putUploads(items => items.filter(item => item.id !== id));

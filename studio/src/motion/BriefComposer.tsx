@@ -2,7 +2,7 @@ import { Button } from 'open-design-ui/button';
 import { IconButton } from 'open-design-ui/icon-button';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import {
-  BRIEF_DOCUMENTS, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
+  BRIEF_DOCUMENTS, BRIEF_FONTS, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
   type BriefAnalysisError, type BriefAnalysisView, type BriefInput, type BriefTrait, type CreativeBrief,
 } from '../../../shared/creative-brief';
 import { Checkbox } from '../components/ui/Checkbox';
@@ -13,8 +13,8 @@ import type { AssetUploadReason } from './assetUploadError';
 import { checkImageUrl, type BriefController, type FileRole, type Upload } from './useBrief';
 
 const IMAGE_ROLES = { logo: 'Logo', image: 'Image', screenshot: 'Screenshot' } as const;
-const ROLE_LABELS: Record<BriefInput['role'], string> = { ...IMAGE_ROLES, footage: 'Footage', audio: 'Audio', document: 'Text file', reference: 'Reference video', website: 'Website' };
-const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: 'image-line', screenshot: 'image-line', footage: 'film-line', audio: 'music-2-line', document: 'file-text-line', reference: 'film-line', website: 'global-line' };
+const ROLE_LABELS: Record<BriefInput['role'], string> = { ...IMAGE_ROLES, footage: 'Footage', audio: 'Audio', font: 'Font', document: 'Text file', reference: 'Reference video', website: 'Website' };
+const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: 'image-line', screenshot: 'image-line', footage: 'film-line', audio: 'music-2-line', font: 'font-size', document: 'file-text-line', reference: 'film-line', website: 'global-line' };
 const UPLOAD_ERRORS: Record<AssetUploadReason, string> = {
   size: 'This file is too large.', unreadable: 'This file could not be read. It may be damaged.', unsupported: 'This file type cannot be used here.',
 };
@@ -32,10 +32,11 @@ const PACES: Record<CreativeBrief['pace'], string> = { auto: 'Any', calm: 'Calm'
 export const latestCheck = (checks: BriefAnalysisView[], id: string) => checks.find(check => check.inputId === id);
 const needsCheck = (input: BriefInput) => input.role === 'website' || input.role === 'reference';
 /** Nothing is approved while an input is unfinished or failed. The server checks this again. */
+export const needsFontRights = ({ brief }: BriefController) => brief.inputs.some(input => input.role === 'font' && !input.rightsConfirmed);
 export const isBlocked = ({ brief, checks, uploads }: BriefController) => uploads.length > 0
   || brief.inputs.some(input => needsCheck(input) && (latestCheck(checks, input.id)?.status !== 'ready' || latestCheck(checks, input.id)?.id !== input.analysisId));
 
-const roleFor = (file: File): FileRole => /\.(?:txt|md|markdown)$/i.test(file.name) ? 'document' : file.type.startsWith('video/') ? 'footage' : file.type.startsWith('audio/') ? 'audio' : /logo/i.test(file.name) || file.type === 'image/svg+xml' ? 'logo' : 'image';
+const roleFor = (file: File): FileRole => /\.(?:txt|md|markdown)$/i.test(file.name) ? 'document' : /\.(?:ttf|otf|woff2?|ttc)$/i.test(file.name) ? 'font' : file.type.startsWith('video/') ? 'footage' : file.type.startsWith('audio/') ? 'audio' : /logo/i.test(file.name) || file.type === 'image/svg+xml' ? 'logo' : 'image';
 const newId = () => crypto.randomUUID();
 
 function Row({ icon, name, role, status, failed, children }: { icon: string; name: string; role: ReactNode; status: string; failed?: boolean; children: ReactNode }) {
@@ -66,6 +67,8 @@ function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unk
         role={input.role in IMAGE_ROLES
           ? <Select className="om-brief-role" label={t('Use {name} as', { name: input.name })} value={input.role} options={Object.entries(IMAGE_ROLES).map(([value, label]) => ({ value, label: t(label) }))}
               onCommit={role => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, role: role as BriefInput['role'] } : item) }))} />
+          : input.role === 'font' ? <label className="om-brief-check"><Checkbox checked={input.rightsConfirmed ?? false} aria-label={t('I may use {name}', { name: input.name })}
+              onCheckedChange={rightsConfirmed => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, rightsConfirmed } : item) }))} /><span>{t('I may use this font')}</span></label>
           : <span className="om-muted">{t(ROLE_LABELS[input.role])}</span>}>
         {check?.status === 'processing' && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.cancelCheck(check.id))}>{t('Cancel')}</Button>}
         {needsCheck(input) && check?.status !== 'processing' && check?.status !== 'ready' &&
@@ -94,10 +97,13 @@ export function Sources({ brief, websiteCapture, onFail }: { brief: BriefControl
   const websites = brief.brief.inputs.filter(input => input.role === 'website');
   const hasReference = [...brief.brief.inputs, ...brief.uploads].some(input => input.role === 'reference');
   const add = (list: FileList | null, role?: FileRole) => {
-    let documents = [...brief.brief.inputs, ...brief.uploads].filter(input => input.role === 'document').length;
+    const used = { document: 0, font: 0 };
+    for (const { role } of [...brief.brief.inputs, ...brief.uploads]) if (role === 'document' || role === 'font') used[role]++;
     for (const file of [...list ?? []].slice(0, MAX_BRIEF_INPUTS - count)) {
-      if (!role && roleFor(file) === 'document' && ++documents > BRIEF_DOCUMENTS.maxCount) { onFail(Object.assign(new Error(), { code: 'TOO_MANY_DOCUMENTS' })); continue; }
-      void brief.upload({ id: newId(), name: file.name.slice(0, 200), role: role ?? roleFor(file), file, status: 'uploading' }).catch(onFail);
+      const chosen = role ?? roleFor(file);
+      if (chosen === 'document' && ++used.document > BRIEF_DOCUMENTS.maxCount) { onFail({ code: 'TOO_MANY_DOCUMENTS' }); continue; }
+      if (chosen === 'font' && ++used.font > BRIEF_FONTS.maxCount) { onFail({ code: 'TOO_MANY_FONTS' }); continue; }
+      void brief.upload({ id: newId(), name: file.name.slice(0, 200), role: chosen, file, status: 'uploading' }).catch(onFail);
     }
   };
   const addWebsite = async () => {
@@ -121,7 +127,7 @@ export function Sources({ brief, websiteCapture, onFail }: { brief: BriefControl
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={full || hasReference} onClick={() => video.current?.click()}><RemixIcon name="film-line" size={16} />{t('Reference video')}</Button>
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={full} onClick={() => files.current?.click()}><RemixIcon name="upload-2-line" size={16} />{t('Assets')}</Button>
       <input ref={video} hidden type="file" accept={BRIEF_ROLE_RULES.reference.mimeTypes.join()} aria-label={t('Reference video')} onChange={event => { add(event.target.files, 'reference'); event.target.value = ''; }} />
-      <input ref={files} hidden multiple type="file" accept=".txt,.md,.svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
+      <input ref={files} hidden multiple type="file" accept=".txt,.md,.ttf,.otf,.woff2,.svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
     </div>
     {address !== null && (websiteCapture
       ? <div className="om-brief-website">

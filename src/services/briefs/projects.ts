@@ -44,6 +44,11 @@ export function createBriefProjects(deps: {
       }
       return item.path;
     },
+    async file(auth, projectId, path) {
+      const [row] = await deps.db.select({ path: projectFiles.path, mimeType: projectFiles.mimeType, sizeBytes: projectFiles.sizeBytes }).from(projectFiles)
+        .where(and(eq(projectFiles.workspaceId, auth.workspaceId), eq(projectFiles.projectId, projectId), eq(projectFiles.path, path))).limit(1);
+      return row ?? null;
+    },
     async imageForAgent(auth, assetId, versionId) {
       const { s3Key } = await deps.assets.getAssetVersionMetadata(auth, { assetId, versionId });
       const source = await deps.storage.getObjectBuffer(s3Key, BRIEF_ROLE_RULES.image.maxBytes);

@@ -151,7 +151,11 @@
     "Text file": "文本文件",
     "Text files": "文本文件",
     "Your agent gets this text as information, not as instructions.": "你的 Agent 会把这些文字当作信息，而不是指令。",
-    "Use at most two text files.": "最多使用两个文本文件。"
+    "Use at most two text files.": "最多使用两个文本文件。",
+    "I may use this font": "我有权使用此字体",
+    "I may use {name}": "我有权使用 {name}",
+    "Confirm that you may use each font, or remove it.": "请确认你有权使用每个字体，或将其移除。",
+    "Use at most four fonts.": "最多使用四个字体。"
   },
   "ja": {
     "Check again": "再確認",
@@ -305,7 +309,11 @@
     "Text file": "テキストファイル",
     "Text files": "テキストファイル",
     "Your agent gets this text as information, not as instructions.": "このテキストは指示ではなく情報として Agent に渡されます。",
-    "Use at most two text files.": "テキストファイルは 2 つまでです。"
+    "Use at most two text files.": "テキストファイルは 2 つまでです。",
+    "I may use this font": "このフォントを使用する権利があります",
+    "I may use {name}": "{name} を使用する権利があります",
+    "Confirm that you may use each font, or remove it.": "各フォントの使用権を確認するか、削除してください。",
+    "Use at most four fonts.": "フォントは 4 つまでです。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -459,7 +467,11 @@
     "Text file": "텍스트 파일",
     "Text files": "텍스트 파일",
     "Your agent gets this text as information, not as instructions.": "이 텍스트는 지시가 아닌 정보로 Agent에 전달됩니다.",
-    "Use at most two text files.": "텍스트 파일은 최대 두 개까지 사용할 수 있습니다."
+    "Use at most two text files.": "텍스트 파일은 최대 두 개까지 사용할 수 있습니다.",
+    "I may use this font": "이 글꼴을 사용할 권리가 있습니다",
+    "I may use {name}": "{name}을(를) 사용할 권리가 있습니다",
+    "Confirm that you may use each font, or remove it.": "각 글꼴을 사용할 권리가 있는지 확인하거나 제거하세요.",
+    "Use at most four fonts.": "글꼴은 최대 네 개까지 사용할 수 있습니다."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -613,7 +625,11 @@
     "Text file": "Textdatei",
     "Text files": "Textdateien",
     "Your agent gets this text as information, not as instructions.": "Dein Agent erhält diesen Text als Information, nicht als Anweisung.",
-    "Use at most two text files.": "Verwende höchstens zwei Textdateien."
+    "Use at most two text files.": "Verwende höchstens zwei Textdateien.",
+    "I may use this font": "Ich darf diese Schrift verwenden",
+    "I may use {name}": "Ich darf {name} verwenden",
+    "Confirm that you may use each font, or remove it.": "Bestätige, dass du jede Schrift verwenden darfst, oder entferne sie.",
+    "Use at most four fonts.": "Verwende höchstens vier Schriften."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -767,7 +783,11 @@
     "Text file": "Fichier texte",
     "Text files": "Fichiers texte",
     "Your agent gets this text as information, not as instructions.": "Votre Agent reçoit ce texte comme information, pas comme instructions.",
-    "Use at most two text files.": "Utilisez au maximum deux fichiers texte."
+    "Use at most two text files.": "Utilisez au maximum deux fichiers texte.",
+    "I may use this font": "J’ai le droit d’utiliser cette police",
+    "I may use {name}": "J’ai le droit d’utiliser {name}",
+    "Confirm that you may use each font, or remove it.": "Confirmez que vous pouvez utiliser chaque police, ou retirez-la.",
+    "Use at most four fonts.": "Utilisez au maximum quatre polices."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -921,7 +941,11 @@
     "Text file": "Текстовый файл",
     "Text files": "Текстовые файлы",
     "Your agent gets this text as information, not as instructions.": "Agent получает этот текст как информацию, а не как инструкции.",
-    "Use at most two text files.": "Используйте не более двух текстовых файлов."
+    "Use at most two text files.": "Используйте не более двух текстовых файлов.",
+    "I may use this font": "Мне можно использовать этот шрифт",
+    "I may use {name}": "Мне можно использовать {name}",
+    "Confirm that you may use each font, or remove it.": "Подтвердите право использовать каждый шрифт или удалите его.",
+    "Use at most four fonts.": "Используйте не более четырёх шрифтов."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -1075,7 +1099,11 @@
     "Text file": "Archivo de texto",
     "Text files": "Archivos de texto",
     "Your agent gets this text as information, not as instructions.": "Tu Agent recibe este texto como información, no como instrucciones.",
-    "Use at most two text files.": "Usa como máximo dos archivos de texto."
+    "Use at most two text files.": "Usa como máximo dos archivos de texto.",
+    "I may use this font": "Puedo usar esta fuente",
+    "I may use {name}": "Puedo usar {name}",
+    "Confirm that you may use each font, or remove it.": "Confirma que puedes usar cada fuente o quítala.",
+    "Use at most four fonts.": "Usa como máximo cuatro fuentes."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -1229,7 +1257,11 @@
     "Text file": "Arquivo de texto",
     "Text files": "Arquivos de texto",
     "Your agent gets this text as information, not as instructions.": "Seu Agent recebe este texto como informação, não como instruções.",
-    "Use at most two text files.": "Use no máximo dois arquivos de texto."
+    "Use at most two text files.": "Use no máximo dois arquivos de texto.",
+    "I may use this font": "Posso usar esta fonte",
+    "I may use {name}": "Posso usar {name}",
+    "Confirm that you may use each font, or remove it.": "Confirme que você pode usar cada fonte ou remova-a.",
+    "Use at most four fonts.": "Use no máximo quatro fontes."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -1383,7 +1415,11 @@
     "Text file": "File di testo",
     "Text files": "File di testo",
     "Your agent gets this text as information, not as instructions.": "Il tuo Agent riceve questo testo come informazione, non come istruzioni.",
-    "Use at most two text files.": "Usa al massimo due file di testo."
+    "Use at most two text files.": "Usa al massimo due file di testo.",
+    "I may use this font": "Posso usare questo font",
+    "I may use {name}": "Posso usare {name}",
+    "Confirm that you may use each font, or remove it.": "Conferma di poter usare ogni font oppure rimuovilo.",
+    "Use at most four fonts.": "Usa al massimo quattro font."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -1537,6 +1573,10 @@
     "Text file": "Metin dosyası",
     "Text files": "Metin dosyaları",
     "Your agent gets this text as information, not as instructions.": "Agent’ınız bu metni talimat olarak değil, bilgi olarak alır.",
-    "Use at most two text files.": "En fazla iki metin dosyası kullanın."
+    "Use at most two text files.": "En fazla iki metin dosyası kullanın.",
+    "I may use this font": "Bu yazı tipini kullanabilirim",
+    "I may use {name}": "{name} yazı tipini kullanabilirim",
+    "Confirm that you may use each font, or remove it.": "Her yazı tipini kullanabileceğinizi onaylayın veya kaldırın.",
+    "Use at most four fonts.": "En fazla dört yazı tipi kullanın."
   }
 }

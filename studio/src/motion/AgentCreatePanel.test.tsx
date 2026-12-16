@@ -6,7 +6,10 @@ import type { AgentBridgeStatus, AgentRunEvent, AgentRunEventBody, AgentRunView 
 import { I18nProvider } from '../i18n/I18n';
 import { AgentCreatePanel } from './AgentCreatePanel';
 import { claudeCodeBrief, emptyBrief, type BriefAnalysisView, type BriefView, type CreativeBrief } from '../../../shared/creative-brief';
+import { uploadCloudProjectFile } from '../hooks/cloudProjectUpload';
 import { applyRunEvent, startProgress } from './agentRuns';
+
+vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(async ({ targetPath }: { targetPath: string }) => ({ status: 'imported', path: targetPath })) }));
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -292,6 +295,31 @@ describe('AgentCreatePanel', () => {
     expect([...host.querySelectorAll<HTMLTextAreaElement>('section[aria-label="Text files"] textarea')].map(field => field.value)).toEqual(['Open from 7', '# Tea']);
     await click('Approve and create film');
     expect(server.approved!.brief.inputs.map(input => [input.role, input.name, input.text])).toEqual([['document', 'menu.txt', 'Open from 7'], ['document', 'tea.md', '# Tea']]);
+  });
+
+  it('checks a font, puts it in the project and asks for the right to use it', async () => {
+    vi.stubGlobal('FontFace', class { constructor(_name: string, private data: ArrayBuffer) {} async load() { if (this.data.byteLength < 5) throw new Error('bad font'); } });
+    await mount();
+    await type('A film');
+    const pick = (...files: File[]) => act(async () => {
+      const field = host.querySelector<HTMLInputElement>('input[type=file][aria-label="Assets"]')!;
+      Object.defineProperty(field, 'files', { configurable: true, value: files });
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise(resolve => setTimeout(resolve, 20));
+    });
+    await pick(new File(['bad'], 'Fake.ttf'));
+    expect(host.textContent).toContain('This file could not be read.');
+    expect(uploadCloudProjectFile).not.toHaveBeenCalled();
+    await act(async () => labelled<HTMLButtonElement>('Remove Fake.ttf').click());
+    await pick(new File(['a real font'], 'My Font!.TTF'));
+    expect(vi.mocked(uploadCloudProjectFile).mock.calls[0][0]).toMatchObject({ projectId: 'project-2', targetPath: expect.stringMatching(/^fonts\/brief-My-Font-[0-9a-f]{8}\.ttf$/) });
+    await click('Review');
+    expect(host.textContent).toContain('Confirm that you may use each font');
+    expect(button('Approve and create film')!.disabled).toBe(true);
+    await act(async () => host.querySelector<HTMLInputElement>('.om-brief-check input[type=checkbox]')!.click());
+    expect(button('Approve and create film')!.disabled).toBe(false);
+    await click('Approve and create film');
+    expect(server.approved!.brief.inputs[0]).toMatchObject({ role: 'font', rightsConfirmed: true });
   });
 
   it('says so when a website showed little text', async () => {

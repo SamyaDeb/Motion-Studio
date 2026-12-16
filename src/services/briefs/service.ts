@@ -1,7 +1,7 @@
 import path from 'node:path';
 import type { AgentInputItem } from '../../../shared/agent-runs.ts';
 import {
-  BRIEF_ROLE_RULES, briefSections, briefText, emptyBrief,
+  BRIEF_FONTS, BRIEF_ROLE_RULES, briefSections, briefText, emptyBrief,
   type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief,
 } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
@@ -21,6 +21,8 @@ export interface BriefProjects {
   asset(auth: AuthContext, assetId: string, versionId: string): Promise<BriefAsset | null>;
   /** Copy a library version into the project unless the same bytes are already there. Returns its project path. */
   attach(auth: AuthContext, projectId: string, input: { assetId: string; versionId: string; name: string }): Promise<string>;
+  /** A file already in the project, as the server measured it. */
+  file(auth: AuthContext, projectId: string, path: string): Promise<{ mimeType: string; sizeBytes: number } | null>;
   /** A small copy of an image for the agent to look at. */
   imageForAgent(auth: AuthContext, assetId: string, versionId: string): Promise<string>;
   analysisImage(workspaceId: string, projectId: string, analysisId: string, name: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
@@ -109,6 +111,7 @@ export class BriefService {
   }
 
   private async attach(auth: AuthContext, projectId: string, input: BriefInput): Promise<BriefInput> {
+    if (input.role === 'font' && !await this.deps.projects.file(auth, projectId, input.path!)) throw notReady('INPUT_MISSING', input.id);
     // A website or document has no library file, and the reference video is guidance: it never enters the film's project.
     if (input.role === 'website' || input.role === 'reference' || !input.assetId || !input.versionId) return input;
     return { ...input, path: await this.deps.projects.attach(auth, projectId, { assetId: input.assetId, versionId: input.versionId, name: input.name }) };
@@ -133,6 +136,14 @@ export class BriefService {
         if (input.analysisId !== latest.id) throw notReady('INPUT_NOT_CHECKED', input.id);
       }
       if (input.role === 'document' && !input.text?.trim()) throw notReady('INPUT_INVALID', input.id);
+      if (input.role === 'font') {
+        if (!input.rightsConfirmed) throw notReady('FONT_RIGHTS', input.id);
+        const font = await this.deps.projects.file(auth, projectId, input.path!);
+        if (!font) throw notReady('INPUT_MISSING', input.id);
+        if (!(BRIEF_FONTS.mimeTypes as readonly string[]).includes(font.mimeType) || font.sizeBytes > BRIEF_FONTS.maxBytes) throw notReady('INPUT_INVALID', input.id);
+        inputs.push({ ...input, mimeType: font.mimeType });
+        continue;
+      }
       if (input.role === 'website' || input.role === 'document') { inputs.push(input); continue; }
       const asset = await this.deps.projects.asset(auth, input.assetId!, input.versionId!);
       if (!asset) throw notReady('INPUT_MISSING', input.id);

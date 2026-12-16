@@ -11,7 +11,7 @@ import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
-import { isBlocked, ReviewBrief, Sources } from './BriefComposer';
+import { isBlocked, needsFontRights, ReviewBrief, Sources } from './BriefComposer';
 import { Toggle } from './settingsPrimitives';
 import { useBrief } from './useBrief';
 import { motionApi } from './useWorkspace';
@@ -151,6 +151,7 @@ const PROBLEM_MESSAGES: Record<BriefProblem, string> = {
   INPUT_NOT_CHECKED: 'Something you added is not checked yet. Wait for it, or remove it.',
   INPUT_FAILED: 'Something you added could not be used. Try it again or remove it.',
   INPUT_INVALID: 'One of your files cannot be used for this. Change how it is used, or remove it.',
+  FONT_RIGHTS: 'Confirm that you may use each font, or remove it.',
   INPUT_MISSING: 'One of your files is no longer in your library. Remove it and add it again.',
 };
 
@@ -170,13 +171,15 @@ export function AgentCreatePanel() {
 
   const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
   const request = brief.brief.prompt.trim();
-  const blocked = isBlocked(brief);
+  const unfinished = isBlocked(brief);
+  const blocked = unfinished || needsFontRights(brief);
   const fail = (message: string) => { toast.showToast(t(message), 'error'); };
   const explain = (error: unknown, fallback: string) => {
     const { code, details } = error as { code?: string; details?: { problem?: BriefProblem } };
     fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.'
       : code === 'BRIEF_NOT_READY' && details?.problem ? PROBLEM_MESSAGES[details.problem]
         : code === 'TOO_MANY_DOCUMENTS' ? 'Use at most two text files.'
+        : code === 'TOO_MANY_FONTS' ? 'Use at most four fonts.'
         : code === 'ANALYSIS_BUSY' ? 'Another check is still running. Try again when it finishes.'
           : code === 'VERSION_CONFLICT' || code === 'BRIEF_NOT_APPROVED' ? 'This request was changed in another window.' : fallback);
   };
@@ -229,7 +232,8 @@ export function AgentCreatePanel() {
           <p className="om-muted">{t(status && !status.memoryAvailable ? 'Memory is not set up on this computer.' : 'Sends this request to Geniffy to look up what you liked before.')}</p></div>
         <Toggle label={t('Use my saved preferences')} checked={memory} disabled={!status?.memoryAvailable} onChange={setMemory} />
       </div>}
-      {review && <p className="om-muted" role="status">{t(blocked ? 'Wait for everything you added, or remove what failed, before you approve.'
+      {review && <p className="om-muted" role="status">{t(unfinished ? 'Wait for everything you added, or remove what failed, before you approve.'
+        : blocked ? 'Confirm that you may use each font, or remove it.'
         : brief.isApproved ? 'Approved. If you change anything, you approve it again.' : 'Your agent gets exactly what you approve here.')}</p>}
       <div className="om-agent-actions">
         {review
