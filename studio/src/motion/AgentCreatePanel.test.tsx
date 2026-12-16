@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentBridgeStatus, AgentRunEvent, AgentRunEventBody, AgentRunView } from '../../../shared/agent-runs';
 import { I18nProvider } from '../i18n/I18n';
 import { AgentCreatePanel } from './AgentCreatePanel';
-import { claudeCodeBrief, emptyBrief, type BriefAnalysisView, type BriefView, type CreativeBrief } from '../../../shared/creative-brief';
+import type { MemoryView } from '../../../shared/memory';
+import { emptyBrief, type BriefAnalysisView, type BriefView, type CreativeBrief } from '../../../shared/creative-brief';
 import { uploadCloudProjectFile } from '../hooks/cloudProjectUpload';
 import { applyRunEvent, startProgress } from './agentRuns';
 
@@ -13,7 +14,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, baseVersionId: 'v1', state: 'queued', memory: 'pending',
+const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, recalled: [], baseVersionId: 'v1', state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
 const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
@@ -32,6 +33,8 @@ class FakeEventSource {
 
 let root: Root, host: HTMLDivElement, seq: number;
 let status: AgentBridgeStatus, recent: AgentRunView[], version: string, latest: AgentRunView;
+/** A small stand-in for the memory API. */
+let memory: MemoryView;
 let requests: { url: string; method: string; body: Record<string, unknown> | null }[];
 let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
@@ -61,6 +64,7 @@ beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
   seq = 0; status = ready; recent = []; requests = []; failNext = null; unfinished = []; version = 'v1'; latest = run;
+  memory = { available: true, enabled: false, agreedAt: null, preferences: [], decisions: [], removing: 0 };
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
@@ -79,6 +83,19 @@ beforeEach(() => {
       else if (input.endsWith('/cancel')) server = { ...server, analyses: server.analyses.map(item => ({ ...item, status: 'cancelled' as const })) };
       return reply(view());
     }
+    if (input.includes('/motion-api/memory')) {
+      const { body } = requests.at(-1)! as { body: { enabled?: boolean; projectId?: string; text?: string } | null };
+      const [, kind, id] = input.slice('/motion-api/memory'.length).split('/');
+      const film = { projectId: body?.projectId ?? 'project-2', title: 'Tidepool' };
+      if (kind === 'settings') memory = { ...memory, enabled: body!.enabled!, agreedAt: memory.agreedAt ?? 'now' };
+      else if (method === 'POST' && kind === 'preferences') memory = { ...memory, preferences: [...memory.preferences, { id: `p${memory.preferences.length + 1}`, text: body!.text!, status: 'learning', problem: null, film }] };
+      else if (method === 'PUT') memory = { ...memory, preferences: memory.preferences.map(item => item.id === id ? { ...item, text: body!.text!, status: 'learning' } : item) };
+      else if (method === 'DELETE' && kind === 'preferences') memory = { ...memory, preferences: memory.preferences.filter(item => id && item.id !== id), removing: 1 };
+      else if (method === 'POST') memory = { ...memory, decisions: [...memory.decisions, { id: 'd1', text: body!.text!, film }] };
+      else if (method === 'DELETE') memory = { ...memory, decisions: [] };
+      return reply(memory);
+    }
+    if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
     if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
@@ -225,6 +242,110 @@ describe('AgentCreatePanel', () => {
     expect(localStorage.getItem('om-agent-run')).toBeNull();
   });
 
+  const finishedChange = async () => {
+    const changed: AgentRunView = { ...run, projectId: 'project-2', change: 'No bouncy text.\nHold the logo for 2 seconds.', state: 'succeeded', resultVersionId: 'v1' };
+    localStorage.setItem('om-agent-run', 'run-1');
+    recent = [latest = changed];
+    await mount();
+    await act(settle);
+  };
+  const writes = () => requests.filter(item => item.method !== 'GET' && item.url.includes('/memory'));
+  const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!;
+  const inDialog = (label: string) => act(async () => {
+    [...dialog().querySelectorAll<HTMLButtonElement>('button')].find(item => (item.getAttribute('aria-label') ?? item.textContent?.trim()) === label)!.click(); await settle();
+  });
+
+  it('remembers only what the person confirms, after showing what is sent', async () => {
+    await finishedChange();
+    const field = () => labelled<HTMLTextAreaElement>('Sentence to remember');
+    expect(field().value).toBe('No bouncy text. Hold the logo for 2 seconds.');
+    await type('No bouncy text.', field());
+    await click('For all future films');
+    expect(host.textContent).toContain('Memory uses Geniffy, a hosted service');
+    expect(writes()).toHaveLength(0);
+    await click('Not now');
+    expect(writes()).toHaveLength(0);
+    await click('For all future films');
+    await click('Agree and remember');
+    expect(writes().map(item => [item.method, item.url.slice('/motion-api/memory'.length), item.body])).toEqual([
+      ['PUT', '/settings', { enabled: true, agreed: true }], ['POST', '/preferences', { projectId: 'project-2', text: 'No bouncy text.' }]]);
+    expect(host.textContent).toContain('Learning…');
+    await click('Remember something from this change');
+    await type('Keep it red', field());
+    failNext = { status: 500, code: 'INTERNAL', on: '/decisions' };
+    await click('Only for this film');
+    expect(field().value).toBe('Keep it red');
+    await click('Only for this film');
+    expect(writes().at(-1)).toMatchObject({ method: 'POST', body: { projectId: 'project-2', text: 'Keep it red' } });
+    expect(host.textContent).toContain('Only this film');
+    await click('Remember something from this change');
+    await click('Do not remember');
+    expect(writes()).toHaveLength(4);
+    // Memory is on now, so the next change may use it.
+    await click('Change this film');
+    await type('Bigger title', labelled('What should change?'));
+    server = { ...server, approved: { revision: 1, approvedAt: '', brief: emptyBrief('x') } };
+    await click('Use Claude Code instead');
+    expect(host.querySelector('textarea')!.value).toContain('"change":"Bigger title","memory":true');
+    await click('Back to your film');
+    expect(host.textContent).toContain('Your changed film is ready');
+  });
+
+  it('lists everything remembered and lets the person correct, forget, turn off and forget all', async () => {
+    const film = { projectId: 'project-2', title: 'Tidepool' };
+    memory = { available: true, enabled: true, agreedAt: 'now', removing: 0, decisions: [{ id: 'd1', text: 'Keep it red', film }],
+      preferences: [{ id: 'p1', text: 'No bouncy text.', status: 'learned', problem: null, film }, { id: 'p2', text: 'Calm', status: 'failed', problem: 'NOT_LEARNED', film: null }] };
+    await mount();
+    await click('What is remembered');
+    expect(dialog().textContent).toContain('From Tidepool · Learned');
+    expect(dialog().textContent).toContain('From a deleted film · Not saved');
+    expect(dialog().textContent).toContain('did not learn this sentence');
+    await inDialog('Correct No bouncy text.');
+    await type('No bouncing at all.', dialog().querySelector('textarea')!);
+    failNext = { status: 409, code: 'INVALID_ARGUMENT', details: { problem: 'DUPLICATE' }, on: '/memory' };
+    await inDialog('Save');
+    expect(document.body.textContent).toContain('This sentence is already saved.');
+    await inDialog('Save');
+    expect(writes().at(-1)).toMatchObject({ method: 'PUT', url: '/motion-api/memory/preferences/p1', body: { text: 'No bouncing at all.' } });
+    await inDialog('Forget Calm');
+    expect(dialog().textContent).not.toContain('Calm');
+    expect(dialog().textContent).toContain('Still being deleted at Geniffy: 1');
+    await inDialog('Use memory');
+    expect(memory.enabled).toBe(false);
+    expect([...dialog().querySelectorAll('button')].find(item => item.textContent === 'Correct')!.disabled).toBe(true);
+    const before = writes().length;
+    await inDialog('Forget everything…');
+    expect(writes()).toHaveLength(before);
+    await inDialog('Forget everything');
+    expect(memory.preferences).toEqual([]);
+    expect(dialog().textContent).toContain('Keep it red');
+    await inDialog('Forget Keep it red');
+    expect(dialog().textContent).not.toContain('Only for one film');
+  });
+
+  it('uses memory for a film only while it is on, and shows the exact text the run was given', async () => {
+    await mount();
+    await type('A film');
+    await click('Review');
+    expect(labelled('Use my saved preferences').getAttribute('aria-checked')).toBe('false');
+    await act(async () => { labelled<HTMLButtonElement>('Use my saved preferences').click(); await settle(); });
+    expect(dialog().textContent).toContain('Before you turn on memory');
+    await inDialog('Turn on memory');
+    await inDialog('Close');
+    expect(labelled('Use my saved preferences').getAttribute('aria-checked')).toBe('true');
+    await click('Approve and create film');
+    expect(starts()[0].body!.memory).toBe(true);
+    latest = { ...run, state: 'running', memory: 'used', recalled: [{ preferenceId: 'p1', text: '<img src=x> no bouncy text' }] };
+    await emit({ type: 'state', state: 'running' }, { type: 'memory', status: 'used' });
+    await act(settle);
+    expect(host.querySelector('.om-memory-given li')!.textContent).toBe('<img src=x> no bouncy text');
+    expect(host.querySelector('img')).toBeNull();
+    latest = { ...latest, recalled: [] };
+    await emit({ type: 'state', state: 'failed', error: 'TIMED_OUT' });
+    await act(settle);
+    expect(host.textContent).toContain('You have forgotten them since');
+  });
+
   it('keeps a failed change ready to try again and never offers to undo newer work', async () => {
     const failed: AgentRunView = { ...run, projectId: 'project-2', change: 'Make it blue', state: 'failed', error: 'USAGE_LIMIT', rollback: 'restored' };
     localStorage.setItem('om-agent-run', 'run-1');
@@ -260,7 +381,8 @@ describe('AgentCreatePanel', () => {
     await type('A film');
     await click('Review');
     await click('Approve for Claude Code');
-    expect(host.querySelector('textarea')!.value).toBe(claudeCodeBrief('project-2', server.approved!));
+    expect(host.querySelector('textarea')!.value).toBe('HANDOFF {"projectId":"project-2","briefRevision":1,"memory":false}');
+    expect(host.textContent).toContain('The user wants calm.');
     expect(starts()).toHaveLength(0);
     expect(button('Cancel')).toBeUndefined();
     await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });

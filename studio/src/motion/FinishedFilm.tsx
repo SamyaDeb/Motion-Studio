@@ -14,8 +14,8 @@ export function OpenFilm({ projectId }: { projectId: string }) {
 type Head = { currentVersionId?: string | null; revision?: string };
 
 /** What the person can do with a film that exists: open it, change it, or go back to the version before the last change. */
-export function FinishedFilm({ run, busy, onChange, onFail, onClose, children }: {
-  run: AgentRunView; busy: boolean; onChange: (change: string) => Promise<void>; onFail: (error: unknown) => void; onClose: () => void; children?: ReactNode;
+export function FinishedFilm({ run, busy, onChange, onHandoff, onFail, onClose, children }: {
+  run: AgentRunView; busy: boolean; onChange: (change: string) => Promise<void>; onHandoff: (change: string) => Promise<void>; onFail: (error: unknown) => void; onClose: () => void; children?: ReactNode;
 }) {
   const { t } = useI18n();
   const [head, setHead] = useState<Head | null>(null);
@@ -51,6 +51,7 @@ export function FinishedFilm({ run, busy, onChange, onFail, onClose, children }:
         placeholder={t('For example: make the title larger and hold the logo longer')} onChange={event => setText(event.target.value)} /></div>
       <div className="om-agent-actions">
         <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || going || !text.trim()}>{t('Change film')}</Button>
+        <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || going || !text.trim()} onClick={() => void onHandoff(text.trim())}>{t('Use Claude Code instead')}</Button>
         <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => setText(null)}>{t('Cancel')}</Button>
       </div>
     </form>}

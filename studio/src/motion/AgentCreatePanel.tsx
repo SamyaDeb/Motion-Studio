@@ -1,10 +1,11 @@
 import { Button } from 'open-design-ui/button';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
-  isActiveAgentRun, type AgentActivity, type AgentBridgeStatus, type AgentMemoryStatus,
+  isActiveAgentRun, type AgentActivity, type AgentBridgeStatus,
   type AgentRunError, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
-import { BRIEF_LIMITS, claudeCodeBrief, type ApprovedBrief, type BriefProblem, type BriefView } from '../../../shared/creative-brief';
+import { BRIEF_LIMITS, type BriefProblem, type BriefView } from '../../../shared/creative-brief';
+import type { HandoffView } from '../../../shared/memory';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
@@ -13,8 +14,10 @@ import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
 import { isBlocked, needsFontRights, ReviewBrief, Sources } from './BriefComposer';
 import { FinishedFilm, OpenFilm } from './FinishedFilm';
+import { GivenFromMemory, MemoryPanel, RememberChange } from './MemoryPanel';
 import { Toggle } from './settingsPrimitives';
 import { useBrief, type BriefController } from './useBrief';
+import { useMemory } from './useMemory';
 import { motionApi } from './useWorkspace';
 import './agentCreatePanel.css';
 
@@ -50,18 +53,10 @@ const ROLLBACKS: Record<AgentRunRollback, string | null> = {
   kept_newer_changes: 'The project was changed during this run, so those newer changes were kept.',
   failed: 'The unfinished changes could not be undone. Open the project and restore an earlier version from its history.',
 };
-const MEMORY: Record<AgentMemoryStatus, string | null> = {
-  pending: null, off: null,
-  no_key: 'Memory is not set up, so it was not used.',
-  empty: 'There were no saved preferences to use.',
-  unavailable: 'Memory did not respond, so it was not used.',
-  used: 'Your saved preferences were used.',
-};
-
-function RunView({ progress, run, connected, starting, onCancel, onDecide, onChange, onFail, onClose }: {
+function RunView({ progress, run, connected, starting, onCancel, onDecide, onChange, onHandoff, onFail, onClose, children }: {
   progress: AgentRunProgress; run: AgentRunView; connected: boolean; starting: boolean;
   onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>;
-  onChange: (change: string) => Promise<void>; onFail: (error: unknown) => void; onClose: () => void;
+  onChange: (change: string) => Promise<void>; onHandoff: (change: string) => Promise<void>; children?: ReactNode; onFail: (error: unknown) => void; onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -71,7 +66,6 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
   const act = (work: () => Promise<void>) => { setBusy(true); void work().catch(() => setBusy(false)); };
   const error = !active && progress.error ? ERRORS[progress.error] : null;
   const rollback = progress.rollback && ROLLBACKS[progress.rollback];
-  const memory = MEMORY[progress.memory];
   return <>
     <div className="om-agent-state" role="status" aria-live="polite">
       <h3 className="om-subtitle">{t(progress.cancelling ? 'Cancelling…' : run.change && state === 'succeeded' ? 'Your changed film is ready' : run.change && state === 'failed' ? 'The film was not changed' : STATES[state])}</h3>
@@ -99,9 +93,9 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
           </li>)}
         </ol>}
     {progress.message && <blockquote className="om-agent-message">{progress.message}</blockquote>}
-    {memory && <p className="om-muted">{t(memory)}</p>}
+    <GivenFromMemory status={progress.memory} recalled={run.recalled} loaded={run.memory === progress.memory} />
     {!active && (state === 'succeeded' || run.change !== null)
-      ? <FinishedFilm key={run.id} run={{ ...run, state }} busy={starting} onChange={onChange} onFail={onFail} onClose={onClose} />
+      ? <FinishedFilm key={run.id} run={{ ...run, state }} busy={starting} onChange={onChange} onHandoff={onHandoff} onFail={onFail} onClose={onClose}>{children}</FinishedFilm>
       : <div className="om-agent-actions">
           {active
             ? <Button type="button" variant="ghost" className="om-button h-auto" disabled={progress.cancelling} onClick={() => act(onCancel)}>{t('Cancel')}</Button>
@@ -110,7 +104,7 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
   </>;
 }
 
-type SavedProject = { projectId: string; versionId: string | null; approved: ApprovedBrief };
+type Handoff = HandoffView & { projectId: string; versionId: string | null; change: string | null };
 
 function UnfinishedRequests({ brief, disabled, onOpen }: { brief: BriefController; disabled: boolean; onOpen: (projectId: string) => void }) {
   const { t, locale } = useI18n();
@@ -123,10 +117,10 @@ function UnfinishedRequests({ brief, disabled, onOpen }: { brief: BriefControlle
     </li>)}</ul></details>;
 }
 
-function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject; onClose: () => void; onCopied: (ok: boolean) => void }) {
+function ClaudeCodeView({ project, onClose, onCopied, children }: { project: Handoff; onClose: () => void; onCopied: (ok: boolean) => void; children?: ReactNode }) {
   const { t } = useI18n();
   const [saved, setSaved] = useState(false);
-  const brief = claudeCodeBrief(project.projectId, project.approved);
+  const brief = project.text;
   useEffect(() => {
     if (saved) return;
     const timer = setInterval(() => {
@@ -144,10 +138,12 @@ function ClaudeCodeView({ project, onClose, onCopied }: { project: SavedProject;
         : 'Paste this into Claude Code, connected to OpenMotion. Progress and cancelling stay in Claude Code; this page only checks for a saved version.')}</p>
     </div>
     <div className="om-field"><textarea readOnly rows={8} value={brief} aria-label={t('Request for Claude Code')} /></div>
+    <GivenFromMemory status={project.memory} recalled={project.recalled} />
+    {saved && children}
     <div className="om-agent-actions">
       {saved && <OpenFilm projectId={project.projectId} />}
       <Button type="button" variant="ghost" className="om-button h-auto" data-primary={saved ? undefined : true} onClick={() => void copyTextToClipboard(brief).then(onCopied)}>{t('Copy request')}</Button>
-      <Button type="button" variant="ghost" className="om-button h-auto" onClick={onClose}>{t('Back to your request')}</Button>
+      <Button type="button" variant="ghost" className="om-button h-auto" onClick={onClose}>{t(project.change === null ? 'Back to your request' : 'Back to your film')}</Button>
     </div>
   </>;
 }
@@ -164,13 +160,16 @@ const PROBLEM_MESSAGES: Record<BriefProblem, string> = {
 export function AgentCreatePanel() {
   const { t } = useI18n();
   const toast = useToast();
-  const { status, statusFailed, refresh, run, progress, connected, start, cancel, decide, close } = useAgentRun();
+  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close } = useAgentRun();
   const brief = useBrief();
   const [review, setReview] = useState(false);
-  const [memory, setMemory] = useState(false);
+  const memory = useMemory(Boolean(status?.enabled));
+  const [useSaved, setUseSaved] = useState(true);
+  const [showMemory, setShowMemory] = useState(false);
+  const memoryButton = useRef<HTMLButtonElement>(null);
   const [busy, setBusy] = useState(false);
   const [startingOver, setStartingOver] = useState(false);
-  const [external, setExternal] = useState<SavedProject | null>(null);
+  const [external, setExternal] = useState<Handoff | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const choice = useRef<HTMLHeadingElement>(null);
   const hint = useId();
@@ -178,6 +177,8 @@ export function AgentCreatePanel() {
   if (status && !status.enabled) return null;
 
   const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
+  /** Both are needed: memory is on, and this request may use it. */
+  const remembers = useSaved && Boolean(memory.view?.enabled && memory.view.available);
   const request = brief.brief.prompt.trim();
   const unfinished = isBlocked(brief);
   const blocked = unfinished || needsFontRights(brief);
@@ -216,29 +217,47 @@ export function AgentCreatePanel() {
     }
     setStartingOver(false); show(false);
   }, 'That did not work. Try again.');
+  const runMemory = async (work: () => Promise<unknown>, done?: string) => {
+    setBusy(true);
+    try { await work(); if (done) toast.showToast(t(done), 'info'); return true; } catch (error) {
+      const { code, details } = error as { code?: string; details?: { problem?: string } };
+      fail(details?.problem === 'DUPLICATE' ? 'This sentence is already saved.' : code === 'QUOTA_EXCEEDED' ? 'There is no room for another sentence. Forget one first.' : 'That did not work. Try again.');
+      await memory.refresh().catch(() => {});
+      return false;
+    } finally { setBusy(false); }
+  };
+  const offer = (projectId: string, change: string | null) => change !== null &&
+    <RememberChange key={`${projectId}:${change}`} memory={memory} projectId={projectId} change={change} run={runMemory} busy={busy} />;
+  /** The film follows the brief that was approved last, whatever has been typed since. */
+  const approvedRevision = async (projectId: string) =>
+    (await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`)).approved!.revision;
+  const handOff = async (input: { projectId: string; briefRevision: number; change?: string }) => {
+    const { currentVersionId } = await motionApi<{ currentVersionId?: string | null }>(`/projects/${input.projectId}`);
+    const view = await motionApi<HandoffView>('/agent-runs/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, memory: remembers }) });
+    setExternal({ ...view, projectId: input.projectId, change: input.change ?? null, versionId: currentVersionId ?? null });
+  };
   const inputFailed = (error: unknown) => explain(error, 'That did not work. Try again.');
 
   let body;
-  if (run && progress) {
+  if (external) {
+    body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}
+      onCopied={ok => { if (ok) toast.showToast(t('Copied'), 'info'); else fail('Could not copy. Select the text and copy it.'); }}>{offer(external.projectId, external.change)}</ClaudeCodeView>;
+  } else if (run && progress) {
     body = <RunView progress={progress} run={run} connected={connected} starting={busy}
       onChange={change => submit(async () => {
-        // The film follows the brief that was approved last, whatever has been typed since.
-        const { approved } = await motionApi<BriefView>(`/projects/${encodeURIComponent(run.projectId)}/brief`);
-        await start({ projectId: run.projectId, briefRevision: approved!.revision, memory, change });
+        await start({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), memory: remembers, change });
       }, 'Could not start Codex. Try again.')}
+      onHandoff={change => submit(async () => handOff({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), change }), 'Could not prepare the request. Try again.')}
       onFail={error => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film was changed since then, so nothing was replaced. Open it and use its history.' : 'That did not work. Try again.')}
       onClose={() => { if (progress.state === 'succeeded' || run.change !== null) { if (brief.projectId === run.projectId) brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); }}
-      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} />;
-  } else if (external) {
-    body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}
-      onCopied={ok => { if (ok) toast.showToast(t('Copied'), 'info'); else fail('Could not copy. Select the text and copy it.'); }} />;
+      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))}>{progress.state === 'succeeded' && offer(run.projectId, run.change)}</RunView>;
   } else {
     body = <form className="om-agent-form" onSubmit={event => {
       event.preventDefault();
       if (!review) void submit(async () => { await brief.save(); show(true); }, 'Could not save your request. It is still here; try again.');
       else void submit(async () => {
         const { projectId, approved } = await brief.approve();
-        await start({ projectId, briefRevision: approved.revision, memory });
+        await start({ projectId, briefRevision: approved.revision, memory: remembers });
       }, 'Could not start Codex. Try again.');
     }}>
       {brief.other && <section className="om-card om-card-stack om-agent-approval" role="alert">
@@ -259,8 +278,8 @@ export function AgentCreatePanel() {
       </div>
       {review && <div className="om-settings-row">
         <div><span>{t('Use my saved preferences')}</span>
-          <p className="om-muted">{t(status && !status.memoryAvailable ? 'Memory is not set up on this computer.' : 'Sends this request to Geniffy to look up what you liked before.')}</p></div>
-        <Toggle label={t('Use my saved preferences')} checked={memory} disabled={!status?.memoryAvailable} onChange={setMemory} />
+          <p className="om-muted">{t(!memory.view ? 'Loading…' : !memory.view.available ? 'Memory is not set up on this computer.' : memory.view.enabled ? 'Sends this request to Geniffy to look up what you liked before.' : 'Memory is off. Turn it on first to see what is sent.')}</p></div>
+        <Toggle label={t('Use my saved preferences')} checked={remembers} disabled={!memory.view?.available} onChange={on => { if (on && !memory.view?.enabled) setShowMemory(true); setUseSaved(on); }} />
       </div>}
       {review && <p className="om-muted" role="status">{t(unfinished ? 'Wait for everything you added, or remove what failed, before you approve.'
         : blocked ? 'Confirm that you may use each font, or remove it.'
@@ -270,9 +289,8 @@ export function AgentCreatePanel() {
           ? <>
               <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || blocked || !request || !status || Boolean(problem) || Boolean(brief.other)}>{t(brief.isApproved ? 'Create film' : 'Approve and create film')}</Button>
               <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || blocked || !request || Boolean(brief.other)} onClick={() => void submit(async () => {
-                const approved = await brief.approve();
-                const { currentVersionId } = await motionApi<{ currentVersionId?: string | null }>(`/projects/${approved.projectId}`);
-                setExternal({ ...approved, versionId: currentVersionId ?? null });
+                const { projectId, approved } = await brief.approve();
+                await handOff({ projectId, briefRevision: approved.revision });
               }, 'Could not approve the request. Try again.')}>{t(brief.isApproved ? 'Use Claude Code instead' : 'Approve for Claude Code')}</Button>
               <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => show(false)}>{t('Back')}</Button>
             </>
@@ -293,8 +311,12 @@ export function AgentCreatePanel() {
     </form>;
   }
   return <section className="om-card om-card-stack om-agent-create" aria-labelledby={`${hint}-title`}>
-    <h2 className="om-title" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t(review && !run && !external ? 'Check your request' : 'Make a film with Codex')}</h2>
+    <div className="om-settings-row">
+      <h2 className="om-title" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t(review && !run && !external ? 'Check your request' : 'Make a film with Codex')}</h2>
+      <Button ref={memoryButton} type="button" variant="ghost" className="om-button h-auto" aria-haspopup="dialog" onClick={() => { setShowMemory(true); void memory.refresh().catch(() => {}); }}>{t('What is remembered')}</Button>
+    </div>
     {body}
-    <StudioToastViewport {...toast} />
+    {showMemory ? <MemoryPanel memory={memory} run={runMemory} busy={busy} onClose={() => setShowMemory(false)} returnFocus={memoryButton.current}
+      onForgotten={() => void reload().catch(() => {})}><StudioToastViewport {...toast} /></MemoryPanel> : <StudioToastViewport {...toast} />}
   </section>;
 }

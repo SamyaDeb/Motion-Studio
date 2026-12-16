@@ -96,6 +96,11 @@ export function useAgentRun() {
   }, [open, refresh]);
 
   const runId = run?.id;
+  const reload = useCallback(async () => {
+    if (!runId) return;
+    const latest = await motionApi<AgentRunView>(`${BASE}/${encodeURIComponent(runId)}`);
+    setRun(shown => shown?.id === latest.id ? latest : shown);
+  }, [runId]);
   useEffect(() => {
     if (!runId) return;
     // The browser reconnects by itself and sends the last event it received.
@@ -106,15 +111,13 @@ export function useAgentRun() {
       const event = JSON.parse((message as MessageEvent<string>).data) as AgentRunEvent;
       setConnected(true);
       dispatch({ type: 'event', runId, event });
-      if (event.type === 'state' && !isActiveAgentRun(event.state)) {
-        stream.close();
-        // The result, such as the version it saved, is in the run itself.
-        void motionApi<AgentRunView>(`${BASE}/${encodeURIComponent(runId)}`)
-          .then(latest => setRun(shown => shown?.id === latest.id ? latest : shown)).catch(() => {});
-      }
+      const ended = event.type === 'state' && !isActiveAgentRun(event.state);
+      if (ended) stream.close();
+      // The run itself holds what an event does not: the version it saved and the text it was given from memory.
+      if (ended || event.type === 'memory') void reload().catch(() => {});
     });
     return () => stream.close();
-  }, [runId]);
+  }, [reload, runId]);
 
   const start = useCallback(async (input: { projectId: string; briefRevision: number; memory: boolean; change?: string }) => {
     // Repeating a request that may have been received must not start a second run.
@@ -133,5 +136,5 @@ export function useAgentRun() {
   }, [runId]);
   const close = useCallback(() => { setRun(null); remember(null); dispatch({ type: 'close' }); }, []);
 
-  return { status, statusFailed, refresh, run, progress, connected, start, cancel, decide, close };
+  return { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close };
 }
