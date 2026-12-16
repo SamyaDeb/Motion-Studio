@@ -146,7 +146,8 @@
     "Who is it for?": "面向谁？",
     "Your agent gets exactly what you approve here.": "你的 Agent 只会收到你在此批准的内容。",
     "Your request": "你的需求",
-    "Optional details": "补充信息（可选）"
+    "Optional details": "补充信息（可选）",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "已就绪，但找到的文字很少。请用“素材”添加截图，并输入需要的信息。"
   },
   "ja": {
     "Check again": "再確認",
@@ -295,7 +296,8 @@
     "Who is it for?": "誰に向けたものですか？",
     "Your agent gets exactly what you approve here.": "Agent に渡されるのは、ここで承認した内容そのものです。",
     "Your request": "あなたの依頼",
-    "Optional details": "任意の詳細"
+    "Optional details": "任意の詳細",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "準備完了ですが、見つかったテキストはわずかです。「素材」でスクリーンショットを追加し、必要な情報を入力してください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -444,7 +446,8 @@
     "Who is it for?": "누구를 위한 것인가요?",
     "Your agent gets exactly what you approve here.": "Agent는 여기서 승인한 내용을 그대로 받습니다.",
     "Your request": "요청 내용",
-    "Optional details": "선택 세부 정보"
+    "Optional details": "선택 세부 정보",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "준비되었지만 텍스트가 거의 없습니다. ‘미디어’에서 스크린샷을 추가하고 필요한 정보를 입력하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -593,7 +596,8 @@
     "Who is it for?": "Für wen ist er?",
     "Your agent gets exactly what you approve here.": "Dein Agent erhält genau das, was du hier freigibst.",
     "Your request": "Deine Anfrage",
-    "Optional details": "Optionale Angaben"
+    "Optional details": "Optionale Angaben",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Bereit, aber es wurde wenig Text gefunden. Füge über „Medien“ einen Screenshot hinzu und gib die nötigen Angaben ein."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -742,7 +746,8 @@
     "Who is it for?": "À qui s’adresse-t-il ?",
     "Your agent gets exactly what you approve here.": "Votre Agent reçoit exactement ce que vous approuvez ici.",
     "Your request": "Votre demande",
-    "Optional details": "Détails facultatifs"
+    "Optional details": "Détails facultatifs",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Prêt, mais peu de texte a été trouvé. Ajoutez une capture avec Médias et saisissez les informations utiles."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -891,7 +896,8 @@
     "Who is it for?": "Для кого он?",
     "Your agent gets exactly what you approve here.": "Ваш Agent получит именно то, что вы здесь утвердите.",
     "Your request": "Ваш запрос",
-    "Optional details": "Необязательные детали"
+    "Optional details": "Необязательные детали",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Готово, но текста найдено мало. Добавьте снимок экрана через «Медиа» и введите нужные сведения."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -1040,7 +1046,8 @@
     "Who is it for?": "¿Para quién es?",
     "Your agent gets exactly what you approve here.": "Tu Agent recibe exactamente lo que apruebas aquí.",
     "Your request": "Tu petición",
-    "Optional details": "Detalles opcionales"
+    "Optional details": "Detalles opcionales",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Listo, pero se encontró poco texto. Añade una captura con Recursos y escribe los datos que necesites."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -1189,7 +1196,8 @@
     "Who is it for?": "Para quem é?",
     "Your agent gets exactly what you approve here.": "Seu Agent recebe exatamente o que você aprova aqui.",
     "Your request": "Seu pedido",
-    "Optional details": "Detalhes opcionais"
+    "Optional details": "Detalhes opcionais",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Pronto, mas foi encontrado pouco texto. Adicione uma captura em Mídia e digite as informações necessárias."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -1338,7 +1346,8 @@
     "Who is it for?": "A chi è rivolto?",
     "Your agent gets exactly what you approve here.": "Il tuo Agent riceve esattamente ciò che approvi qui.",
     "Your request": "La tua richiesta",
-    "Optional details": "Dettagli facoltativi"
+    "Optional details": "Dettagli facoltativi",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Pronto, ma è stato trovato poco testo. Aggiungi uno screenshot con Risorse e scrivi le informazioni che ti servono."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -1487,6 +1496,7 @@
     "Who is it for?": "Kimin için?",
     "Your agent gets exactly what you approve here.": "Agent’ınız tam olarak burada onayladığınızı alır.",
     "Your request": "İsteğiniz",
-    "Optional details": "İsteğe bağlı ayrıntılar"
+    "Optional details": "İsteğe bağlı ayrıntılar",
+    "Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.": "Hazır, ancak çok az metin bulundu. Medya ile bir ekran görüntüsü ekleyin ve gereken bilgileri yazın."
   }
 }

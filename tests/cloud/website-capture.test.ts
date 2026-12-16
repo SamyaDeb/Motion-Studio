@@ -138,6 +138,25 @@ describe('Website capture — in a real browser', { skip: !browserPath && 'Needs
     assert.ok((await sharp(path.join(run, 'logo.png')).stats()).channels[0].mean > 200);
   });
 
+  it('reads what a script-drawn page says about itself, without running it, and says when there was little', async () => {
+    const data = { '@context': 'https://schema.org', '@graph': [{ '@type': 'Organization', name: 'Tidepool', slogan: 'Swim before work', description: 'A sunrise swimming club.' },
+      { '@type': ['Product'], name: 'Season pass', description: 'Every weekday.' }, { '@type': 'Person', name: 'NOT USED' }] };
+    const shell = (extra = '') => `<!doctype html><title>App</title>${extra}<noscript><p>You need to enable JavaScript to run this app, please.</p></noscript><div id="root"></div><script>document.title='SCRIPT RAN'</script>`;
+    pages = { '/': { headers: { 'content-type': 'text/html' }, body: shell(`<script type="application/ld+json">${JSON.stringify(data)}</script><script type="application/ld+json">{broken</script>`) } };
+    const result = await capture('https://fixture.test/');
+    assert.equal(result.limited, true);
+    assert.deepEqual(result.facts.filter(fact => fact.text && fact.kind !== 'font').map(fact => [fact.kind, fact.text]),
+      [['name', 'Tidepool'], ['headline', 'Swim before work'], ['summary', 'A sunrise swimming club.'], ['detail', 'Season pass: Every weekday.']]);
+
+    pages = { '/': { headers: { 'content-type': 'text/html' }, body: shell() } };
+    const empty = await capture('https://fixture.test/');
+    assert.equal(empty.limited, true);
+    assert.deepEqual(empty.facts.filter(fact => fact.text && fact.kind !== 'font').map(fact => fact.text), ['App'], 'the JavaScript notice is not a fact');
+
+    pages = { '/': html(`<h1>Long page</h1><p>${'This page has plenty of ordinary text to read. '.repeat(6)}</p>`) };
+    assert.equal((await capture('https://fixture.test/')).limited, false);
+  });
+
   it('gives a hostile page no way out', async () => {
     const away = `http://127.0.0.1:${victimPort}`;
     dns['inside.fixture.test'] = ['192.168.1.1'];

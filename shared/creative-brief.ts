@@ -101,6 +101,8 @@ export interface BriefAnalysisResult {
   facts: { id: string; kind: BriefFactKind; text: string }[];
   observations: { id: string; trait: BriefTrait; text: string; frames: number[]; certainty: BriefCertainty }[];
   images: BriefAnalysisImage[];
+  /** The page showed very little text. Often it is drawn by scripts, which never run here. */
+  limited?: boolean;
 }
 export interface BriefAnalysisView {
   id: string; inputId: string; kind: 'reference' | 'website'; status: BriefAnalysisStatus; error: BriefAnalysisError | null;

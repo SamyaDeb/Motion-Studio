@@ -18,7 +18,7 @@ export interface CaptureDeps {
   dial?: BrandDial;
   limits?: Partial<Record<keyof typeof WEBSITE_LIMITS, number>>;
 }
-export interface RawCapture { url: string; facts: { kind: BriefFactKind; text: string }[]; logo: boolean; blocked: number }
+export interface RawCapture { url: string; facts: { kind: BriefFactKind; text: string }[]; logo: boolean; blocked: number; limited?: boolean }
 
 /** Runs in the page. Page scripts are off, so this reads the document exactly as it was downloaded and laid out. */
 function readPage(limit: number) {
@@ -29,7 +29,28 @@ function readPage(limit: number) {
     if (box.width < 4 || box.height < 4 || box.right <= 0 || box.left >= innerWidth || box.bottom + scrollY <= 0) return false;
     return (element as HTMLElement).checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   };
-  const texts = (selector: string) => [...document.querySelectorAll(selector)].filter(visible).map(element => clean((element as HTMLElement).innerText));
+  // "Turn on JavaScript" is about this reader, not about the site.
+  const notice = /\b(?:enable|turn on|activate)\b.{0,40}\bjavascript\b|\bjavascript\b.{0,20}\b(?:to be enabled|is (?:required|disabled|turned off|not enabled))\b/i;
+  const texts = (selector: string) => [...document.querySelectorAll(selector)].filter(visible).map(element => clean((element as HTMLElement).innerText)).filter(text => !notice.test(text));
+  /** What the site says about itself to search engines. It is in the HTML as data, so nothing runs. */
+  const described: { name: string; description: string; slogan: string; product: boolean }[] = [];
+  const collect = (value: unknown, depth: number) => {
+    if (!value || typeof value !== 'object' || depth > 4 || described.length >= 20) return;
+    if (Array.isArray(value)) { for (const item of value.slice(0, 20)) collect(item, depth + 1); return; }
+    const item = value as Record<string, unknown>;
+    const types = [item['@type']].flat().filter(type => typeof type === 'string').join(' ');
+    const text = (key: string) => typeof item[key] === 'string' ? clean(item[key]) : '';
+    if (/Organization|Corporation|Business|Brand|Product|WebSite|Application|Service|Store|Restaurant/.test(types)) {
+      described.push({ name: text('name'), description: text('description'), slogan: text('slogan'), product: /Product|Application|Service/.test(types) });
+    }
+    collect(item['@graph'], depth + 1);
+    collect(item.mainEntity, depth + 1);
+  };
+  for (const script of [...document.querySelectorAll('script[type="application/ld+json"]')].slice(0, 10)) {
+    const source = script.textContent ?? '';
+    if (source.length <= 200_000) try { collect(JSON.parse(source), 0); } catch { /* Not valid data. */ }
+  }
+  const says = (key: 'name' | 'description' | 'slogan') => described.find(item => item[key])?.[key] ?? '';
   const font = (selector: string) => {
     const element = document.querySelector(selector);
     return element ? clean(getComputedStyle(element).fontFamily.split(',')[0].replace(/["']/g, '')) : '';
@@ -37,13 +58,17 @@ function readPage(limit: number) {
   const logo = [...document.querySelectorAll('header img, header svg, nav img, nav svg, a[href="/"] img, a[href="/"] svg, img[class*="logo" i], img[alt*="logo" i], img[src*="logo" i], svg[class*="logo" i]')]
     .find(element => { const box = element.getBoundingClientRect(); return visible(element) && box.width >= 16 && box.height >= 12 && box.width <= 800 && box.height <= 400 && box.top < innerHeight; });
   logo?.setAttribute('data-om-logo', '');
-  return [
-    { kind: 'name', text: meta('og:site_name') || clean(document.title.split(/[|–—·]/)[0]) },
-    ...texts('h1').slice(0, 1).map(text => ({ kind: 'headline', text })),
-    { kind: 'summary', text: meta('description') || meta('og:description') || texts('p').find(text => text.length > 40) || '' },
+  const headline = texts('h1')[0] || says('slogan');
+  const shown = clean(document.body?.innerText).split(/(?<=[.!?])\s/).filter(text => !notice.test(text)).join(' ');
+  const facts = [
+    { kind: 'name', text: meta('og:site_name') || says('name') || clean(document.title.split(/[|–—·]/)[0]) },
+    { kind: 'headline', text: headline },
+    { kind: 'summary', text: meta('description') || meta('og:description') || says('description') || texts('p').find(text => text.length > 40) || '' },
     ...texts('h2, h3').slice(0, limit).map(text => ({ kind: 'detail', text })),
+    ...described.filter(item => item.product && item.name).slice(0, 3).map(item => ({ kind: 'detail', text: item.description ? `${item.name}: ${item.description}` : item.name })),
     ...[...new Set([font('h1'), font('body')])].filter(name => !/^(?:system-ui|-apple-system|blinkmacsystemfont|(?:ui-)?(?:sans-)?serif|(?:ui-)?monospace)$/i.test(name)).map(text => ({ kind: 'font', text })),
   ];
+  return { facts, limited: shown.length < 120 };
 }
 
 /**
@@ -135,7 +160,7 @@ export async function captureWebsite(raw: string, directory: string, browserPath
     })().catch(async () => { blocked++; if (!request.isInterceptResolutionHandled()) await request.abort().catch(() => {}); }));
     await tab.goto(page.url, { waitUntil: 'domcontentloaded', timeout: limits.timeoutMs });
     await tab.waitForNetworkIdle({ idleTime: 500, timeout: 6_000 }).catch(() => {});
-    const facts = await tab.evaluate(readPage, limits.headings) as RawCapture['facts'];
+    const { facts, limited } = await tab.evaluate(readPage, limits.headings) as Pick<RawCapture, 'facts' | 'limited'>;
     await writeFile(path.join(directory, 'website.png'), await tab.screenshot({ type: 'png' }));
     const logo = await tab.$('[data-om-logo]');
     let hasLogo = false;
@@ -143,7 +168,7 @@ export async function captureWebsite(raw: string, directory: string, browserPath
       try { await writeFile(path.join(directory, 'logo.png'), await logo.screenshot({ type: 'png', omitBackground: true })); hasLogo = true; } catch { /* Not drawable. */ }
     }
     signal.throwIfAborted();
-    return { url: page.url, facts, logo: hasLogo, blocked };
+    return { url: page.url, facts, logo: hasLogo, blocked, limited };
   } catch (error) {
     if (limit.aborted) throw new BriefCheckError('TIMED_OUT');
     throw error;
@@ -167,7 +192,7 @@ export async function runWebsiteCapture(url: string, workDir: string, browserPat
   if ((await stat(file).catch(() => null))?.size! > 256 * 1024) throw new BriefCheckError('TOO_LARGE');
   const written = JSON.parse(await readFile(file, 'utf8').catch(() => '{}')) as Partial<RawCapture> & { error?: BriefAnalysisError };
   if (code !== 0 || written.error) throw new BriefCheckError(BRIEF_ANALYSIS_ERRORS.find(known => known === written.error) ?? 'SERVER_ERROR');
-  const output: CheckOutput = { images: [], result: { url: brandWebsite(written.url), facts: [], observations: [], images: [] } };
+  const output: CheckOutput = { images: [], result: { url: brandWebsite(written.url), facts: [], observations: [], images: [], ...(written.limited === true && { limited: true }) } };
   for (const [name, kind] of [['website.png', 'screenshot'], ['logo.png', 'logo']] as const) {
     const source = path.join(directory, name);
     const size = (await stat(source).catch(() => null))?.size;

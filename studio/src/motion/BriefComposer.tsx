@@ -60,7 +60,9 @@ function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unk
       const failed = check?.status === 'failed';
       const status = !needsCheck(input) || check?.status === 'ready' ? 'Ready' : !check ? 'Not checked yet' : check.status === 'cancelled' ? 'Stopped'
         : failed ? CHECK_ERRORS[check.error ?? 'SERVER_ERROR'] : input.role === 'website' ? 'Reading the website…' : 'Looking at the video…';
-      return <Row key={input.id} icon={ICONS[input.role]} name={input.name} failed={failed} status={t(status)}
+      const limited = check?.status === 'ready' && check.result?.limited;
+      return <Row key={input.id} icon={ICONS[input.role]} name={input.name} failed={failed}
+        status={t(limited ? 'Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.' : status)}
         role={input.role in IMAGE_ROLES
           ? <Select className="om-brief-role" label={t('Use {name} as', { name: input.name })} value={input.role} options={Object.entries(IMAGE_ROLES).map(([value, label]) => ({ value, label: t(label) }))}
               onCommit={role => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, role: role as BriefInput['role'] } : item) }))} />
