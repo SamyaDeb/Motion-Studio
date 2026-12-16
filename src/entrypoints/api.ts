@@ -179,7 +179,7 @@ import { createAgentRunProjects } from '../services/agent-runs/projects.ts';
 import { AgentRunService, type AgentRunServiceDeps } from '../services/agent-runs/service.ts';
 import { createAgentRunStore, type AgentRunStore } from '../services/agent-runs/store.ts';
 import { brandWebsite } from '../../gateway/brand-network.ts';
-import { createBriefProjects } from '../services/briefs/projects.ts';
+import { createBriefProjects, startTemplates } from '../services/briefs/projects.ts';
 import { BriefService } from '../services/briefs/service.ts';
 import { createBriefStore, type BriefStore } from '../services/briefs/store.ts';
 import { createMemoryService, type MemoryService } from '../services/memory-service.ts';
@@ -2466,6 +2466,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       // One attempt: the person decides whether to try a failed check again.
       await queues.enqueueMediaIngest(kind === 'reference' ? 'analyze_reference' : 'capture_website', payload, { attempts: 1 });
     },
+    templates: () => startTemplates(catalog),
     websiteCapture: config.WEBSITE_CAPTURE,
     normalizeUrl: raw => validatePublicImportUrl(brandWebsite(raw)),
     logger,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BRIEF_DOCUMENTS, BRIEF_FONTS, BRIEF_ROLE_RULES, emptyBrief, mergeAnalysis, readDocument, removeInput,
-  type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief, type OpenBrief,
+  type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief, type OpenBrief, type StartTemplate,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
 import { uploadLibraryAsset } from './assetClient';
@@ -17,6 +17,8 @@ interface Local {
   /** Names the project request, so repeating it after a lost answer cannot create a second project. */
   requestId: string;
   projectId: string | null;
+  /** The template its project will be a copy of. Null starts from an empty film. Decided before there is a project. */
+  templateId: string | null;
   versionId: string | null;
   revision: number;
   brief: CreativeBrief;
@@ -24,7 +26,7 @@ interface Local {
 }
 export interface Upload { id: string; name: string; role: FileRole; file: File; status: 'uploading' | 'failed'; reason?: AssetUploadReason }
 
-const fresh = (): Local => ({ requestId: crypto.randomUUID(), projectId: null, versionId: null, revision: 0, brief: emptyBrief(), dirty: false });
+const fresh = (): Local => ({ requestId: crypto.randomUUID(), projectId: null, templateId: null, versionId: null, revision: 0, brief: emptyBrief(), dirty: false });
 function stored(): Local {
   try {
     const saved = JSON.parse(localStorage.getItem(STORED) ?? 'null') as Partial<Local> | null;
@@ -83,6 +85,7 @@ export function useBrief() {
   const [saveFailed, setSaveFailed] = useState(false);
   /** Other requests without a film, saved on the server, so any browser can continue them. */
   const [unfinished, setUnfinished] = useState<OpenBrief[]>([]);
+  const [templates, setTemplates] = useState<StartTemplate[]>([]);
   const now = useRef(local);
   const queue = useRef<Promise<unknown>>(Promise.resolve());
   const uploadsNow = useRef<Upload[]>([]);
@@ -118,8 +121,8 @@ export function useBrief() {
 
   /** The project is gone or in the trash. Keep what was typed for a new one; its fonts, website and video checks went with it. */
   const detach = useCallback(() => {
-    const { brief } = now.current;
-    put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.filter(input => input.role !== 'font').map(({ analysisId: _, ...input }) => input),
+    const { brief: { template, ...brief } } = now.current;
+    put({ ...fresh(), templateId: template?.id ?? null, dirty: true, brief: { ...brief, inputs: brief.inputs.filter(input => input.role !== 'font').map(({ analysisId: _, ...input }) => input),
       websiteFacts: brief.websiteFacts.filter(fact => fact.provenance.source === 'user'), referenceObservations: [] } });
     setChecks([]); setApproved(null);
   }, [put]);
@@ -136,8 +139,13 @@ export function useBrief() {
   const save = useCallback((): Promise<void> => {
     const work = async (retry = true): Promise<void> => {
       if (!now.current.projectId) {
+        const { templateId } = now.current;
         const title = now.current.brief.prompt.replace(/\s+/g, ' ').trim().slice(0, 60) || 'New film';
-        const project = await send<{ projectId: string; versionId: string }>('/projects', { title, projectType: 'natural_language', requestId: `brief-${now.current.requestId}` });
+        const project = await send<{ projectId: string; versionId: string }>('/projects', {
+          title, ...templateId ? { projectType: 'template', templateId } : { projectType: 'natural_language' },
+          // A different start is a different project, even when the answer to an earlier request was lost.
+          requestId: `brief-${now.current.requestId}${templateId ? `-${templateId}` : ''}`,
+        });
         put({ ...now.current, projectId: project.projectId, versionId: project.versionId, revision: 0, dirty: true });
       }
       if (!now.current.dirty) return;
@@ -261,6 +269,9 @@ export function useBrief() {
   }, []);
   useEffect(() => { void listUnfinished().catch(() => {}); }, [listUnfinished, local.projectId]);
 
+  useEffect(() => { void motionApi<{ templates: StartTemplate[] }>('/briefs/templates').then(view => setTemplates(view.templates ?? [])).catch(() => {}); }, []);
+  const startFrom = useCallback((templateId: string | null) => { if (!now.current.projectId) put({ ...now.current, templateId }); }, [put]);
+
   /** Switch to another unfinished request. What is here is saved first, so nothing typed is lost. */
   const open = useCallback(async (projectId: string) => {
     if (now.current.dirty && (now.current.projectId || now.current.brief.prompt.trim())) await save();
@@ -284,9 +295,9 @@ export function useBrief() {
 
   const isApproved = !local.dirty && Boolean(approved) && approved!.revision === local.revision;
   return useMemo(() => ({
-    brief: local.brief, projectId: local.projectId, versionId: local.versionId, checks, uploads, other, saveFailed, isApproved,
+    brief: local.brief, projectId: local.projectId, templateId: local.templateId, templates, startFrom, versionId: local.versionId, checks, uploads, other, saveFailed, isApproved,
     unfinished: unfinished.filter(item => item.projectId !== local.projectId), open, canDiscard, discard,
     update, save, check, cancelCheck, upload, remove, approve, resolve, reset,
-  }), [local, checks, uploads, other, saveFailed, isApproved, unfinished, open, canDiscard, discard, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
+  }), [local, templates, startFrom, checks, uploads, other, saveFailed, isApproved, unfinished, open, canDiscard, discard, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
 }
 export type BriefController = ReturnType<typeof useBrief>;

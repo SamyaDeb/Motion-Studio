@@ -3,6 +3,7 @@ import {
   BRIEF_DOCUMENTS, BRIEF_FACT_KINDS, BRIEF_FONT_PATH, BRIEF_FONTS, BRIEF_INPUT_ROLES, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, BRIEF_SCHEMA_VERSION, BRIEF_TRAITS,
   MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES, isPlainText, type BriefAnalysisView, type BriefProvenance, type CreativeBrief,
 } from '../../../shared/creative-brief.ts';
+import { FILM_STYLES } from '../../../shared/film-styles.ts';
 import { CloudError } from '../../contracts/errors.ts';
 
 const L = BRIEF_LIMITS;
@@ -23,6 +24,9 @@ const schema = z.strictObject({
   durationSec: z.number().min(1).max(300).nullable(),
   aspectRatio: z.enum(BRIEF_RATIOS).nullable(),
   styleTags: z.array(string(L.tag)).max(L.tags),
+  /** Accepted so a draft can be sent back as it was received. The server reads the real one from the project. */
+  template: z.object({ id: string(200), title: string(200) }).optional(),
+  styleId: z.enum(FILM_STYLES.map(style => style.id)).optional(),
   pace: z.enum(BRIEF_PACES),
   inputs: z.array(z.object({
     id: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),

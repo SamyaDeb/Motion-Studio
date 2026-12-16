@@ -47,6 +47,7 @@ export function createBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
 export function createOpenBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>();
   app.use('/*', browserOnly);
+  app.get('/templates', async c => c.json({ templates: await briefs.templates() }));
   app.get('/', async c => c.json({ briefs: await briefs.open(getAuthContext(c)) }));
   return app;
 }

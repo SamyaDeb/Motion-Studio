@@ -5,6 +5,7 @@ import {
   BRIEF_DOCUMENTS, BRIEF_FONTS, BRIEF_LIMITS, BRIEF_PACES, BRIEF_RATIOS, BRIEF_ROLE_RULES, MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES,
   type BriefAnalysisError, type BriefAnalysisView, type BriefInput, type BriefTrait, type CreativeBrief,
 } from '../../../shared/creative-brief';
+import { FILM_STYLES, type FilmStyleId } from '../../../shared/film-styles';
 import { Checkbox } from '../components/ui/Checkbox';
 import { Select } from '../components/ui/Select';
 import { useI18n } from '../i18n/I18n';
@@ -82,6 +83,20 @@ function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unk
       {removeButton(upload.id, upload.name)}
     </Row>)}
   </ul>;
+}
+
+const EMPTY = 'empty';
+/** Choosable until the request has a project. After that the project is already a copy of the template, or not. */
+export function StartFrom({ brief }: { brief: BriefController }) {
+  const { t } = useI18n();
+  const { template } = brief.brief;
+  if (template) return <p className="om-muted">{t('Starts from the template {name}. Its credits stay with your film.', { name: template.title })}</p>;
+  if (brief.templates.length === 0 || (brief.projectId && !brief.templateId)) return null;
+  return <div className="om-brief-field om-brief-choice"><span>{t('Start from')}</span>
+    <Select label={t('Start from')} value={brief.templateId ?? EMPTY} disabled={Boolean(brief.projectId)} onCommit={id => brief.startFrom(id === EMPTY ? null : id)}
+      options={[{ value: EMPTY, label: t('An empty film') }, ...brief.templates.map(item => ({ value: item.id, label: item.title, description: item.durationSec ? t('Editable template, {seconds} s', { seconds: Math.round(item.durationSec) }) : t('Editable template') }))]} />
+    {brief.templateId && <span className="om-muted">{t('Your agent changes a copy. Ask it to replace the sample words and logos.')}</span>}
+  </div>;
 }
 
 export function Sources({ brief, websiteCapture, onFail }: { brief: BriefController; websiteCapture: boolean; onFail: (error: unknown) => void }) {
@@ -178,6 +193,12 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
   const documents = value.inputs.filter(input => input.role === 'document');
   return <>
     <Field label="Your request" rows={4} value={value.prompt} max={BRIEF_LIMITS.prompt} onChange={prompt => set({ prompt })} />
+    <StartFrom brief={brief} />
+    <div className="om-brief-field om-brief-choice"><span>{t('Style')}</span>
+      <Select label={t('Style')} value={value.styleId ?? EMPTY} onCommit={id => set({ styleId: id === EMPTY ? undefined : id as FilmStyleId })}
+        options={[{ value: EMPTY, label: t('Let the agent choose') }, ...FILM_STYLES.map(style => ({ value: style.id, label: t(style.name), description: t(style.description) }))]} />
+      {value.styleId && <span className="om-muted">{t('This is a written guide for your agent, not a ready template. Your request comes first, and the style comes before remembered preferences.')}</span>}
+    </div>
     <section className="om-brief-section" aria-label={t('Facts')}>
       <h4 className="om-subtitle">{t('Facts')}</h4>
       {value.websiteFacts.length > 0 && <ul className="om-brief-list">{value.websiteFacts.map(fact => <li key={fact.id} className="om-brief-fact">

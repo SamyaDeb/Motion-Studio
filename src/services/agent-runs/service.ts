@@ -6,6 +6,7 @@ import {
 } from '../../../shared/agent-runs.ts';
 import { claudeCodeBrief, emptyBrief, isPlainText, type ApprovedBrief, type CreativeBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { filmRoute } from '../../../shared/film-route.ts';
+import type { FilmStyle } from '../../../shared/film-styles.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
@@ -14,6 +15,7 @@ import type { Logger } from '../../infra/logger.ts';
 import type { HandoffView } from '../../../shared/memory.ts';
 import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
+import { loadStyle } from '../briefs/styles.ts';
 import { routeGuides, withOpened } from './guides.ts';
 import { runInstructions } from './prompt.ts';
 import type { AgentRunRow, AgentRunStore } from './store.ts';
@@ -23,8 +25,8 @@ export interface AgentRunProject { projectId: string; versionId: string; revisio
 /** The existing project services, reduced to what a run needs. */
 export interface AgentRunProjects {
   current(auth: AuthContext, projectId: string): Promise<AgentRunProject>;
-  /** True when the current project can be rendered. */
-  validate(auth: AuthContext, projectId: string): Promise<boolean>;
+  /** What would stop the current project from playing or exporting. Empty for a good film. */
+  faults(auth: AuthContext, projectId: string): Promise<string[]>;
   restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
 }
 
@@ -60,6 +62,9 @@ interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): v
 interface LiveRun {
   readonly row: AgentRunRow;
   readonly brief: CreativeBrief;
+  readonly style: FilmStyle | null;
+  /** Faults its template came with. Two built-in templates have some and still play and export. */
+  knownFaults: string[];
   readonly auth: AuthContext;
   state: AgentRunState;
   seq: number;
@@ -197,7 +202,8 @@ export class AgentRunService {
     if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
     const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
     const route = filmRoute(brief, input.change !== null);
-    const guides = await routeGuides(route);
+    const style = route === 'change' || !brief.styleId ? null : await loadStyle(brief.styleId);
+    const guides = [...await routeGuides(route), ...style ? [{ id: `library/skills/${style.id}`, version: style.version, named: true, opened: true }] : []];
     // Read after the brief's files are in place, so undoing a run keeps them.
     const base = await this.deps.projects.current(auth, input.projectId);
     const row = await this.deps.store.create({
@@ -210,7 +216,7 @@ export class AgentRunService {
       if (duplicate) return view(this.owned(duplicate, auth));
       throw this.busy();
     }
-    const run = this.track(row, 0, brief);
+    const run = this.track(row, 0, brief, style);
     run.done = this.execute(run).catch(error => {
       this.deps.logger.error('Agent run could not be settled', { runId: row.id, error });
     }).finally(() => { this.live.delete(row.id); });
@@ -227,6 +233,7 @@ export class AgentRunService {
     const { status, recalled } = input.memory
       ? await this.deps.memory.recall({ userId: auth.userId, cue: input.change ?? approved.brief.prompt }) : { status: 'off' as const, recalled: [] };
     const text = claudeCodeBrief(input.projectId, approved, {
+      style: input.change === null && approved.brief.styleId ? await loadStyle(approved.brief.styleId) : null,
       change: input.change, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
     });
     return { text, route: filmRoute(approved.brief, input.change !== null), memory: status, recalled };
@@ -315,9 +322,9 @@ export class AgentRunService {
     return () => { stopped = true; clearTimeout(timer); };
   }
 
-  private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief()): LiveRun {
+  private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief(), style: FilmStyle | null = null): LiveRun {
     const run: LiveRun = {
-      row, brief, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
+      row, brief, style, knownFaults: [], state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
       approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
@@ -417,8 +424,9 @@ export class AgentRunService {
     let outcome: AgentRunOutcome;
     try {
       await this.move(run, 'running');
+      if (run.brief.template) run.knownFaults = await this.deps.projects.faults(run.auth, row.projectId);
       const recalled = await this.recall(run);
-      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest, recalled });
+      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest, style: run.style, recalled });
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
@@ -445,6 +453,11 @@ export class AgentRunService {
     await this.settleCompleted(run);
   }
 
+  /** Faults this run is responsible for. A template's own are not, but a run may not add any. */
+  private async newFaults(run: LiveRun): Promise<string[]> {
+    return (await this.deps.projects.faults(run.auth, run.row.projectId)).filter(fault => !run.knownFaults.includes(fault));
+  }
+
   private async settleCompleted(run: LiveRun): Promise<void> {
     await this.move(run, 'validating');
     let problem: AgentRunError | null = null;
@@ -456,7 +469,7 @@ export class AgentRunService {
         // Somebody saved while the run worked, so its own save was refused as out of date.
         problem = run.denied ? 'SAVE_DENIED' : !mine && others && others.versionId !== run.row.baseVersionId ? 'PROJECT_CHANGED' : 'NO_CHANGES';
       }
-      else if (!await this.deps.projects.validate(run.auth, run.row.projectId)) problem = 'INVALID_RESULT';
+      else if ((await this.newFaults(run)).length > 0) problem = 'INVALID_RESULT';
     } catch (error) {
       this.deps.logger.error('Agent run result could not be checked', { runId: run.row.id, error });
       problem = 'SERVER_ERROR';

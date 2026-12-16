@@ -11,20 +11,21 @@ import type { AgentRunProjects } from './service.ts';
 /** The linter reports these as errors, but the film plays and exports: one is about timeline rows, the other about how smooth slow text motion looks. */
 const ADVICE = new Set(['nested_structure_needs_subcomposition', 'gsap_non_transform_motion']);
 
-/** Would this film play and export? The linter does not report missing scripts, which stop an export. */
-export async function isPlayableFilm(project: VirtualProjectReader): Promise<boolean> {
+/** What would stop this film from playing or exporting. The linter does not report missing scripts, which stop an export. */
+export async function filmFaults(project: VirtualProjectReader): Promise<string[]> {
   const { findings } = await lintProjectInMemory(project);
-  if (findings.some(finding => finding.severity === 'error' && !ADVICE.has(finding.code))) return false;
-  return project.listFiles().filter(file => file.path.endsWith('.html')).every(({ path: file }) => {
+  const faults = findings.filter(finding => finding.severity === 'error' && !ADVICE.has(finding.code)).map(finding => `${finding.code} ${finding.file ?? ''}`.trim());
+  for (const { path: file } of project.listFiles().filter(file => file.path.endsWith('.html'))) {
     const html = (project.readText(file) ?? '').replace(/<!--[\s\S]*?-->/g, '');
-    return [...html.matchAll(/<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)].every(match => {
+    for (const match of html.matchAll(/<script\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi)) {
       const src = (match[1] ?? match[2] ?? match[3]).trim();
-      if (/^(?:https?:)?\/\//i.test(src) || /^data:/i.test(src)) return true;
+      if (/^(?:https?:)?\/\//i.test(src) || /^data:/i.test(src)) continue;
       const target = src.replace(/[?#].*$/, '');
       // Compositions may reference files from their own folder or from the project root.
-      return [path.posix.join(path.posix.dirname(file), target), path.posix.normalize(target)].some(name => project.exists(name));
-    });
-  });
+      if (![path.posix.join(path.posix.dirname(file), target), path.posix.normalize(target)].some(name => project.exists(name))) faults.push(`missing_script ${file} ${target}`);
+    }
+  }
+  return [...new Set(faults)];
 }
 
 export function createAgentRunProjects(deps: {
@@ -41,8 +42,8 @@ export function createAgentRunProjects(deps: {
   };
   return {
     current,
-    async validate(auth, projectId) {
-      return isPlayableFilm(await deps.files.loadVirtualProject(auth, projectId));
+    async faults(auth, projectId) {
+      return filmFaults(await deps.files.loadVirtualProject(auth, projectId));
     },
     async restore(auth, projectId, { targetVersionId, expected, requestId }) {
       await deps.history.restoreVersion(auth, projectId, {

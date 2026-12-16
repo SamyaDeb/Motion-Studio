@@ -2,7 +2,7 @@ import path from 'node:path';
 import type { AgentInputItem } from '../../../shared/agent-runs.ts';
 import {
   BRIEF_FONTS, BRIEF_ROLE_RULES, briefSections, briefText, emptyBrief, type RunRequest,
-  type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief, type OpenBrief,
+  type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief, type OpenBrief, type StartTemplate,
 } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import { MAX_FILM_DECISIONS, memorySentence, type FilmDecisionView } from '../../../shared/memory.ts';
@@ -22,6 +22,8 @@ export interface BriefProjects {
   asset(auth: AuthContext, assetId: string, versionId: string): Promise<BriefAsset | null>;
   /** Copy a library version into the project unless the same bytes are already there. Returns its project path. */
   attach(auth: AuthContext, projectId: string, input: { assetId: string; versionId: string; name: string }): Promise<string>;
+  /** The editable template this project is a copy of. Null for any other project. */
+  template(auth: AuthContext, projectId: string): Promise<{ id: string; title: string } | null>;
   /** A file already in the project, as the server measured it. */
   file(auth: AuthContext, projectId: string, path: string): Promise<{ mimeType: string; sizeBytes: number } | null>;
   /** Into the trash, where the person can restore it. Never a permanent deletion. */
@@ -35,6 +37,8 @@ export interface BriefServiceDeps {
   readonly store: BriefStore;
   readonly projects: BriefProjects;
   readonly enqueue: (kind: 'reference' | 'website', payload: { jobId: string; workspaceId: string }) => Promise<void>;
+  /** The templates a film may start from: every file is there and the project can be edited. */
+  readonly templates: () => Promise<StartTemplate[]>;
   readonly websiteCapture: boolean;
   readonly normalizeUrl: (raw: string) => string;
   readonly logger: Pick<Logger, 'warn' | 'error'>;
@@ -74,7 +78,7 @@ export class BriefService {
     await this.deps.projects.assertAccess(auth, projectId);
     const project = key(auth, projectId);
     const [row, approved, analyses] = await Promise.all([this.deps.store.get(project), this.deps.store.approved(project), this.analyses(project)]);
-    return { projectId, revision: row?.revision ?? 0, draft: row?.draft ?? emptyBrief(), approved: approved && approvedView(approved), analyses };
+    return { projectId, revision: row?.revision ?? 0, draft: row?.draft ?? await this.withTemplate(auth, projectId, emptyBrief()), approved: approved && approvedView(approved), analyses };
   }
 
   /** The approved copy only. A draft, or the fact that it contains something, is never shown to an agent in detail. */
@@ -139,7 +143,7 @@ export class BriefService {
     }
     const project = key(auth, projectId);
     const analyses = await this.analyses(project);
-    const draft = parseBrief(brief, analyses);
+    const draft = await this.withTemplate(auth, projectId, parseBrief(brief, analyses));
     const saved = await this.deps.store.save(project, baseRevision as number, draft);
     if (saved === null) throw conflict('This brief was changed somewhere else.', { currentRevision: (await this.deps.store.get(project))?.revision ?? 0 });
     // A check whose input is gone must not keep working.
@@ -150,6 +154,14 @@ export class BriefService {
     }
     return this.view(auth, projectId);
   }
+
+  /** The project itself says what it started from. What the browser sent about it is not used. */
+  private async withTemplate(auth: AuthContext, projectId: string, { template: _sent, ...brief }: CreativeBrief): Promise<CreativeBrief> {
+    const template = await this.deps.projects.template(auth, projectId);
+    return template ? { ...brief, template } : brief;
+  }
+
+  templates(): Promise<StartTemplate[]> { return this.deps.templates(); }
 
   private async current(auth: AuthContext, projectId: string, revision: unknown): Promise<CreativeBrief> {
     await this.deps.projects.assertAccess(auth, projectId);

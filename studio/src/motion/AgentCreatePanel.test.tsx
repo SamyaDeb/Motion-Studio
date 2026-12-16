@@ -55,6 +55,12 @@ const type = (value: string, field: HTMLInputElement | HTMLTextAreaElement = hos
   field.dispatchEvent(new Event('input', { bubbles: true }));
 });
 
+const choose = async (label: string, option: string) => {
+  const trigger = host.querySelector<HTMLElement>(`[role="combobox"][aria-label="${label}"]`)!;
+  await act(async () => { trigger.focus(); trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); trigger.click(); await settle(); });
+  const item = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(node => node.textContent?.includes(option))!;
+  await act(async () => { item.dispatchEvent(new MouseEvent('mousemove', { bubbles: true })); item.click(); await settle(); });
+};
 const labelled = <T extends Element>(label: string) => host.querySelector<T>(`[aria-label="${label}"]`)!;
 const create = async () => { await click('Review'); await click('Approve and create film'); };
 const starts = () => requests.filter(item => item.method === 'POST' && item.url.endsWith('/agent-runs'));
@@ -98,6 +104,7 @@ beforeEach(() => {
       return reply(memory);
     }
     if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, route: 'original', memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
+    if (input.endsWith('/briefs/templates')) return reply({ templates: [{ id: 'nyt-graph', title: 'NYT Graph', durationSec: 15, posterUrl: null }] });
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
     if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
@@ -153,6 +160,36 @@ describe('AgentCreatePanel', () => {
     await emit({ type: 'state', state: 'running' }, { type: 'activity', activity: 'reading_project' });
     expect(host.querySelector('[aria-current="step"]')!.textContent).toContain('Looking at the project');
     expect(host.querySelectorAll('.om-agent-steps li')).toHaveLength(1);
+  });
+
+  it('copies a chosen template before anything else, and says so when it cannot', async () => {
+    await mount();
+    await type('A chart film');
+    await choose('Start from', 'NYT Graph');
+    expect(host.textContent).toContain('Your agent changes a copy.');
+    failNext = { status: 409, code: 'TEMPLATE_MEDIA_UNAVAILABLE', on: '/projects' };
+    await click('Review');
+    expect(document.body.textContent).toContain('missing some of its media, so nothing was copied');
+    failNext = { status: 409, code: 'TEMPLATE_NOT_COPYABLE', on: '/projects' };
+    await click('Review');
+    expect(document.body.textContent).toContain('a written guide, not an editable template');
+    expect(host.querySelector('textarea')!.value).toBe('A chart film');
+    await click('Review');
+    const made = requests.filter(item => item.url.endsWith('/projects'));
+    expect(made.at(-1)!.body).toMatchObject({ projectType: 'template', templateId: 'nyt-graph' });
+    expect(new Set(made.map(item => item.body!.requestId)).size).toBe(1);
+    server = { ...server, draft: { ...server.draft, template: { id: 'nyt-graph', title: 'NYT Graph' } } };
+  });
+
+  it('lets the agent choose the style unless the person does, and calls it a guide', async () => {
+    await mount();
+    await type('A film');
+    await click('Review');
+    expect(server.draft.styleId).toBeUndefined();
+    await choose('Style', 'Quiet poster');
+    expect(host.textContent).toContain('a written guide for your agent, not a ready template');
+    await click('Approve and create film');
+    expect(server.approved!.brief.styleId).toBe('openmotion-editorial-poster');
   });
 
   it('repeats the same request ID after an uncertain failure', async () => {

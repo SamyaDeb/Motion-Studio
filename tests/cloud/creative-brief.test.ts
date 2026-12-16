@@ -29,7 +29,7 @@ const referenceResult: BriefAnalysisResult = { contentHash: 'b'.repeat(64), capt
   observations: [{ id: 'o1', trait: 'pacing', text: 'About 4 s per shot', frames: [0, 4, 8], certainty: 'measured' }],
   images: [{ name: 'frame-00.jpg', kind: 'frame', timeSec: 0, width: 640, height: 360, mimeType: 'image/jpeg' }] };
 
-function service(options: { file?: { mimeType: string; sizeBytes: number } | null; asset?: BriefAsset | null; capture?: boolean; enqueue?: () => Promise<void> } = {}) {
+function service(options: { template?: { id: string; title: string }; file?: { mimeType: string; sizeBytes: number } | null; asset?: BriefAsset | null; capture?: boolean; enqueue?: () => Promise<void> } = {}) {
   const store = memoryBriefStore();
   const attached: string[] = [];
   const trashed: string[] = [];
@@ -38,11 +38,12 @@ function service(options: { file?: { mimeType: string; sizeBytes: number } | nul
     asset: async () => options.asset === undefined ? image : options.asset,
     async attach(_auth, _project, file) { attached.push(file.name); return `assets/imported/${file.assetId}.png`; },
     async trash(_auth, id) { trashed.push(id); },
+    template: async () => options.template ?? null,
     file: async () => options.file === undefined ? { mimeType: 'font/ttf', sizeBytes: 1_000 } : options.file,
     imageForAgent: async () => 'data:image/png;base64,AAAA',
     analysisImage: async () => ({ bytes: Buffer.from('frame'), mimeType: 'image/jpeg' }),
   };
-  const briefs = new BriefService({ store, projects, enqueue: options.enqueue ?? (async () => {}), websiteCapture: options.capture ?? true,
+  const briefs = new BriefService({ store, projects, enqueue: options.enqueue ?? (async () => {}), templates: async () => [], websiteCapture: options.capture ?? true,
     normalizeUrl: raw => raw, logger: { warn() {}, error() {} } });
   const save = (brief: CreativeBrief, baseRevision: number) => briefs.save(auth, projectId, { baseRevision, brief });
   const check = async (view: BriefView, inputId: string, result: BriefAnalysisResult) => {

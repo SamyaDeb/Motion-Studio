@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, exists, inArray, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, like, notExists, sql } from 'drizzle-orm';
 import type { BriefAnalysisError, BriefAnalysisResult, CreativeBrief } from '../../../shared/creative-brief.ts';
 import { ACTIVE_AGENT_RUN_STATES } from '../../../shared/agent-runs.ts';
 import type { Database } from '../../db/client.ts';
@@ -27,7 +27,7 @@ export interface BriefStore {
   approve(key: ProjectKey, revision: number, brief: CreativeBrief, userId: string): Promise<boolean>;
   approved(key: ProjectKey, revision?: number): Promise<BriefVersionRow | null>;
   hasActiveRun(key: ProjectKey): Promise<boolean>;
-  /** True once the film differs from the empty one a new project starts with. */
+  /** True once the film differs from what the project started with: an empty film, or a template. */
   hasFilm(key: ProjectKey): Promise<boolean>;
   /** Newest first: saved briefs in projects that are not in the trash, have no film yet and no run in progress. */
   open(workspaceId: string, limit: number, projectId?: string): Promise<{ projectId: string; title: string; updatedAt: Date }[]>;
@@ -42,6 +42,15 @@ export interface BriefStore {
 export function createBriefStore(db: Database): BriefStore {
   const own = (table: typeof projectBriefs | typeof projectBriefVersions | typeof briefAnalyses, key: ProjectKey) =>
     and(eq(table.projectId, key.projectId), eq(table.workspaceId, key.workspaceId));
+  /**
+   * A new project starts with an empty film, or with a template's scenes in several files. Once one of those differs
+   * from version 1, somebody made something worth keeping.
+   */
+  const changedScenes = () => db.select({ one: sql`1` }).from(projectFiles)
+    .where(and(eq(projectFiles.projectId, projects.id), like(projectFiles.path, '%.html'), notExists(
+      db.select({ one: sql`1` }).from(projectVersions).innerJoin(projectVersionFiles, eq(projectVersionFiles.versionId, projectVersions.id))
+        .where(and(eq(projectVersions.projectId, projectFiles.projectId), eq(projectVersions.versionNumber, 1),
+          eq(projectVersionFiles.path, projectFiles.path), eq(projectVersionFiles.sha256, projectFiles.sha256))))));
   return {
     decisions: (workspaceId, projectId) => db.select({ id: filmDecisions.id, text: filmDecisions.text, projectId: filmDecisions.projectId, title: projects.title })
       .from(filmDecisions).innerJoin(projects, eq(projects.id, filmDecisions.projectId))
@@ -84,25 +93,18 @@ export function createBriefStore(db: Database): BriefStore {
       return rows.length > 0;
     },
     async hasFilm(key) {
-      const [row] = await db.select({ sha256: projectFiles.sha256 }).from(projectFiles)
-        .where(and(eq(projectFiles.projectId, key.projectId), eq(projectFiles.workspaceId, key.workspaceId), eq(projectFiles.path, 'index.html'))).limit(1);
-      const [first] = await db.select({ sha256: projectVersionFiles.sha256 }).from(projectVersions)
-        .innerJoin(projectVersionFiles, and(eq(projectVersionFiles.versionId, projectVersions.id), eq(projectVersionFiles.path, 'index.html')))
-        .where(and(eq(projectVersions.projectId, key.projectId), eq(projectVersions.workspaceId, key.workspaceId), eq(projectVersions.versionNumber, 1))).limit(1);
-      return Boolean(row) && row.sha256 !== first?.sha256;
+      const rows = await db.select({ id: projects.id }).from(projects)
+        .where(and(eq(projects.id, key.projectId), eq(projects.workspaceId, key.workspaceId), exists(changedScenes()))).limit(1);
+      return rows.length > 0;
     },
     open(workspaceId, limit, projectId) {
       const activeRun = db.select({ one: sql`1` }).from(agentRuns)
         .where(and(eq(agentRuns.projectId, projects.id), inArray(agentRuns.state, [...ACTIVE_AGENT_RUN_STATES])));
-      // A new project starts with an empty film. Once that file differs, somebody made something worth keeping.
-      const untouched = db.select({ one: sql`1` }).from(projectFiles)
-        .innerJoin(projectVersions, and(eq(projectVersions.projectId, projectFiles.projectId), eq(projectVersions.versionNumber, 1)))
-        .innerJoin(projectVersionFiles, and(eq(projectVersionFiles.versionId, projectVersions.id), eq(projectVersionFiles.path, projectFiles.path), eq(projectVersionFiles.sha256, projectFiles.sha256)))
-        .where(and(eq(projectFiles.projectId, projects.id), eq(projectFiles.path, 'index.html')));
+      const film = db.select({ one: sql`1` }).from(projectFiles).where(and(eq(projectFiles.projectId, projects.id), eq(projectFiles.path, 'index.html')));
       return db.select({ projectId: projects.id, title: projects.title, updatedAt: projectBriefs.updatedAt }).from(projectBriefs)
         .innerJoin(projects, eq(projects.id, projectBriefs.projectId))
         .where(and(eq(projectBriefs.workspaceId, workspaceId), eq(projects.workspaceId, workspaceId), eq(projects.trashed, false),
-          projectId === undefined ? undefined : eq(projects.id, projectId), notExists(activeRun), exists(untouched)))
+          projectId === undefined ? undefined : eq(projects.id, projectId), notExists(activeRun), exists(film), notExists(changedScenes())))
         .orderBy(desc(projectBriefs.updatedAt)).limit(limit);
     },
     analyses: key => db.select().from(briefAnalyses).where(own(briefAnalyses, key)).orderBy(desc(briefAnalyses.createdAt)).limit(40),

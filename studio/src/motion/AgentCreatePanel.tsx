@@ -13,7 +13,7 @@ import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
-import { isBlocked, needsFontRights, ReviewBrief, Sources } from './BriefComposer';
+import { isBlocked, needsFontRights, ReviewBrief, Sources, StartFrom } from './BriefComposer';
 import { FinishedFilm, OpenFilm } from './FinishedFilm';
 import { GivenFromMemory, MemoryPanel, RememberChange } from './MemoryPanel';
 import { Toggle } from './settingsPrimitives';
@@ -194,11 +194,14 @@ export function AgentCreatePanel() {
   const blocked = unfinished || needsFontRights(brief);
   const fail = (message: string) => { toast.showToast(t(message), 'error'); };
   const explain = (error: unknown, fallback: string) => {
-    const { code, details } = error as { code?: string; details?: { problem?: BriefProblem } };
+    const { code, details } = error as { code?: string; details?: { problem?: BriefProblem | 'STYLE_MISSING' } };
     fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.'
-      : code === 'BRIEF_NOT_READY' && details?.problem ? PROBLEM_MESSAGES[details.problem]
+      : code === 'BRIEF_NOT_READY' && details?.problem && details.problem !== 'STYLE_MISSING' ? PROBLEM_MESSAGES[details.problem]
         : code === 'TOO_MANY_DOCUMENTS' ? 'Use at most two text files.'
         : code === 'TOO_MANY_FONTS' ? 'Use at most four fonts.'
+        : code === 'TEMPLATE_MEDIA_UNAVAILABLE' ? 'This template is missing some of its media, so nothing was copied. Choose another one.'
+        : code === 'TEMPLATE_NOT_COPYABLE' ? 'This is a written guide, not an editable template, so nothing was copied. Choose another one.'
+        : details?.problem === 'STYLE_MISSING' ? 'This style is not available. Choose another one.'
         : code === 'ANALYSIS_BUSY' ? 'Another check is still running. Try again when it finishes.'
           : code === 'VERSION_CONFLICT' || code === 'BRIEF_NOT_APPROVED' ? 'This request was changed in another window.' : fallback);
   };
@@ -280,6 +283,7 @@ export function AgentCreatePanel() {
       {!review && <div className="om-field"><textarea rows={4} maxLength={BRIEF_LIMITS.prompt} value={brief.brief.prompt} aria-label={t('Describe your film')} aria-describedby={hint}
         placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => { const prompt = event.target.value; brief.update(value => ({ ...value, prompt })); }} /></div>}
       {review && <ReviewBrief brief={brief} onFail={inputFailed} />}
+      {!review && <StartFrom brief={brief} />}
       <Sources brief={brief} websiteCapture={Boolean(status?.websiteCapture)} onFail={inputFailed} />
       <div className="om-agent-status" id={hint}>
         <p className={problem ? undefined : 'om-muted'} role="status">{problem ? t(PROBLEMS[problem]) : status

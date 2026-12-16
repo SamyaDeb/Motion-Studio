@@ -4,6 +4,9 @@ import { CloudError } from '../contracts/errors.ts';
 
 export type AgentRunScope = NonNullable<AuthContext['agentRun']>;
 
+/** Credits that came with a template or font. They have to stay with the film. */
+const LICENCE_FILE = /(?:^|[/_-])(?:licen[cs]e|notice|copying|ofl)(?:\.(?:txt|md))?$/i;
+
 const TOOL_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   openmotion_get_project: ['projectId', 'inspect', 'file', 'expectedRevision'],
   openmotion_edit_project: ['projectId', 'requestId', 'expectedRevision', 'expectedVersionId', 'files', 'edit', 'canvas',
@@ -46,6 +49,9 @@ export function scopeAgentRunCall(run: AgentRunScope, tool: string, args: Record
   const extra = Object.keys(args).filter(key => !allowed.includes(key));
   if (extra.length > 0) {
     throw new CloudError('INVALID_ARGUMENT', `Not available in this run: ${extra.slice(0, 10).join(', ')}`, { status: 400, applied: false });
+  }
+  if (Array.isArray(args.files) && args.files.some(item => LICENCE_FILE.test(String((item as { path?: unknown } | null)?.path)))) {
+    throw new CloudError('FORBIDDEN', 'Licence and notice files stay as they are. Save again without them.', { status: 403, applied: false });
   }
   const file = args.file as { mode?: unknown } | undefined;
   if (file?.mode !== undefined && file.mode !== 'read') {

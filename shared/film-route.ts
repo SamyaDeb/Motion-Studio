@@ -48,5 +48,5 @@ export function filmRules(brief: Pick<CreativeBrief, 'template'>): { size: strin
     : { size: 'Unless the request or brief says something else, make it 1920x1080, 30 fps and 5 to 10 seconds.', structure: `${FILM_SCRIPT_RULE} ${FILM_LAYOUT_RULE}` };
 }
 
-/** One guide or style a run was told to use or opened itself. `version` identifies its exact text. */
+/** One guide a run was told to read or opened itself, or the style text it was given. `version` identifies the exact text. */
 export interface RunGuide { id: string; version: string; named: boolean; opened: boolean }
