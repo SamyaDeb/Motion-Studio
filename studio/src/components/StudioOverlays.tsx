@@ -69,7 +69,8 @@ export const StudioOverlays = memo(function StudioOverlays({
           onClose={clearConsoleErrors}
         />
       )}
-      {domEditSession.agentModalOpen && domEditSession.domEditSelection && (
+      {/* The MVP editor has its own AI panel instead of a prompt to copy. */}
+      {!host?.mvpEditor && domEditSession.agentModalOpen && domEditSession.domEditSelection && (
         <AskAgentModal
           selectionLabel={domEditSession.domEditSelection.label}
           contextPreview={buildAgentContextPreview(domEditSession.domEditSelection, activeCompPath)}

@@ -35,6 +35,8 @@ interface StudioContextInput {
   compositionDimensions: { width: number; height: number } | null;
   /** Message from `usePreviewPersistence` when auto-save is paused. */
   domEditSaveQueuePaused: string | null;
+  /** Set while somebody else works on this project. Anything that needs the person comes first. */
+  editLock?: string | null;
   /** True when an external edit conflict to the open file is awaiting the user's decision. */
   externalFileConflict: boolean;
   /** Specific write-blocking reason from the external-change coordinator (e.g. non-conflict save failure). */
@@ -66,7 +68,7 @@ export function buildStudioContextValue(input: StudioContextInput): StudioContex
       input.externalFileBlockedReason ??
       (input.externalFileConflict
         ? "an external change to this file is waiting to be resolved"
-        : input.domEditSaveQueuePaused),
+        : input.domEditSaveQueuePaused ?? input.editLock ?? null),
     handleUndo: input.handleUndo,
     handleRedo: input.handleRedo,
     writeProjectFile: input.writeProjectFile,

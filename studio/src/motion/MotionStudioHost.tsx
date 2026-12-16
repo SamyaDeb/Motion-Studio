@@ -17,6 +17,9 @@ import { usePlayerStore } from '../player/store/playerStore';
 import { workspacePresentation } from '../../../shared/workspace-url';
 import { WorkspaceProject } from './WorkspaceProject';
 import { ProjectAgentAction } from './ProjectAgentAction';
+import { EditorAgentPanel } from './EditorAgentPanel';
+import { EditorAgentProvider } from './EditorAgentProvider';
+import { useEditLock } from '../utils/editLock';
 import { WorkspaceSaveStatus } from './WorkspaceSaveStatus';
 import {
   recordPerformanceMetric,
@@ -47,7 +50,10 @@ function hasActiveBrowserLocalRender(jobs: unknown): boolean {
 
 export function MotionEditorFrame({ children }: { children: ReactNode }) {
   const { t } = useI18n();
-  const { projectId, waitForPendingDomEditSaves, writeBlockedReason, renderQueue } = useStudioShellContext();
+  const { projectId, waitForPendingDomEditSaves, writeBlockedReason: blockedReason, renderQueue } = useStudioShellContext();
+  const editLock = useEditLock(projectId);
+  /** An agent at work is not a problem to solve: the person may still leave this project. */
+  const writeBlockedReason = blockedReason === editLock ? null : blockedReason;
   const cloudDiskless = useCloudDisklessMode();
   const historyOperation = useMotionHistoryOperation();
   const chrome = useOptionalWorkspaceChrome();
@@ -88,12 +94,12 @@ export function MotionEditorFrame({ children }: { children: ReactNode }) {
     renderQueue.isRendering && (!cloudDiskless || hasActiveBrowserLocalRender(renderQueue.jobs));
   const blocked = renderBlocksWorkspace || historyOperation.busy || Boolean(writeBlockedReason);
   useStudioAutosave({ projectId, blocked, flush: () => waitForPendingDomEditSaves({ blur: false }) });
-  const saveState = t(historyOperation.busy ? 'Updating version…' : renderQueue.isRendering ? 'Rendering…' : writeBlockedReason ? 'Needs attention' : saving ? 'Saving…' : '');
+  const saveState = t(historyOperation.busy ? 'Updating version…' : renderQueue.isRendering ? 'Rendering…' : writeBlockedReason ? 'Needs attention' : editLock ? 'Codex is working' : saving ? 'Saving…' : '');
   useEffect(() => {
     register?.({ waitForSaves: waitForPendingDomEditSaves, blocked, saveState, message: writeBlockedReason || '' });
     return () => register?.(null);
   }, [register, waitForPendingDomEditSaves, blocked, saveState, writeBlockedReason]);
-  const editor = <MediaGatewayProvider><HistoryRestoreFeedback />{children}</MediaGatewayProvider>;
+  const editor = <MediaGatewayProvider><HistoryRestoreFeedback /><EditorAgentProvider>{children}</EditorAgentProvider></MediaGatewayProvider>;
   if (chrome) return editor;
   return <WorkspaceFrame projectId={projectId} waitForSaves={waitForPendingDomEditSaves} blocked={blocked} message={writeBlockedReason || ''} saveState={saveState}>{editor}</WorkspaceFrame>;
 }
@@ -113,9 +119,10 @@ function HistoryRestoreFeedback() {
 
 function WorkspaceHistoryActions() {
   const operation = useMotionHistoryOperation();
+  const off = useEditLock(useStudioShellContext().projectId) !== null || operation.busy;
   return <div className="motion-history-actions motion-header-history-actions">
     <div className="motion-history-actions">
-      <TimelineHistoryButtons canUndo={operation.busy ? false : undefined} canRedo={operation.busy ? false : undefined} />
+      <TimelineHistoryButtons canUndo={off ? false : undefined} canRedo={off ? false : undefined} />
     </div>
     <MotionHistoryPopover />
   </div>;
@@ -135,6 +142,7 @@ const host: StudioHost = {
   previewAction: <></>,
   windowMenu: <EditorLayoutMenu />,
   projectAction: <ProjectAgentAction />,
+  panels: <EditorAgentPanel />,
   themeToggle: false,
 
   AppFrame: MotionEditorFrame,

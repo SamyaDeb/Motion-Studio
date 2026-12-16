@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   isActiveAgentRun,
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
-  MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame,
+  MAX_CHANGE_LENGTH, type FilmSelection, type FilmSelectionRef, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame,
 } from '../../../shared/agent-runs.ts';
 import { claudeCodeBrief, emptyBrief, isPlainText, type ApprovedBrief, type CreativeBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { filmRoute } from '../../../shared/film-route.ts';
@@ -30,6 +30,8 @@ export interface AgentRunProjects {
   current(auth: AuthContext, projectId: string): Promise<AgentRunProject>;
   /** What would stop the current project from playing or exporting, once per occurrence, and the fonts it names but does not have. */
   inspect(auth: AuthContext, projectId: string): Promise<FilmFindings>;
+  /** What the person selected, read from the current project. Null when it is not there. */
+  select(auth: AuthContext, projectId: string, wanted: FilmSelectionRef): Promise<FilmSelection | null>;
   /** False for a project that still holds the empty film it started with. */
   hasFilm(auth: AuthContext, projectId: string): Promise<boolean>;
   restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
@@ -111,20 +113,43 @@ const stored = ({ timeSec, shows, key, flat }: RenderedFrame): FilmFrame => ({ t
 function view(row: AgentRunRow): AgentRunView {
   return {
     id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
-    change: row.changeRequest, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, check: row.check, state: row.state, memory: row.memoryStatus,
+    change: row.changeRequest, selection: row.selection, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, check: row.check, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
 }
 
 /** `briefRevision` is null only for a change to a film that was made without a brief. */
-export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number | null; memory: boolean; change: string | null }
+export interface StartAgentRunInput {
+  requestId: string; projectId: string; briefRevision: number | null; memory: boolean; change: string | null;
+  /** The version the person was looking at. When given, nothing starts from any other one. */
+  expectedVersionId: string | null;
+  selection: FilmSelectionRef | null;
+}
+
+const sameSelection = (stored: FilmSelection | null, asked: FilmSelectionRef | null): boolean =>
+  stored?.file === asked?.file && stored?.elementId === asked?.elementId && stored?.timeSec === asked?.timeSec;
 
 function parseChange(change: unknown): string | null {
   if (change === undefined || change === null) return null;
   const text = typeof change === 'string' ? change.replace(/\r\n?/g, '\n').trim() : '';
   if (!text || text.length > MAX_CHANGE_LENGTH || !isPlainText(text)) throw invalid(`change must be 1 to ${MAX_CHANGE_LENGTH} characters of plain text.`);
   return text;
+}
+
+const SELECTION_KEYS = ['elementId', 'file', 'timeSec'];
+const isShortText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max && !/\p{Cc}/u.test(value);
+
+function parseSelection(value: unknown): FilmSelectionRef | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join() !== SELECTION_KEYS.join()) {
+    throw invalid('selection must hold exactly file, elementId and timeSec.');
+  }
+  const { file, elementId, timeSec } = value as Record<string, unknown>;
+  if (!isShortText(file, 300) || !/\.html?$/i.test(file) || /^\/|\\|(?:^|\/)\.{1,2}(?:\/|$)/.test(file)) throw invalid('selection.file must be a composition in this project.');
+  if (!isShortText(elementId, 200)) throw invalid('selection.elementId is not valid.');
+  if (typeof timeSec !== 'number' || !Number.isFinite(timeSec) || timeSec < 0 || timeSec > 86_400) throw invalid('selection.timeSec is not valid.');
+  return { file, elementId, timeSec: Math.round(timeSec * 1000) / 1000 };
 }
 
 export function parseStartAgentRun(body: unknown): StartAgentRunInput {
@@ -136,14 +161,17 @@ export function parseStartAgentRun(body: unknown): StartAgentRunInput {
 
 export function parseAgentRequest(body: unknown): Omit<StartAgentRunInput, 'requestId'> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
-  const { projectId, briefRevision, memory, change, ...extra } = body as Record<string, unknown>;
+  const { projectId, briefRevision, memory, change, expectedVersionId, selection, ...extra } = body as Record<string, unknown>;
   // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
   if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
   const wanted = parseChange(change);
   if (!(briefRevision === null && wanted !== null) && (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1)) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
-  return { projectId, briefRevision: briefRevision as number | null, memory: memory === true, change: wanted };
+  if (expectedVersionId !== undefined && expectedVersionId !== null && !isUuid(expectedVersionId)) throw invalid('expectedVersionId must be a UUID.');
+  const selected = parseSelection(selection);
+  if (selected && (wanted === null || !expectedVersionId)) throw invalid('selection needs a change and the version it was made in.');
+  return { projectId, briefRevision: briefRevision as number | null, memory: memory === true, change: wanted, expectedVersionId: expectedVersionId as string | null ?? null, selection: selected };
 }
 
 /**
@@ -221,7 +249,8 @@ export class AgentRunService {
     const existing = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
     if (existing) {
       this.owned(existing, auth);
-      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision || existing.changeRequest !== input.change) {
+      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision || existing.changeRequest !== input.change
+        || !sameSelection(existing.selection, input.selection)) {
         throw new CloudError('REQUEST_ID_CONFLICT', 'This requestId was used for a different run.', { status: 409, applied: false });
       }
       return view(existing);
@@ -236,10 +265,10 @@ export class AgentRunService {
     const style = route === 'change' || !brief.styleId ? null : await loadStyle(brief.styleId);
     const guides = [...await routeGuides(route), ...style ? [{ id: `library/skills/${style.id}`, version: style.version, named: true, opened: true }] : []];
     // Read after the brief's files are in place, so undoing a run keeps them.
-    const base = await this.deps.projects.current(auth, input.projectId);
+    const { base, selection } = await this.startingPoint(auth, input);
     const row = await this.deps.store.create({
       workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
-      briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, memoryEnabled: input.memory, route, guides, baseVersionId: base.versionId, baseRevision: base.revision,
+      briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, selection, memoryEnabled: input.memory, route, guides, baseVersionId: base.versionId, baseRevision: base.revision,
     });
     if (!row) {
       // Either a concurrent duplicate of this request, or the project is already being changed.
@@ -252,6 +281,19 @@ export class AgentRunService {
       this.deps.logger.error('Agent run could not be settled', { runId: row.id, error });
     }).finally(() => { this.live.delete(row.id); });
     return view(row);
+  }
+
+  /** The exact version a request is about, with the selected element as that version has it. */
+  private async startingPoint(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<{ base: AgentRunProject; selection: FilmSelection | null }> {
+    const base = await this.deps.projects.current(auth, input.projectId);
+    const moved = () => new CloudError('VERSION_CONFLICT', 'The film was saved again since you looked at it.', { status: 409, applied: false });
+    if (input.expectedVersionId && base.versionId !== input.expectedVersionId.toLowerCase()) throw moved();
+    if (!input.selection) return { base, selection: null };
+    const selection = await this.deps.projects.select(auth, input.projectId, input.selection);
+    // The element was read from the newest files, so they have to be that same version still.
+    if ((await this.deps.projects.current(auth, input.projectId)).versionId !== base.versionId) throw moved();
+    if (!selection) throw new CloudError('INVALID_ARGUMENT', 'The selected element is no longer in the film.', { status: 409, applied: false, details: { problem: 'SELECTION_GONE' } });
+    return { base, selection };
   }
 
   private async approvedFor(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<ApprovedBrief | null> {
@@ -269,12 +311,13 @@ export class AgentRunService {
   /** The same request, brief, decisions and memory as a run, as text for the person to paste into another agent. */
   async handoff(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<HandoffView> {
     const approved = await this.approvedFor(auth, input);
+    const { selection } = await this.startingPoint(auth, input);
     const brief = approved?.brief ?? emptyBrief();
     const { status, recalled } = input.memory
       ? await this.deps.memory.recall({ userId: auth.userId, cue: input.change ?? brief.prompt }) : { status: 'off' as const, recalled: [] };
     const text = claudeCodeBrief(input.projectId, approved, {
       style: input.change === null && brief.styleId ? await loadStyle(brief.styleId) : null,
-      change: input.change, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
+      change: input.change, selection, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
     });
     return { text, route: filmRoute(brief, input.change !== null), memory: status, recalled };
   }
@@ -417,6 +460,11 @@ export class AgentRunService {
     if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
     const repair = run.firstFilm !== null;
     if (repair && run.repair !== 'none') return false;
+    // A save by anyone else ends this run's right to save, even if it has read that newer version since.
+    const { mine, others } = await this.deps.store.versions(run.row);
+    if (others && others.versionId !== run.row.baseVersionId) return false;
+    const onVersion = mine?.versionId ?? run.row.baseVersionId;
+    if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
     if (repair) run.repair = 'denied';
     const id = randomUUID();
     let settle!: (outcome: AgentApprovalOutcome) => void;
@@ -445,7 +493,7 @@ export class AgentRunService {
       return false;
     }
     if (repair) run.repair = 'allowed';
-    this.deps.grants.allowSave(run.row.id);
+    this.deps.grants.allowSave(run.row.id, onVersion);
     return true;
   }
 
@@ -470,7 +518,7 @@ export class AgentRunService {
       await this.move(run, 'running');
       if (run.brief.template || row.changeRequest !== null) run.known = await this.deps.projects.inspect(run.auth, row.projectId);
       const recalled = await this.recall(run);
-      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision, { change: row.changeRequest, style: run.style, recalled });
+      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision, { change: row.changeRequest, selection: row.selection, style: run.style, recalled });
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,

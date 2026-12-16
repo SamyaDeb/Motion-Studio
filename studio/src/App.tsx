@@ -36,6 +36,7 @@ import { useStudioSdkSessions } from "./hooks/useStudioSdkSessions";
 import { useStudioExternalFileChanges } from "./hooks/useStudioExternalFileChanges";
 import { useBlockHandlers } from "./hooks/useBlockHandlers";
 import { useAppHotkeys } from "./hooks/useAppHotkeys";
+import { useEditLock } from "./utils/editLock";
 import { trackedStudioEdit } from "./utils/studioPendingEdits";
 import { useClipboard } from "./hooks/useClipboard";
 import { deleteSelectedKeyframes } from "./hooks/timelineEditingHelpers";
@@ -89,11 +90,14 @@ export interface StudioAppProps {
 }
 
 // fallow-ignore-next-line complexity
-export function StudioApp({ readOnlyPreview = false, readOnlyPreviewReason, resolvedProjectId }: StudioAppProps = {}) {
+export function StudioApp({ readOnlyPreview: hostReadOnly = false, readOnlyPreviewReason: hostReason, resolvedProjectId }: StudioAppProps = {}) {
   const mvpEditor = useStudioHost()?.mvpEditor ?? false;
   const AppFrame = useStudioHost()?.AppFrame ?? Fragment;
   const EditorFrame = useStudioHost()?.EditorFrame ?? Fragment;
   const { projectId, resolving, waitingForServer } = useServerConnection(resolvedProjectId);
+  const editLock = useEditLock(projectId);
+  const readOnlyPreview = hostReadOnly || editLock !== null;
+  const readOnlyPreviewReason = editLock ?? hostReason;
   useEffect(() => {
     if (!resolving && !waitingForServer && projectId) preloadFontLists();
   }, [projectId, resolving, waitingForServer]);
@@ -328,6 +332,7 @@ export function StudioApp({ readOnlyPreview = false, readOnlyPreviewReason, reso
     onGroupSelection: () => domEditSessionRef.current.handleGroupSelection(),
     onUngroupSelection: () => domEditSessionRef.current.handleUngroupSelection(),
     activeCompPath,
+    historyBlockedReason: editLock,
     forceReloadSdkSession: sdkHandle.forceReload,
     onToggleRecording: () => handleToggleRecordingRef.current("keyboard"),
     readOnlyPreview,
@@ -529,6 +534,7 @@ export function StudioApp({ readOnlyPreview = false, readOnlyPreviewReason, reso
     renderQueue,
     compositionDimensions,
     domEditSaveQueuePaused: previewPersistence.domEditSaveQueuePaused,
+    editLock,
     externalFileConflict: externalFileChanges.blocked?.status === "conflict",
     externalFileBlockedReason:
       externalFileChanges.blocked?.status === "conflict"

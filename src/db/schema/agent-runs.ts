@@ -3,7 +3,7 @@ import {
   boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import type {
-  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState, FilmCheck,
+  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState, FilmCheck, FilmSelection,
 } from '../../../shared/agent-runs.ts';
 import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { workspaces } from './auth.ts';
@@ -22,6 +22,8 @@ export const agentRuns = pgTable(
     prompt: text('prompt').notNull(),
     /** The person's correction to a finished film. Null for a run that made the film. */
     changeRequest: text('change_request'),
+    /** What was selected in the editor, read by the server from the starting version. Null when the request is about the whole film. */
+    selection: jsonb('selection').$type<FilmSelection>(),
     state: varchar('state', { length: 24 }).$type<AgentRunState>().notNull().default('queued'),
     memoryEnabled: boolean('memory_enabled').notNull().default(false),
     /** What memory gave this run. Forgetting a sentence takes its text out of here. */

@@ -284,7 +284,7 @@ export class McpToolDispatcher {
       // Check the input first, so a malformed save does not use up the user's permission.
       validateInput(this.phase1ByName.get(name)?.inputSchema, args);
       if (!this.agentRunGrants) throw new CloudError('UNAUTHORIZED', 'Agent runs are not enabled.', { status: 401, applied: false });
-      release = this.agentRunGrants.enter(run.runId, { save: name === 'openmotion_edit_project' });
+      release = this.agentRunGrants.enter(run.runId, { save: name === 'openmotion_edit_project', onVersion: args.expectedVersionId });
     } catch (error) {
       return formatErrorResult(error);
     }

@@ -12,6 +12,7 @@ export const PANEL_IDS = [
   "design",
   "layers",
   "comments",
+  "agent",
   "renders",
   "variables",
   "slideshow",
@@ -21,7 +22,7 @@ export const PANEL_IDS = [
 
 export type PanelId = (typeof PANEL_IDS)[number];
 export const MVP_PANEL_IDS: readonly PanelId[] = [
-  "preview", "timeline", "compositions", "assets", "transcript", "captions", "catalog", "design", "layers", "comments",
+  "preview", "timeline", "compositions", "assets", "transcript", "captions", "catalog", "design", "layers", "comments", "agent",
 ];
 export type PanelZone = "left" | "center" | "right";
 
@@ -65,6 +66,7 @@ export const PANEL_DEFINITIONS = {
   design: { title: "Design", zone: "right", reopen: { near: "preview", direction: "right" } },
   comments: { title: "Comments", zone: "right", reopen: { near: "design", direction: "within" }, keepMounted: true },
   layers: { title: "Layers", zone: "right", reopen: { near: "design", direction: "within" } },
+  agent: { title: "AI", zone: "right", reopen: { near: "design", direction: "within" }, keepMounted: "after-first-show" },
   renders: { title: "Renders", zone: "right", reopen: { near: "design", direction: "within" } },
   variables: { title: "Variables", zone: "right", reopen: { near: "design", direction: "within" } },
   slideshow: { title: "Slideshow", zone: "right", reopen: { near: "design", direction: "within" } },
@@ -75,6 +77,11 @@ export const PANEL_DEFINITIONS = {
   },
   history: { title: "Version history", zone: "right", reopen: { near: "design", direction: "within" } },
 } as const satisfies Record<PanelId, PanelDefinition>;
+
+/** Panels made of controls that change the film. They stay readable but cannot be used while the project is locked. */
+export const EDITING_PANEL_IDS: ReadonlySet<PanelId> = new Set<PanelId>([
+  "compositions", "assets", "transcript", "captions", "code", "catalog", "design", "layers", "variables", "slideshow", "motionBlur",
+]);
 
 export function isPanelId(value: unknown): value is PanelId {
   return typeof value === "string" && (PANEL_IDS as readonly string[]).includes(value);

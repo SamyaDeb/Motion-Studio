@@ -3,15 +3,17 @@ import {
   isActiveAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
   type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
+import type { FilmSelectionRef } from '../../../shared/agent-runs';
+import type { BriefView } from '../../../shared/creative-brief';
 import { motionApi } from './useWorkspace';
 
 const BASE = '/agent-runs';
 /** The run on screen, so a finished film can still be changed after a reload. */
 const OPEN_RUN = 'om-agent-run';
-const remember = (id: string | null) => {
-  try { if (id) localStorage.setItem(OPEN_RUN, id); else localStorage.removeItem(OPEN_RUN); } catch { /* Only this page knows, then. */ }
+const remember = (key: string, id: string | null) => {
+  try { if (id) localStorage.setItem(key, id); else localStorage.removeItem(key); } catch { /* Only this page knows, then. */ }
 };
-const remembered = () => { try { return localStorage.getItem(OPEN_RUN); } catch { return null; } };
+const remembered = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** Everything on screen comes from events the server recorded. Nothing is estimated or animated ahead of them. */
@@ -64,12 +66,31 @@ function reduce(current: AgentRunProgress | null, action: Action): AgentRunProgr
   return current?.runId === action.runId ? applyRunEvent(current, action.event) : current;
 }
 
-export function useAgentRun() {
+/** The film follows the brief that was approved last, whatever has been typed since. Null for a film made without one. */
+export const approvedRevision = async (projectId: string): Promise<number | null> =>
+  (await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`)).approved?.revision ?? null;
+
+/** Which runs a place shows: every one, only those of one project, or only those of the other projects. */
+export type RunScope = { only: string } | { except: string } | null;
+const inScope = (scope: RunScope, run: AgentRunView) => !scope || ('only' in scope ? run.projectId === scope.only : run.projectId !== scope.except);
+
+export interface StartRunInput {
+  projectId: string; briefRevision: number | null; memory: boolean; change?: string;
+  expectedVersionId?: string; selection?: FilmSelectionRef;
+}
+
+export function useAgentRun(scope: RunScope = null, enabled = true) {
+  const only = scope && 'only' in scope ? scope.only : null;
+  const except = scope && 'except' in scope ? scope.except : null;
+  const openKey = only ? `${OPEN_RUN}:${only}` : OPEN_RUN;
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
-  const [run, setRun] = useState<AgentRunView | null>(null);
+  const [anyRun, setRun] = useState<AgentRunView | null>(null);
+  // Opening another project shows nothing of the one before, not even for a moment.
+  const run = anyRun && inScope(scope, anyRun) ? anyRun : null;
   const [connected, setConnected] = useState(true);
-  const [progress, dispatch] = useReducer(reduce, null);
+  const [anyProgress, dispatch] = useReducer(reduce, null);
+  const progress = run && anyProgress?.runId === run.id ? anyProgress : null;
   const pendingRequest = useRef<{ key: string; id: string } | null>(null);
 
   const refresh = useCallback(async () => {
@@ -81,19 +102,33 @@ export function useAgentRun() {
     dispatch({ type: 'open', run: next });
     setConnected(true);
     setRun(next);
-    remember(next.id);
-  }, []);
+    if (!except) remember(openKey, next.id);
+  }, [except, openKey]);
 
+  useEffect(() => { if (enabled) void refresh(); }, [enabled, refresh]);
+  /** The run on screen that is still going, so that looking again never replaces it. */
+  const busyWith = useRef<string | null>(null);
+  busyWith.current = progress && isActiveAgentRun(progress.state) ? progress.runId : null;
   useEffect(() => {
+    if (!enabled) return;
     let current = true;
-    void refresh();
+    const scoped: RunScope = only ? { only } : except ? { except } : null;
     // Come back after a reload to a run that is still going, or else to the finished one that was on screen.
-    void motionApi<{ runs: AgentRunView[] }>(BASE).then(({ runs }) => {
-      const found = runs.find(item => isActiveAgentRun(item.state)) ?? runs.find(item => item.id === remembered());
-      if (current && found) open(found);
-    }).catch(() => {});
-    return () => { current = false; };
-  }, [open, refresh]);
+    const look = async (again: boolean) => {
+      const { runs } = await motionApi<{ runs: AgentRunView[] }>(BASE);
+      const mine = runs.filter(item => inScope(scoped, item));
+      const id = again || except ? null : remembered(openKey);
+      const found = mine.find(item => isActiveAgentRun(item.state)) ?? mine.find(item => item.id === id)
+        ?? (id && only ? await motionApi<AgentRunView>(`${BASE}/${encodeURIComponent(id)}`).catch(() => null) : null);
+      if (current && found && inScope(scoped, found) && busyWith.current === null) open(found);
+    };
+    void look(false).catch(() => {});
+    if (!scoped) return () => { current = false; };
+    // Another window may have started one in the meantime.
+    const onFocus = () => { if (busyWith.current === null) void look(true).catch(() => {}); };
+    window.addEventListener('focus', onFocus);
+    return () => { current = false; window.removeEventListener('focus', onFocus); };
+  }, [enabled, except, only, open, openKey]);
 
   const runId = run?.id;
   const reload = useCallback(async () => {
@@ -119,7 +154,7 @@ export function useAgentRun() {
     return () => stream.close();
   }, [reload, runId]);
 
-  const start = useCallback(async (input: { projectId: string; briefRevision: number | null; memory: boolean; change?: string }) => {
+  const start = useCallback(async (input: StartRunInput) => {
     // Repeating a request that may have been received must not start a second run.
     const key = JSON.stringify(input);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
@@ -134,7 +169,7 @@ export function useAgentRun() {
   const decide = useCallback(async (approvalId: string, decision: 'allow' | 'deny') => {
     if (runId) await motionApi(`${BASE}/${runId}/approvals/${approvalId}`, json({ decision }));
   }, [runId]);
-  const close = useCallback(() => { setRun(null); remember(null); dispatch({ type: 'close' }); }, []);
+  const close = useCallback(() => { setRun(null); if (!except) remember(openKey, null); dispatch({ type: 'close' }); }, [except, openKey]);
 
   return { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close };
 }

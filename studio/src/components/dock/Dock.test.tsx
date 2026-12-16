@@ -271,6 +271,23 @@ describe("Dock on React 19", () => {
     expect(useDockLayoutStore.getState().visiblePanels.has("preview")).toBe(true);
   });
 
+  it("switches off only the panels that edit the film while it is locked, and says why", () => {
+    const render = (lockedReason: string | null) => act(() => root!.render(
+      <I18nProvider initialLocale="en"><Dock.Root projectId="locked" lockedReason={lockedReason}>
+        <Dock.Panel id="design"><button type="button">Design control</button></Dock.Panel>
+        <Dock.Panel id="preview"><button type="button">Play</button></Dock.Panel>
+      </Dock.Root></I18nProvider>));
+    const control = (label: string) => [...document.querySelectorAll("button")].find(item => item.textContent === label)!;
+    mount("locked");
+    render("Codex is working");
+    expect(control("Design control").closest("[inert]")).not.toBeNull();
+    expect(control("Play").closest("[inert]")).toBeNull();
+    expect([...document.querySelectorAll(".hf-dock-lock-note")].map(item => item.textContent)).toEqual(["Codex is working"]);
+    render(null);
+    expect(control("Design control").closest("[inert]")).toBeNull();
+    expect(document.querySelector(".hf-dock-lock-note")).toBeNull();
+  });
+
   it("applies persistent layout presets and restores the full editor", () => {
     mount("p1");
     act(() => applyMotionLayout("preview"));

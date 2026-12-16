@@ -117,6 +117,8 @@ interface UseAppHotkeysParams {
   activeCompPath?: string | null;
   /** Clicks still select and report; the preview cannot move, edit or delete anything. */
   readOnlyPreview: boolean;
+  /** Why undo and redo are off right now. */
+  historyBlockedReason?: string | null;
   /**
    * Force-reload the SDK session after undo/redo reverts the active comp file,
    * bypassing the self-write suppress window. Without this, the suppress window
@@ -159,6 +161,7 @@ export function useAppHotkeys({
   activeCompPath,
   forceReloadSdkSession,
   readOnlyPreview,
+  historyBlockedReason = null,
 }: UseAppHotkeysParams) {
   const previewHistoryCleanupRef = useRef<(() => void) | null>(null);
 
@@ -181,6 +184,7 @@ export function useAppHotkeys({
 
   const applyHistory = useCallback(
     async (direction: "undo" | "redo") => {
+      if (historyBlockedReason) return void showToast(historyBlockedReason, "info");
       // Caption edits live in their own in-memory stack. While caption edit
       // mode is active, ⌘Z must revert the caption edit — not an unrelated
       // earlier file edit (which would ALSO leave the caption change intact).
@@ -203,7 +207,7 @@ export function useAppHotkeys({
 
       await fileHistory[direction]();
     },
-    [editHistory.state, fileHistory, showToast],
+    [editHistory.state, fileHistory, historyBlockedReason, showToast],
   );
 
   const handleUndo = useCallback(() => applyHistory("undo"), [applyHistory]);

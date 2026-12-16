@@ -1,3 +1,4 @@
+import { useDockLayoutStore } from "../components/dock/dockLayoutStore";
 import { useIsolatedCanvasPick } from "./useIsolatedCanvasPick";
 import { projectPreviewAdapter } from "../player/lib/projectPreviewAdapter";
 import { previewContentGeneration } from "../player/sceneSwap";
@@ -42,6 +43,10 @@ export type {
 } from "./useDomSelectionTypes";
 
 // ── Hook ──
+
+/** Panels that are used together with a selection. The AI panel counts only while it is open, not as the last tab of a closed side. */
+const staysOnSelection = (tab: string) => tab === "variables" || tab === "comments"
+  || (tab === "agent" && !useDockLayoutStore.getState().collapsedZones?.includes("right"));
 
 export function useDomSelection({
   projectId,
@@ -142,7 +147,7 @@ export function useDomSelection({
       if (isRepeatedSingleSelection) {
         if (options?.revealPanel !== false) {
           setRightCollapsed(false);
-          if (!["variables", "comments"].includes(rightPanelTabRef.current)) setRightPanelTab("design");
+          if (!staysOnSelection(rightPanelTabRef.current)) setRightPanelTab("design");
         }
         return;
       }
@@ -188,8 +193,8 @@ export function useDomSelection({
       if (nextSelection) {
         if (options?.revealPanel !== false) {
           setRightCollapsed(false);
-          // Binding and review both select elements without leaving their panel.
-          if (!["variables", "comments"].includes(rightPanelTabRef.current)) {
+          // Binding, review and the AI panel select elements without leaving their panel.
+          if (!staysOnSelection(rightPanelTabRef.current)) {
             setRightPanelTab("design");
           }
         }

@@ -3,6 +3,9 @@ import type { AuthContext } from '../../contracts/auth.ts';
 import {
   collectFontFamilyCustomProperties, FONT_ALIASES, GENERIC_FAMILIES, iterateFontFamilyDeclarations, resolveFontFamilyDeclarationFamilies,
 } from '@hyperframes/core/fonts/embed';
+import { parseHTMLContent } from '@hyperframes/core/compiler';
+import { ensureHfIds } from '@hyperframes/parsers/hf-ids';
+import { MAX_SELECTED_TEXT, type FilmSelection, type FilmSelectionRef } from '../../../shared/agent-runs.ts';
 import { CloudError } from '../../contracts/errors.ts';
 import { lintProjectInMemory } from '../../studio/engine/lint-project.ts';
 import type { VirtualProjectReader } from '../../studio/virtual-project-store.ts';
@@ -81,6 +84,23 @@ export function missingFonts(project: VirtualProjectReader): string[] {
   return [...missing.values()].slice(0, 10).map(name => name.slice(0, 80));
 }
 
+/** Finds what the person selected in the saved film. Null when this version does not contain it. Nothing but its place comes from the browser. */
+export function findSelection(project: VirtualProjectReader, { file, elementId, timeSec }: FilmSelectionRef): FilmSelection | null {
+  const html = project.readText(file);
+  if (html === null) return null;
+  const find = (source: string) => {
+    const document = parseHTMLContent(source);
+    const roots: ParentNode[] = [document, ...[...document.querySelectorAll('template')].map(item => (item as HTMLTemplateElement).content)];
+    const all = roots.flatMap(root => [...root.querySelectorAll('[data-hf-id], [id]')]);
+    return all.find(item => item.getAttribute('data-hf-id') === elementId) ?? all.find(item => item.id === elementId);
+  };
+  // The editor numbers elements that have no ID yet in the same way when it shows the film.
+  const element = find(html) ?? find(ensureHfIds(html));
+  if (!element || /^(?:html|head|body|script|style|template)$/i.test(element.tagName)) return null;
+  const text = [...(element.textContent ?? '').replace(/\s+/g, ' ').trim()].slice(0, MAX_SELECTED_TEXT).join('');
+  return { file, elementId, timeSec, tag: element.tagName.toLowerCase(), text: text || null };
+}
+
 export function createAgentRunProjects(deps: {
   workspace: WorkspaceService;
   files: ProjectFilesService;
@@ -98,6 +118,9 @@ export function createAgentRunProjects(deps: {
     async inspect(auth, projectId) {
       const project = await deps.files.loadVirtualProject(auth, projectId);
       return { faults: await filmFaults(project), fonts: missingFonts(project) };
+    },
+    async select(auth, projectId, wanted) {
+      return findSelection(await deps.files.loadVirtualProject(auth, projectId, file => file === wanted.file), wanted);
     },
     async hasFilm(auth, projectId) {
       const html = (await deps.files.loadVirtualProject(auth, projectId, file => file === 'index.html')).readText('index.html');

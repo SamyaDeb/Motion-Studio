@@ -1,3 +1,5 @@
+import { agentBridgeOffered } from "../utils/agentBridge";
+import { useEditLock } from "../utils/editLock";
 import { MVP_PANEL_IDS, PANEL_IDS } from "./dock/panelRegistry";
 import { failPendingAssetPreviews } from "../player/store/pendingAssetDrops";
 import { useI18n } from "../i18n/I18n";
@@ -295,12 +297,14 @@ function EditorShellBody({
   const { t } = useI18n();
   const { compositionStack, updateCompositionStack, containerRef } = useNLEContext();
   const host = useStudioHost();
+  const editLock = useEditLock(projectId);
   const asrEnabled = useCloudFeatureEnabled("asr");
   const reviewCommentsEnabled = useCloudFeatureEnabled("reviewComments");
   const dockPanels = useMemo(() => {
     const base = host?.mvpEditor ? MVP_PANEL_IDS : PANEL_IDS;
-    if (asrEnabled && reviewCommentsEnabled) return host?.mvpEditor ? MVP_PANEL_IDS : undefined;
-    return base.filter(id => (asrEnabled || id !== "transcript") && (reviewCommentsEnabled || id !== "comments"));
+    const agent = Boolean(host?.mvpEditor) && agentBridgeOffered();
+    if (asrEnabled && reviewCommentsEnabled && agent) return MVP_PANEL_IDS;
+    return base.filter(id => (agent || id !== "agent") && (asrEnabled || id !== "transcript") && (reviewCommentsEnabled || id !== "comments"));
   }, [host?.mvpEditor, asrEnabled, reviewCommentsEnabled]);
   // The workspace sidebar and conversation are outside this editor's geometry.
   // A mounted editor hidden by settings has zero width. Keep that signal so the
@@ -340,6 +344,7 @@ function EditorShellBody({
         storageKey={host?.mvpEditor ? "motion.mvp.dock.v1" : undefined}
         fixedLayout={host?.mvpEditor}
         initialCompactLayout={host?.mvpEditor}
+        lockedReason={editLock}
       >
         <Dock.Panel id="preview">
           <div className="relative flex h-full w-full min-w-0 flex-col">

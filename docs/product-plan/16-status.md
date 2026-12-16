@@ -313,6 +313,25 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 
 - Found on the way: the engine's own checker suggests `src: local(...)`, which is where film 1's font came from.
 
+### M7: AI panel in the current editor
+
+| Check | Result | Evidence |
+|---|---|---|
+| One panel in the dock, parts shared with the create page | PASS | `EditorAgentPanel`, `AgentRunView`. The old copy-only dialog could not be opened in this profile any more and is now switched off there. The header's MCP button stays: it connects another agent and does not change the film |
+| Pending edits first, then exactly that version | PASS, scripted and live | Text typed just before "Change film" is in the version the run starts from. A conflict or failed save blocks the start |
+| Selected element | PASS, live | Live run 3: "Make this line larger and warm orange. Change nothing else." The only difference in the file is that line's size and color |
+| A film edited by hand first | PASS, live, on the second try | Run 4 kept the hand edit in its change, but its visual repair then reworded the text, which the test had typed wrongly. Repairs may no longer change wording unless asked. Run 5 kept the text as typed |
+| Another window saves during a run | PASS after a fix | A run could read the newer version and save over it. Each allowed save is now tied to the run's own version; tests `never lets a run save over somebody's work by reading it again` |
+| Read-only while a run works | PASS, scripted | Play and seek work. Design, layers, assets, captions, timeline, Delete key and undo do not; the panels say why |
+| Deleted element, cancel, denial, usage limit, reload, project switch | PASS, scripted, real browser | `m7/gate.log`: 9 cases |
+| Undo after a change | PASS, scripted | First undo takes back the change, the second the hand edit, redo brings both back. "Go back" disappears as soon as somebody saves later |
+| T12 | PASS for play, seek, select, edit, save, undo, reload and panel layout | `m7/`, dock and editor tests |
+| T18 | PASS for the panel | Keyboard only from opening to Keep, visible focus, 1280, 1440 and 1920 px, light and dark, 10 languages. No screen reader was used |
+| Untouched films look the same | PASS | Two films, five preview frames each and every export frame: identical before and after |
+
+- Several selected elements: the panel asks for one, or for the whole film.
+- The panel starts at the dock's 230 px. Frames are easier to judge after widening it; each opens in full size.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|

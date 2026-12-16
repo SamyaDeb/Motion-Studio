@@ -153,6 +153,11 @@ async function save(html, { ask: prompt = true, summary = 'Add the title', reque
 const film = text => '<!doctype html><html><head><script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script></head><body><div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080"><h1 id="title" class="clip" data-start="0" data-duration="5" data-track-index="0">' + text + '</h1></div><script>window.__timelines = window.__timelines || {}; const tl = gsap.timeline({ paused: true }); tl.to("#title", { x: 100, duration: 5 }, 0); window.__timelines["main"] = tl;</script></body></html>';
 const turns = {
   async save() { await save(film('HELLO')); item('completed', { type: 'agentMessage', id: 'm', text: 'Made a film.' }); finish('completed'); },
+  async 'save-change-late'() { const read = async () => (await tool('openmotion_get_project', {})).structuredContent.currentVersionId; const first = await read();
+    item('started', { type: 'reasoning', id: 'r', text: 'x' }); while (await read() === first) await new Promise(r => setTimeout(r, 30)); await save(film('OVERWRITTEN')); finish('completed'); },
+  async 'save-change-reread'() { const { projectId, revision, currentVersionId } = (await tool('openmotion_get_project', {})).structuredContent;
+    const args = { projectId, requestId: 'save-1', expectedRevision: revision, expectedVersionId: currentVersionId, summary: 'x', files: [{ path: 'index.html', content: film('OVERWRITTEN') }] };
+    if ((await approve(args))?.action === 'accept') { const now = (await tool('openmotion_get_project', {})).structuredContent; await tool('openmotion_edit_project', { ...args, expectedRevision: now.revision, expectedVersionId: now.currentVersionId }); } finish('completed'); },
   async 'save-change'() { await save(film('CHANGED')); finish('completed'); },
   async 'save-change-random'() { await save(film('CHANGED').replace('const tl =', 'Math.random(); const tl =')); finish('completed'); },
   async 'save-change-random-twice'() { await save(film('CHANGED').replace('const tl =', 'Math.random(); Math.random(); const tl =')); finish('completed'); },

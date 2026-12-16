@@ -10,7 +10,8 @@ interface Grant {
   readonly auth: AuthContext;
   readonly expiresAt: number;
   revoked: boolean;
-  approvedSaves: number;
+  /** The version each allowed save has to continue from. */
+  readonly approvedSaves: string[];
   inFlight: number;
   readonly opened: Set<string>;
   idle: (() => void)[];
@@ -42,7 +43,7 @@ export class AgentRunGrants {
         agentRun: { runId: input.runId, projectId: input.projectId },
       },
       expiresAt: Date.now() + input.ttlMs,
-      revoked: false, approvedSaves: 0, inFlight: 0, idle: [], opened: new Set(),
+      revoked: false, approvedSaves: [], inFlight: 0, idle: [], opened: new Set(),
     };
     this.byHash.set(grant.tokenHash, grant);
     this.byRun.set(input.runId, grant);
@@ -58,10 +59,10 @@ export class AgentRunGrants {
     return this.live(grant) ? grant.auth : null;
   }
 
-  /** Records that the user allowed exactly one save. */
-  allowSave(runId: string): void {
+  /** Records that the user allowed exactly one save, on top of this version and no other. */
+  allowSave(runId: string, versionId: string): void {
     const grant = this.byRun.get(runId);
-    if (this.live(grant)) grant.approvedSaves += 1;
+    if (this.live(grant)) grant.approvedSaves.push(versionId);
   }
 
   /** Remembers a guide the run opened, for the record of what it really read. */
@@ -69,16 +70,20 @@ export class AgentRunGrants {
   opened(runId: string): string[] { return [...this.byRun.get(runId)?.opened ?? []]; }
 
   /** Holds the grant open for one tool call, so `revoke` can wait for a write already in progress. */
-  enter(runId: string, call: { save: boolean }): () => void {
+  enter(runId: string, call: { save: boolean; onVersion?: unknown }): () => void {
     const grant = this.byRun.get(runId);
     if (!this.live(grant)) {
       throw new CloudError('UNAUTHORIZED', 'This run has ended.', { status: 401, applied: false });
     }
     if (call.save) {
-      if (grant.approvedSaves < 1) {
+      const versionId = grant.approvedSaves.shift();
+      if (versionId === undefined) {
         throw new CloudError('FORBIDDEN', 'The user has not allowed this save.', { status: 403, applied: false });
       }
-      grant.approvedSaves -= 1;
+      if (call.onVersion !== versionId) {
+        // It looked again after the person saved. Building on that would quietly mix or replace their work.
+        throw new CloudError('VERSION_CONFLICT', 'The film was saved by someone else, so this save is refused. Stop here.', { status: 409, applied: false });
+      }
     }
     grant.inFlight += 1;
     return () => {

@@ -89,6 +89,18 @@ export type AgentRunEvent = AgentRunEventBody & { seq: number; at: string };
 
 export const MAX_CHANGE_LENGTH = 2_000;
 
+/** What the person had selected in the editor when they asked for a change. Only where it is: the server reads the rest itself. */
+export interface FilmSelectionRef {
+  /** The composition file the element is written in. */
+  file: string;
+  /** Its `data-hf-id`, or its `id` when it has none. */
+  elementId: string;
+  timeSec: number;
+}
+/** The same element as the server found it in the version the run started from. */
+export interface FilmSelection extends FilmSelectionRef { tag: string; text: string | null }
+export const MAX_SELECTED_TEXT = 300;
+
 /** What is sent to the agent for one turn. */
 export type AgentInputItem = { type: 'text'; text: string } | { type: 'image'; url: string };
 
@@ -100,6 +112,8 @@ export interface AgentRunView {
   prompt: string;
   /** The person's correction, when this run changed a finished film. Null when it made the film. */
   change: string | null;
+  /** The element the correction is about. Null when it is about the whole film. */
+  selection: FilmSelection | null;
   /** Which guidance it used. Null only for runs older than routing. */
   route: FilmRoute | null;
   guides: RunGuide[];

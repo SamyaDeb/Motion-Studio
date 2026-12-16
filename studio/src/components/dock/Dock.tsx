@@ -32,6 +32,7 @@ import { addRegisteredPanel, applySideMinimums, buildEditLayout, defaultSideWidt
 import { DOCK_PANEL_COMPONENT, parseDockLayout } from "./dockLayoutSchema";
 import { useDockLayoutStore, type DockController, type DockSnapshot } from "./dockLayoutStore";
 import {
+  EDITING_PANEL_IDS,
   PANEL_DEFINITIONS,
   PANEL_IDS,
   isPanelId,
@@ -52,6 +53,7 @@ interface SlotsContextValue {
 }
 
 const SlotsContext = createContext<SlotsContextValue | null>(null);
+const LockContext = createContext<string | null>(null);
 const DockPanelVisibilityContext = createContext<boolean>(true);
 
 /** True while the enclosing `Dock.Panel` is the active visible tab and its zone is not collapsed. */
@@ -69,6 +71,7 @@ function useSlots(): SlotsContextValue {
 function PanelSlot({ api }: IDockviewPanelProps) {
   const { registerSlot } = useSlots();
   const id = api.id;
+  const locked = useContext(LockContext) !== null && isPanelId(id) && EDITING_PANEL_IDS.has(id);
   const collapsed = useDockLayoutStore(state => isPanelId(id) && (state.collapsedZones?.includes(PANEL_DEFINITIONS[id].zone) ?? false));
   const ref = useCallback(
     (element: HTMLDivElement | null) => {
@@ -76,7 +79,7 @@ function PanelSlot({ api }: IDockviewPanelProps) {
     },
     [id, registerSlot],
   );
-  return <div ref={ref} data-dock-panel={id} inert={collapsed} style={collapsed ? { display: "none" } : undefined} className="h-full w-full min-h-0 min-w-0 overflow-hidden" />;
+  return <div ref={ref} data-dock-panel={id} inert={collapsed || locked} style={collapsed ? { display: "none" } : undefined} className="relative h-full w-full min-h-0 min-w-0 overflow-hidden" />;
 }
 
 const COMPONENTS = { [DOCK_PANEL_COMPONENT]: PanelSlot };
@@ -245,6 +248,7 @@ function Root({
   fixedLayout = false,
   initialCompactLayout = false,
   dockWidth = windowWidth,
+  lockedReason = null,
   children,
 }: {
   projectId: string | null;
@@ -253,6 +257,8 @@ function Root({
   fixedLayout?: boolean;
   initialCompactLayout?: boolean;
   dockWidth?: () => number;
+  /** Shown in, and switches off, every panel that edits the film. */
+  lockedReason?: string | null;
   children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -356,6 +362,7 @@ function Root({
 
   return (
     <DockHeaderSlotsProvider>
+      <LockContext.Provider value={lockedReason}>
       <SlotsContext.Provider value={{ slots, registerSlot }}>
         <DockviewReact
           key={projectId ?? ""}
@@ -377,6 +384,7 @@ function Root({
         />
         {children}
       </SlotsContext.Provider>
+      </LockContext.Provider>
     </DockHeaderSlotsProvider>
   );
 }
@@ -385,6 +393,7 @@ function Panel({ id, title, children }: { id: PanelId; title?: string; children:
   const { t } = useI18n();
   const element = useSlots().slots[id];
   const definition: PanelDefinition = PANEL_DEFINITIONS[id];
+  const lock = useContext(LockContext);
   const visible = useDockLayoutStore((state) =>
     state.visiblePanels.has(id) && !(state.collapsedZones?.includes(definition.zone) ?? false),
   );
@@ -409,6 +418,7 @@ function Panel({ id, title, children }: { id: PanelId; title?: string; children:
     <DockPanelVisibilityContext.Provider value={visible}>
       <Suspense fallback={<div role="status" className="p-2 text-panel-text-3">{t("Loading…")}</div>}>
         {children}
+        {lock !== null && EDITING_PANEL_IDS.has(id) && <p className="hf-dock-lock-note">{t(lock)}</p>}
       </Suspense>
     </DockPanelVisibilityContext.Provider>,
     element,

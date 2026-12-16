@@ -9,6 +9,8 @@ import { useTimelineEditContext } from "../../contexts/TimelineEditContext";
 import { useNLEContext } from "./NLEContext";
 import { useTimelineDockSizing } from "./useTimelineDockSizing";
 import { MotionTimelineMedia } from "../../motion/MotionTimelineMedia";
+import { useStudioShellContextOptional } from "../../contexts/StudioContext";
+import { useEditLock } from "../../utils/editLock";
 import { useTimelineContentReady } from "./useTimelineContentReady";
 import { TimelineCompositionNavigation } from "./TimelineCompositionNavigation";
 
@@ -96,6 +98,8 @@ export function TimelinePane({
   const { activeSource, ready } = useTimelineContentReady(context);
   const sizing = useTimelineDockSizing(activeSource);
   const timelineDisabled = !ready;
+  const lock = useEditLock(projectId);
+  const showToast = useStudioShellContextOptional()?.showToast;
 
   // Move/resize/split come from the timeline edit context, not props.
   const { onMoveElement, onMoveElements, onResizeElement, onResizeElements, onSplitElement } =
@@ -121,7 +125,7 @@ export function TimelinePane({
           }
         }}
       >
-        <div ref={sizing.toolbar} className="shrink-0 motion-timeline-toolbar motion-timeline-toolbar-shell">
+        <div ref={sizing.toolbar} className="shrink-0 motion-timeline-toolbar motion-timeline-toolbar-shell" inert={lock !== null}>
           {timelineToolbar}<MotionTimelineMedia projectId={projectId} compositionId={compositionStack.at(-1)?.id ?? 'master'} disabled={timelineDisabled || !onAssetDrop} onFileDrop={onFileDrop} onAssetDrop={onAssetDrop} />
           <TimelineCompositionNavigation stack={compositionStack} onNavigate={handleNavigateComposition} disabled={timelineDisabled} />
         </div>
@@ -131,7 +135,8 @@ export function TimelinePane({
               initialElements={initialTimelineElements}
               initialDuration={initialTimelineDuration}
               preferInitialSnapshot={Boolean(hasCachedTimelineSnapshot)}
-              readOnly={timelineDisabled}
+              readOnly={timelineDisabled || lock !== null}
+              onReadOnlyPress={lock === null ? undefined : () => showToast?.(lock, "info")}
               onContentHeightChange={sizing.onContentHeightChange}
               sessionEpoch={timelineSessionEpoch}
               onSeek={seek}

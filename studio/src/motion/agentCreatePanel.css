@@ -46,6 +46,17 @@
 .om-brief-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--motion-space-12); padding-block-start: var(--motion-space-12); }
 .om-brief-choice { max-width: 480px; }
 .om-brief-field { display: grid; align-content: start; gap: var(--motion-space-4); min-width: 0; }
+/* The same parts in the editor's side panel, which scrolls by itself. */
+.om-agent-panel { display: grid; align-content: start; gap: var(--motion-space-16); height: 100%; overflow-y: auto; padding: var(--motion-space-16); background: var(--motion-editor-card); color: var(--motion-strong); }
+.om-agent-panel > *, .om-agent-panel .om-agent-form > * { min-width: 0; width: 100%; }
+.om-agent-panel :is(p, ul, ol, blockquote) { margin: 0; overflow-wrap: anywhere; }
+.om-agent-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--motion-space-8); }
+.om-agent-about { display: flex; flex-wrap: wrap; align-items: center; gap: var(--motion-space-4) var(--motion-space-12); }
+.om-agent-panel .om-agent-frames { flex-wrap: wrap; padding: 2px 0; }
+.om-agent-panel .om-agent-frames li { max-width: 100%; }
+.om-agent-panel .om-agent-frames img { box-sizing: border-box; height: auto; max-height: 136px; max-width: 100%; }
+.om-agent-panel .om-agent-state { min-height: 0; }
+.om-agent-elsewhere a { color: inherit; text-decoration: underline; }
 @media (max-width: 720px) {
   .om-brief-fact, .om-brief-trait { grid-template-columns: minmax(0, 1fr) auto; }
   .om-brief-fact > span:not([aria-hidden]), .om-brief-trait > .om-field { grid-column: 1 / -1; }

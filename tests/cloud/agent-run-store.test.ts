@@ -14,7 +14,7 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
   const [workspaceId, userId, session, projectId, otherProject] = Array.from({ length: 5 }, () => randomUUID());
   const store = createAgentRunStore(db);
   const baseVersionId = randomUUID();
-  const input = (project = projectId) => ({ workspaceId, userId, projectId: project, requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, route: 'original' as const, guides: [], memoryEnabled: true, baseVersionId, baseRevision: 'a'.repeat(64) });
+  const input = (project = projectId) => ({ workspaceId, userId, projectId: project, requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, selection: null, route: 'original' as const, guides: [], memoryEnabled: true, baseVersionId, baseRevision: 'a'.repeat(64) });
   try {
     await pool.query('INSERT INTO users(id,oidc_sub,display_name) VALUES ($1,$2,$2)', [userId, userId]);
     await pool.query('INSERT INTO workspaces(id,slug,name,owner_user_id) VALUES ($1,$2,$2,$3)', [workspaceId, workspaceId, userId]);

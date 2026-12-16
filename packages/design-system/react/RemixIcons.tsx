@@ -53,6 +53,7 @@ export const ClosedCaptioning = icon("closed-captioning-line");
 export const Clock = icon("time-line");
 export const ClockCounterClockwise = icon("history-line");
 export const Code = icon("code-s-slash-line");
+export const Robot = icon("robot-line");
 export const Copy = icon("file-copy-line");
 export const CornersIn = icon("fullscreen-exit-line");
 export const CornersOut = icon("fullscreen-line");

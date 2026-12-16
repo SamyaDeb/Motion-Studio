@@ -3832,6 +3832,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       const pricingUrlMeta = config.OPENDESIGN_PRICING_URL
         ? `<meta name="openmotion-pricing-url" content="${escapeMetaAttr(config.OPENDESIGN_PRICING_URL)}">`
         : '';
+      const agentBridgeMeta = services.agentRuns ? '<meta name="openmotion-agent-bridge" content="codex">' : '';
       // Only a direct, explicit project open needs the editor inventory and root source.
       // The normal authenticated GETs consume these navigation-scoped browser preloads.
       const projectId = editorProjectIdFromPath(pathname) ?? requestUrl.searchParams.get('project');
@@ -3841,7 +3842,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
         ? `<link rel="preload" as="fetch" crossorigin data-editor-bootstrap href="/api/projects/${projectId}?view=editor" fetchpriority="high"><link rel="preload" as="fetch" crossorigin data-editor-bootstrap href="${projectSourceReadUrl(projectId, 'index.html')}">`
         : '';
       const studioHtml = renderedHtml.replace('</head>',
-        `${preconnectHints}${projectHints}<meta name="openmotion-runtime" content="cloud-diskless" data-editor-open="1" data-file-source="query">${previewOriginMeta}${gamePlayOriginMeta}${consoleUrlMeta}${pricingUrlMeta}</head>`);
+        `${preconnectHints}${projectHints}<meta name="openmotion-runtime" content="cloud-diskless" data-editor-open="1" data-file-source="query">${previewOriginMeta}${gamePlayOriginMeta}${consoleUrlMeta}${pricingUrlMeta}${agentBridgeMeta}</head>`);
       const bytes = Buffer.from(studioHtml, 'utf8');
       const etag = `"sha256:${createHash('sha256').update(bytes).digest('hex')}"`;
       const originAgentClusterHeaders: Record<string, string> = previewHostIsolationEnabled
