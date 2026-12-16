@@ -353,8 +353,34 @@ Known limits:
 - Chrome does not yet honour `webrtc 'block'` in a content policy. The preview removes WebRTC from the film's page, but a film that builds its own inner frame could get it back and send small packets. Exports are not affected.
 - The preview and exports no longer download fonts by name from Google. A font must be in the project or come with the engine.
 - Library items that load three.js or clipper from a public address do not work locally: `vfx-liquid-background`, `vfx-liquid-glass`, `vfx-portal`, and five examples in `openmotion-design-remix`. The built-in templates are not affected.
+- Found later while testing the launcher, and fixed: the first file rules stopped films that name a font of this Mac, and films with a video clip. Both are tests now.
 - The guard is for macOS. Hosted Linux renders keep their container settings.
 - GSAP licence (30 April 2025): free to use and reproduce, notices must stay, but not in tools that let people build animations without code in competition with Webflow. A person must decide whether this product is such a tool before it is offered to others.
+
+### M8B: launcher
+
+`npm run motion:start`, `motion:stop` and `motion:status` (`scripts/motion-studio.mjs`). Chosen setup: PostgreSQL 16, Redis and MinIO from Homebrew; Chrome 156.0.8078.47 and FFmpeg 9.0.2 downloaded once and checked against `scripts/runtime-lock.json`. Compose with PostgreSQL 17 and RustFS stays the setup for containers. Data made with one is not read by the other.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Order, health checks, loopback only | PASS | Database, queue, storage, migrations, storage check, templates, app, media worker, video worker. `lsof` shows loopback addresses only. A second start takes about 4 seconds |
+| Clean stop in reverse order | PASS | Every process gone; PostgreSQL reports a clean shutdown |
+| Data folder | PASS | `~/Library/Application Support/Motion Studio`, mode 700. The repository and temporary folders are refused, also through a link |
+| Secrets | PASS | Random, file mode 600, not in any command line. `/mcp` refuses the public default token. A lost secrets file is never replaced while a database needs it |
+| Own processes only | PASS | Process ID, start time and program must all match. A recorded ID that now belonged to another program was left alone |
+| Used port, double start, two starts at once, killed worker, killed database, missing program, low disk, wrong Node | PASS | `m8/launcher.log`. Each gives one plain message. A start after a crash starts only what is missing |
+| Browser uploads on MinIO | PASS | MinIO has no CORS rules per bucket. The app then proves access for each page with a real preflight, upload and read, and refuses to start if one fails. Any other storage error still stops it. A picture was uploaded through the page |
+| Tests | PASS | `tests/motion-studio-launcher.test.mjs`, `tests/cloud/storage-browser-access.test.ts` |
+
+Existing data, read only, nothing copied or deleted:
+
+| Folder | Contents | Size |
+| --- | --- | --- |
+| `/private/tmp/openmotion-m0.FMDBXY` (running) | 7 projects from M0 to M2 | 97 MB |
+| `/private/tmp/claude-501/s/642879207761/scratchpad/stack` (running) | 17 test projects from M3 | 77 MB |
+| `/private/tmp/claude-501/s/253783373555/scratchpad/stack` (stopped) | The M5 films. Not opened, because starting a database changes it | 112 MB |
+| `/private/tmp/claude-501/s/203112003010/…/stack`, `507464809229/…/stack` (stopped) | Earlier milestone runs, not opened | 88 and 82 MB |
+| `/private/tmp/claude-501/s/247966517087/scratchpad/stack` | The films of this log | 98 MB |
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |

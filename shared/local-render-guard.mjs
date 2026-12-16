@@ -5,6 +5,7 @@
  */
 import childProcess from 'node:child_process';
 import dns from 'node:dns';
+import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import net from 'node:net';
 import os from 'node:os';
@@ -99,6 +100,8 @@ for (const name of ['spawnSync', 'execFileSync']) {
     return original(next.file, next.args, Array.isArray(args) ? options : args);
   };
 }
+// Node's file rules refuse every link. The engine copies instead, but only when it is told so in the system's own words.
+fs.symlinkSync = () => { throw Object.assign(new Error('EPERM: links are not allowed in a local render'), { code: 'EPERM' }); };
 syncBuiltinESMExports();
 
 // The process the worker started looks after the whole render. Its helpers inherit this mark.

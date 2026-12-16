@@ -148,6 +148,15 @@ describe('a hostile film on this Mac', { skip: process.platform !== 'darwin' || 
     assert.deepEqual(hits, []);
   });
 
+  it('still exports a film with a clip, its sound and a font of this Mac', async () => {
+    const made = await film('clip', `<video id="v" class="clip" muted playsinline data-start="0" data-duration="1" data-track-index="1" src="assets/clip.mp4" style="position:absolute;width:160px"></video><audio id="a" class="clip" data-start="0" data-duration="1" data-track-index="2" src="assets/clip.mp4"></audio><p class="clip" data-start="0" data-duration="1" data-track-index="3" style="position:absolute;font-family:Zapfino">Aa</p>`);
+    await mkdir(path.join(made.projectDir, 'assets'));
+    execFileSync(path.join(ffmpeg!, 'ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=30:d=1', '-f', 'lavfi', '-i', 'sine=440:d=1', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', path.join(made.projectDir, 'assets/clip.mp4')]);
+    const result = await render(made);
+    assert.equal(result.code, 0, result.stderr.slice(-1500));
+    assert.deepEqual(execFileSync(path.join(ffmpeg!, 'ffprobe'), ['-v', 'error', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', result.outputFilePath], { encoding: 'utf8' }).split(/\s+/).filter(Boolean).sort(), ['audio', 'video']);
+  });
+
   it('cannot put a private file into the result', async () => {
     const secret = path.join(home, 'private.txt');
     const made = await film('file', `<img src="file://${secret}" style="position:absolute;width:4px;height:4px"><img src="../../private.txt" style="position:absolute;width:4px;height:4px">`);

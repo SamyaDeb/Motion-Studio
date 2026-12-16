@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Database } from '../db/client.ts';
 import { TextRevisionStorage } from './text-revisions.ts';
 import { singleByteRange } from './byte-range.ts';
@@ -351,6 +352,11 @@ function isNotFoundS3Error(error: unknown): boolean {
     err.Code === 'NoSuchBucket' ||
     err.$metadata?.httpStatusCode === 404
   );
+}
+
+function isNotImplementedS3Error(error: unknown): boolean {
+  const err = error as { name?: string; Code?: string; $metadata?: { httpStatusCode?: number } } | null;
+  return err?.$metadata?.httpStatusCode === 501 && (err.name === 'NotImplemented' || err.Code === 'NotImplemented');
 }
 
 function buildS3Client(options: StorageServiceOptions, endpoint?: string): S3Client {
@@ -814,25 +820,60 @@ export class StorageService implements StoragePort {
       ? [...new Set(allowedOrigins.map((origin) => origin.trim()).filter(Boolean))]
       : resolveCorsAllowedOrigins(this.publicOrigin);
 
-    await this.internalClient.send(
-      new PutBucketCorsCommand({
-        Bucket: this.bucket,
-        CORSConfiguration: {
-          CORSRules: [
-            {
-              AllowedOrigins: origins,
-              AllowedMethods: [...S3_CANONICAL_CORS_SPEC.AllowedMethods],
-              AllowedHeaders: [...S3_CANONICAL_CORS_SPEC.AllowedHeaders],
-              ExposeHeaders: [...S3_CANONICAL_CORS_SPEC.ExposeHeaders],
-              MaxAgeSeconds: S3_CANONICAL_CORS_SPEC.MaxAgeSeconds,
-            },
-          ],
-        },
-      }),
-    );
+    try {
+      await this.internalClient.send(
+        new PutBucketCorsCommand({
+          Bucket: this.bucket,
+          CORSConfiguration: {
+            CORSRules: [
+              {
+                AllowedOrigins: origins,
+                AllowedMethods: [...S3_CANONICAL_CORS_SPEC.AllowedMethods],
+                AllowedHeaders: [...S3_CANONICAL_CORS_SPEC.AllowedHeaders],
+                ExposeHeaders: [...S3_CANONICAL_CORS_SPEC.ExposeHeaders],
+                MaxAgeSeconds: S3_CANONICAL_CORS_SPEC.MaxAgeSeconds,
+              },
+            ],
+          },
+        }),
+      );
+    } catch (error) {
+      // MinIO has one setting for the whole server instead of rules per bucket. Every other failure stays a failure.
+      if (!isNotImplementedS3Error(error)) throw error;
+      await this.proveBrowserAccess(origins);
+    }
 
     // Best-effort lifecycle rule for incomplete multipart uploads (supported by AWS S3, RustFS, MinIO, R2, OSS).
     await this.ensureBucketLifecycle(1).catch(() => {});
+  }
+
+  /** Do what a browser does for each origin: ask first, upload with a signed address, and read back. */
+  private async proveBrowserAccess(origins: readonly string[]): Promise<void> {
+    const key = `cors-check/${randomUUID()}`;
+    const body = 'browser access check';
+    try {
+      for (const origin of origins) {
+        const refuse = (step: string): never => {
+          throw new Error(`The object storage has no CORS rules per bucket, and its own setting does not allow ${origin} (${step}). For MinIO set MINIO_API_CORS_ALLOW_ORIGIN.`);
+        };
+        const allows = (response: Response) => ['*', origin].includes(response.headers.get('access-control-allow-origin') ?? '');
+        const listed = (response: Response, header: string) => (response.headers.get(header) ?? '').toLowerCase().split(',').map((item) => item.trim());
+        const upload = await this.presignPut(key, { contentType: 'text/plain' });
+        const asked = await fetch(upload, {
+          method: 'OPTIONS',
+          headers: { Origin: origin, 'Access-Control-Request-Method': 'PUT', 'Access-Control-Request-Headers': 'content-type' },
+        });
+        const headers = listed(asked, 'access-control-allow-headers');
+        if (!asked.ok || !allows(asked) || !listed(asked, 'access-control-allow-methods').includes('put') || !(headers.includes('*') || headers.includes('content-type'))) refuse('permission to upload');
+        const put = await fetch(upload, { method: 'PUT', headers: { Origin: origin, 'Content-Type': 'text/plain' }, body });
+        if (!put.ok || !allows(put)) refuse('upload');
+        const read = await fetch(await this.presignGet(key), { headers: { Origin: origin, Range: 'bytes=0-6' } });
+        const exposed = listed(read, 'access-control-expose-headers');
+        if (!read.ok || !allows(read) || (await read.text()) !== body.slice(0, 7) || !(exposed.includes('*') || ['etag', 'content-range'].every((name) => exposed.includes(name)))) refuse('reading back');
+      }
+    } finally {
+      await this.deleteObject(key).catch(() => {});
+    }
   }
 
   close(): void {

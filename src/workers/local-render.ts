@@ -43,6 +43,8 @@ export function withLocalRender<T>(input: LocalRenderInput, run: (env: Record<st
     // The engine also reads files for the film it lays out. Node itself refuses any path outside this render and the engine.
     const own = [...new Set([root, input.root])];
     const readable = [...own, ...['node_modules', 'shared', 'scripts', 'package.json'].map(name => path.join(input.runtimeRoot, name)),
+      // Fonts of this Mac. The engine looks through them when a film names one, and Chrome may draw with them anyway.
+      '/System/Library/Fonts', '/System/Library/AssetsV2', '/Library/Fonts', path.join(os.homedir(), 'Library/Fonts'),
       // To find and start Chrome and FFmpeg, and what the engine itself looks for on a Mac.
       ...['/Library/Apple/usr/libexec/oah', '/Applications/HyperFrames.app', input.env.HYPERFRAMES_BROWSER_PATH, input.env.PRODUCER_HEADLESS_SHELL_PATH, input.env.HYPERFRAMES_FFMPEG_PATH, input.env.HYPERFRAMES_FFPROBE_PATH, ...(input.env.PATH ?? '').split(path.delimiter)].filter((entry): entry is string => Boolean(entry) && path.isAbsolute(entry!))];
     const rules = ['--permission', '--allow-child-process', '--allow-worker', '--allow-addons', '--allow-wasi', '--allow-net',
