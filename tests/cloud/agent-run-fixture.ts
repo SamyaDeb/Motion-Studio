@@ -84,7 +84,7 @@ export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = 
     analyses: async key => checks.filter(mine(key)).map(row => ({ ...row })).reverse(),
     async startAnalysis(input) {
       if (checks.some(row => row.status === 'processing' && ((row.projectId === input.projectId && row.inputId === input.inputId) ||
-        (row.kind === 'website' && input.kind === 'website' && row.workspaceId === input.workspaceId)))) return null;
+        (row.kind === 'website' && input.kind === 'website')))) return null;
       const row: BriefAnalysisRow = { ...input, id: randomUUID(), status: 'processing', errorCode: null, result: null, createdAt: new Date(), finishedAt: null };
       checks.push(row);
       return { ...row };

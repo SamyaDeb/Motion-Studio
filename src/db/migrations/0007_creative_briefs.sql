@@ -41,7 +41,7 @@ CREATE INDEX idx_brief_analyses_project ON brief_analyses(project_id, created_at
 --> statement-breakpoint
 CREATE UNIQUE INDEX uq_brief_analyses_active_input ON brief_analyses(project_id, input_id) WHERE status = 'processing';
 --> statement-breakpoint
-CREATE UNIQUE INDEX uq_brief_analyses_one_website ON brief_analyses(workspace_id) WHERE status = 'processing' AND kind = 'website';
+CREATE UNIQUE INDEX uq_brief_analyses_one_website ON brief_analyses(kind) WHERE status = 'processing' AND kind = 'website';
 --> statement-breakpoint
 ALTER TABLE agent_runs ADD COLUMN brief_revision integer;
 --> statement-breakpoint

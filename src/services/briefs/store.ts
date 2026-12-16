@@ -21,7 +21,7 @@ export interface BriefStore {
   approved(key: ProjectKey, revision?: number): Promise<BriefVersionRow | null>;
   hasActiveRun(key: ProjectKey): Promise<boolean>;
   analyses(key: ProjectKey): Promise<BriefAnalysisRow[]>;
-  /** Returns null when this input, or another website in this workspace, is already being checked. */
+  /** Returns null when this input, or any other website, is already being checked. */
   startAnalysis(input: NewBriefAnalysis): Promise<BriefAnalysisRow | null>;
   getAnalysis(id: string): Promise<BriefAnalysisRow | null>;
   /** Applies only while the check is still running, so a cancelled one can never become ready. */

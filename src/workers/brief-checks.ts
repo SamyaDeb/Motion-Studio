@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { and, eq } from 'drizzle-orm';
+import { browserExecutable } from '../../shared/browser-executable.ts';
 import { BRIEF_ROLE_RULES } from '../../shared/creative-brief.ts';
 import type { MediaIngestPayloadMap } from '../contracts/jobs.ts';
 import { assetVersions } from '../db/schema/index.ts';
@@ -9,6 +11,7 @@ import { briefAnalysisKey, workspaceBlobKey } from '../infra/storage.ts';
 import { createBriefStore, type BriefAnalysisRow, type BriefStore } from '../services/briefs/store.ts';
 import { defaultRunFfmpegCommand, streamS3ObjectToFile, type MediaIngestDeps } from './media-ingest.ts';
 import { analyzeReferenceVideo, BriefCheckError, type CheckOutput } from './reference-analysis.ts';
+import { runWebsiteCapture } from './website-capture.ts';
 
 const TIMEOUT_MS = { reference: 4 * 60_000, website: 45_000 };
 
@@ -21,6 +24,14 @@ async function referenceCheck(deps: MediaIngestDeps, row: BriefAnalysisRow, work
   const { sha256 } = await streamS3ObjectToFile(deps.storage, workspaceBlobKey(row.workspaceId, version.sha256), file, BRIEF_ROLE_RULES.reference.maxBytes);
   if (sha256 !== version.sha256.trim()) throw new Error('Pinned asset blob digest mismatch');
   return { ...await analyzeReferenceVideo(file, workDir, deps.runFfmpegCommand ?? defaultRunFfmpegCommand, signal), contentHash: sha256 };
+}
+
+async function websiteCheck(row: BriefAnalysisRow, workDir: string, signal: AbortSignal) {
+  const output = await runWebsiteCapture(row.url!, workDir, await browserExecutable(), signal);
+  // Identifies what was read: the facts and pictures, not the page's changing HTML.
+  const digest = createHash('sha256').update(JSON.stringify(output.result.facts));
+  for (const image of output.images) digest.update(image.bytes);
+  return { ...output, contentHash: digest.digest('hex') };
 }
 
 /** Run one check. Everything it needs comes from its own database row, and it stops when the person cancels it. */
@@ -39,8 +50,8 @@ export async function handleBriefCheckJob(
   const workDir = await mkdtemp(path.join(deps.tmpBaseDir ?? os.tmpdir(), 'om-brief-'));
   const uploaded: string[] = [];
   try {
-    if (row.kind === 'website') throw new BriefCheckError('BLOCKED', 'website capture is off');
-    const output: CheckOutput & { contentHash: string } = await referenceCheck(deps, row, workDir, stop.signal);
+    const output: CheckOutput & { contentHash: string } = row.kind === 'website'
+      ? await websiteCheck(row, workDir, stop.signal) : await referenceCheck(deps, row, workDir, stop.signal);
     for (const image of output.images) {
       const key = briefAnalysisKey(row.workspaceId, row.projectId, row.id, image.name);
       uploaded.push(key);

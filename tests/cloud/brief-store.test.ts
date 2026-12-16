@@ -36,7 +36,7 @@ it('keeps briefs, approvals and checks consistent when requests arrive together'
 
     const website = (project: string, inputId: string) => store.startAnalysis({ workspaceId, projectId: project, inputId, kind: 'website', assetId: null, versionId: null, url: 'https://example.com/' });
     const started = (await Promise.all([website(projectId, 'a'), website(projectId, 'b'), website(other, 'a')])).filter(row => row !== null);
-    assert.equal(started.length, 1, 'one website at a time in a workspace');
+    assert.equal(started.length, 1, 'one website at a time');
     const reference = { workspaceId, projectId, inputId: 'r', kind: 'reference' as const, assetId: randomUUID(), versionId: randomUUID(), url: null };
     const [check] = (await Promise.all([store.startAnalysis(reference), store.startAnalysis(reference)])).filter(row => row !== null);
     assert.equal(await store.startAnalysis(reference), null);

@@ -31,7 +31,7 @@ export type BrandResponse = {
   headers: Record<string, string>;
   body: Buffer;
 };
-type BrandAddress = { address: string; family: number };
+export type BrandAddress = { address: string; family: number };
 const syntheticAddress = (address: string) => /^198\.(?:18|19)\./.test(address);
 
 /** A public resolver handles proxy Fake-IP answers without admitting synthetic/private peers. */
@@ -88,18 +88,25 @@ export async function resolveBrandAddresses(hostname: string, signal: AbortSigna
 const defaultUserAgent = "Mozilla/5.0 OpenMotion-BrandKit/1.0";
 const browserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
+/** Where an already checked address is dialled. Only tests set it, to reach a local fixture. */
+export type BrandDial = (address: BrandAddress) => { address: string; family: number; port: number; ca: string };
+
 function fetchWithAgent(
   url: URL,
   addresses: BrandAddress[],
   signal: AbortSignal,
   userAgent: string,
   limit: number,
+  dial?: BrandDial,
 ): Promise<BrandResponse> {
+  const target = dial?.(addresses[0]);
+  const peers = target ? [target] : addresses;
   return new Promise((resolve, reject) => {
     const req = https.get(
       url,
       {
         signal,
+        ...(target && { port: target.port, ca: target.ca }),
         headers: {
           "User-Agent": userAgent,
           "Accept-Encoding": "gzip, deflate, br",
@@ -108,8 +115,8 @@ function fetchWithAgent(
         },
         lookup: (_host, options, done) => {
           if ((options as { all?: boolean }).all)
-            (done as Function)(null, addresses);
-          else done(null, addresses[0].address, addresses[0].family);
+            (done as Function)(null, peers);
+          else done(null, peers[0].address, peers[0].family);
         },
       },
       (res) => {
@@ -163,18 +170,19 @@ function fetchWithAgent(
 export async function fetchBrandResource(
   raw: string,
   signal: AbortSignal,
-  resolveAddresses = resolveBrandAddresses,
+  resolveAddresses: (hostname: string, signal: AbortSignal) => Promise<BrandAddress[]> = resolveBrandAddresses,
+  dial?: BrandDial,
 ): Promise<BrandResponse> {
   const url = new URL(brandWebsite(raw)),
     hostname = url.hostname.replace(/^\[|\]$/g, "");
   const addresses = await resolveAddresses(hostname, signal);
   const limit = 5 * 1024 * 1024;
-  const response = await fetchWithAgent(url, addresses, signal, defaultUserAgent, limit);
+  const response = await fetchWithAgent(url, addresses, signal, defaultUserAgent, limit, dial);
   // Keep the honest default UA first so Akamai/TLS checks don't tarpit,
   // and retry once with a browser UA only when a host immediately rejects with 403/406.
   if ((response.status === 403 || response.status === 406) && !signal.aborted) {
     try {
-      const retry = await fetchWithAgent(url, addresses, signal, browserUserAgent, limit);
+      const retry = await fetchWithAgent(url, addresses, signal, browserUserAgent, limit, dial);
       if (retry.status < 400) return retry;
     } catch { /* Preserve the original status when retry fails or times out. */ }
   }
