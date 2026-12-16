@@ -159,7 +159,8 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Open upstream issue: the preview supplies GSAP when a project lacks it, but the renderer does not. `references/native.md` describes a file that app-created projects do not get. Films still load GSAP from a public CDN (M8 risk).
 - Code mode check: with the real Codex binary and `gpt-5.6-sol` selected, but a local scripted provider, the script host had no process, file, network or import access, its patch tool was refused, and a save still asked the user.
 - Lesson: the first scripted tests selected `gpt-5.5`, which calls tools directly, so they missed this defect. Test the bridge with the model the user has configured.
-- Next: the live restart check, then M4.
+- Fixed after the review, with tests that failed first: a page connected before run recovery never received the final state; a completion in the same chunk as the `turn/start` reply was lost until the timeout. `tests/codex-app-server-probe.test.mjs` then passed 20 of 20 runs. A server that could not take the bridge lock now retries every 5 seconds; that retry loop is type-checked only, NOT RUN against two servers.
+- Next: the live restart check (still NOT RUN), then M4.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
