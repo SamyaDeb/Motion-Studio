@@ -292,6 +292,8 @@ describe('Agent runs — what Codex can reach', () => {
     assert.doesNotMatch(JSON.stringify([record.argv, record.thread, record.input, f.store.events.get(run.id), [...f.store.rows.values()]]), new RegExp(`${token}|secret`));
     assert.notEqual(record.cwd, process.cwd());
     for (const setting of ['features.shell_tool=false', 'features.multi_agent=false', 'web_search="disabled"', 'forced_login_method="chatgpt"']) assert.ok(record.argv.includes(setting), setting);
+    // Some models can call tools only through Codex's script host. Turning it off leaves them with no tools at all.
+    assert.ok(!record.argv.some(arg => arg.startsWith('features.code_mode_host')));
     const thread = record.thread as { approvalsReviewer: string; config: { mcp_servers: Record<string, { enabled: boolean; tools?: Record<string, unknown> }> } };
     assert.equal(thread.approvalsReviewer, 'user');
     assert.equal(thread.config.mcp_servers.railway.enabled, false);

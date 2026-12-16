@@ -18,9 +18,12 @@ const STATUS_CACHE_MS = 20_000;
 /** Codex's own sign-in needs HOME; nothing else from the server environment, including app secrets, is passed on. */
 const CHILD_ENV = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'CODEX_HOME'] as const;
 
-/** Features a film does not need. The shell and sub-agents are off, so Codex can only use OpenMotion's tools. */
+/**
+ * Features a film does not need. The shell and sub-agents are off, so Codex can only use OpenMotion's tools.
+ * `code_mode_host` stays on: newer models call every tool through it, and it has no process, file or network access.
+ */
 const DISABLED_FEATURES = [
-  'shell_tool', 'unified_exec', 'view_image', 'multi_agent', 'multi_agent_v2', 'code_mode_host', 'plugins', 'hooks', 'apps',
+  'shell_tool', 'unified_exec', 'view_image', 'multi_agent', 'multi_agent_v2', 'plugins', 'hooks', 'apps',
   'memories', 'image_generation', 'browser_use', 'browser_use_external', 'in_app_browser', 'computer_use',
   'skill_mcp_dependency_install', 'tool_suggest', 'workspace_dependencies', 'shell_snapshot',
 ];
