@@ -98,6 +98,9 @@ All runtime variables are validated strictly by [`src/infra/config.ts`](../src/i
 | `AUTH_MODE` | `dev` | `dev` for local Compose; `oidc` required in production (`NODE_ENV=production` refuses `AUTH_MODE=dev` unless `ALLOW_INSECURE_DEV_AUTH=true`). |
 | `DEV_PAT` | `om_pat_devlocal_...` | Synthetic local Bearer token for `/mcp` when `AUTH_MODE=dev`. |
 | `MCP_REQUIRE_BEARER` | `true` | Requires a token on `/mcp` in every mode. `false` allows anonymous local access and works only with `AUTH_MODE=dev`. |
+| `AGENT_BRIDGE` | `off` | `codex` lets the Motion Studio page run the Codex installed and signed in on the same computer. Requires the API to run directly on that computer, `AUTH_MODE=dev`, loopback addresses, a separate `PREVIEW_PUBLIC_ORIGIN` and `MCP_REQUIRE_BEARER=true`; startup fails otherwise. Compose does not set it, because a container cannot run the host's Codex. |
+| `CODEX_BIN` | *(empty)* | Absolute path to `codex` when it is not on `PATH` or in a standard location. It cannot be set from the browser. |
+| `GENIFFY_API_KEY` | *(empty)* | Optional memory for Codex runs. Read once at startup and removed from the process environment. Each film still needs the user to turn memory on. |
 | `BIND_HOST` | `127.0.0.1` with `AUTH_MODE=dev`, otherwise `0.0.0.0` | Listening address. The container image sets `0.0.0.0` and Compose publishes the port on loopback only. |
 | `MCP_MAX_BODY_BYTES` | `10485760` | 10 MiB JSON-RPC body cap for large project edits on `/mcp`. |
 | `STUDIO_PROFILE` | `motion` | Local Compose serves Motion Studio with Projects, Templates, Editor, Settings and MCP setup. Set `full` to display the full Studio shell. A source API started without this variable defaults to `full`. |
