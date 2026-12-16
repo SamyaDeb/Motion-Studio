@@ -72,6 +72,8 @@ export interface FilmCheck {
   repair: FilmRepair | null;
   /** The same look at the film after a repair was saved. */
   after: FilmFrame[];
+  /** Fonts the film asks for that come neither with the project nor with the engine. Left out when there are none. */
+  missingFonts?: string[];
 }
 
 export type AgentRunEventBody =
@@ -131,6 +133,7 @@ export interface AgentBridgeStatus {
  */
 export const FILM_SCRIPT_RULE = 'This project has no assets/gsap.min.js, whatever the guide says. Load GSAP with '
   + '<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script> and reference no other script files.';
+/** The engine stretches an image to the full frame height when it measures it before the file has loaded. */
+export const FILM_IMAGE_RULE = 'Give every image a width and a height in pixels in its CSS, never "auto", and keep its proportions.';
 export const FILM_LAYOUT_RULE = 'Put every text directly inside the root as its own timed clip, without wrapper elements, so each one can be edited on the timeline. '
-  // The engine stretches an image to the full frame height when it measures it before the file has loaded.
-  + 'Give every image a width and a height in pixels in its CSS, never "auto", and keep its proportions.';
+  + FILM_IMAGE_RULE;

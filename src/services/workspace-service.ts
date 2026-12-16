@@ -144,6 +144,14 @@ export interface WorkspaceCatalogResult extends ProjectCatalog {
   readonly trashedProjects: SavedProject[];
 }
 
+/** True for the film every new project starts with, whatever the project is called. */
+export function isBlankFilm(html: string): boolean {
+  const plain = (text: string) => text.replace(/\sdata-hf-id="[^"]*"/g, '').replace(/\s+/g, ' ').trim();
+  const title = /<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '';
+  const blank = buildBlankProjectFiles('\u0000').find(file => file.path === 'index.html')!.content as string;
+  return plain(html) === plain(blank).replaceAll('\u0000', plain(title));
+}
+
 export function buildBlankProjectFiles(title: string, namingLanguage?: string | null): InitialProjectFile[] {
   const safeTitle = title.replace(/[<>&"]/g, (ch) =>
     ch === '<' ? '&lt;' : ch === '>' ? '&gt;' : ch === '&' ? '&amp;' : '&quot;',

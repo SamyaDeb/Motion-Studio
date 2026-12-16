@@ -17,6 +17,7 @@ import type { HandoffView } from '../../../shared/memory.ts';
 import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
 import { loadStyle } from '../briefs/styles.ts';
+import { addedFaults } from './projects.ts';
 import { routeGuides, withOpened } from './guides.ts';
 import type { FilmFrames, RenderedFrame } from './film-frames.ts';
 import { reviewRequest, runInstructions } from './prompt.ts';
@@ -27,21 +28,26 @@ export interface AgentRunProject { projectId: string; versionId: string; revisio
 /** The existing project services, reduced to what a run needs. */
 export interface AgentRunProjects {
   current(auth: AuthContext, projectId: string): Promise<AgentRunProject>;
-  /** What would stop the current project from playing or exporting. Empty for a good film. */
-  faults(auth: AuthContext, projectId: string): Promise<string[]>;
+  /** What would stop the current project from playing or exporting, once per occurrence, and the fonts it names but does not have. */
+  inspect(auth: AuthContext, projectId: string): Promise<FilmFindings>;
+  /** False for a project that still holds the empty film it started with. */
+  hasFilm(auth: AuthContext, projectId: string): Promise<boolean>;
   restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
 }
+
+export interface FilmFindings { faults: string[]; fonts: string[] }
 
 /** The approved brief is the only source of what a run is asked to make. */
 export interface AgentRunBriefs {
   /**
    * Throws unless `revision` is approved and still the newest edit. Puts its files in the project.
    * A change to a finished film uses the newest approved brief as it is, whatever the draft says now.
+   * Null only for a change to a film that never had a brief.
    */
-  forRun(auth: AuthContext, projectId: string, revision: number, options?: { change: boolean }): Promise<ApprovedBrief>;
+  forRun(auth: AuthContext, projectId: string, revision: number | null, options?: { change: boolean }): Promise<ApprovedBrief | null>;
   /** What the person decided for this film only. */
   decisionsFor(auth: AuthContext, projectId: string): Promise<string[]>;
-  agentInput(auth: AuthContext, projectId: string, revision: number, run?: RunRequest): Promise<AgentInputItem[]>;
+  agentInput(auth: AuthContext, projectId: string, revision: number | null, run?: RunRequest): Promise<AgentInputItem[]>;
 }
 
 export interface AgentRunServiceDeps {
@@ -67,8 +73,8 @@ interface LiveRun {
   readonly row: AgentRunRow;
   readonly brief: CreativeBrief;
   readonly style: FilmStyle | null;
-  /** Faults its template came with. Two built-in templates have some and still play and export. */
-  knownFaults: string[];
+  /** What was already there before a change, or came with a template. The run may keep it but not add to it. */
+  known: FilmFindings;
   /** The valid film that Codex is looking at. Every save from then on is the one repair. */
   firstFilm: RunVersion | null;
   repair: 'none' | 'denied' | 'allowed';
@@ -111,7 +117,8 @@ function view(row: AgentRunRow): AgentRunView {
   };
 }
 
-export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number; memory: boolean; change: string | null }
+/** `briefRevision` is null only for a change to a film that was made without a brief. */
+export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number | null; memory: boolean; change: string | null }
 
 function parseChange(change: unknown): string | null {
   if (change === undefined || change === null) return null;
@@ -133,9 +140,10 @@ export function parseAgentRequest(body: unknown): Omit<StartAgentRunInput, 'requ
   // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
   if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
-  if (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1) throw invalid('briefRevision must be an approved revision.');
+  const wanted = parseChange(change);
+  if (!(briefRevision === null && wanted !== null) && (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1)) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
-  return { projectId, briefRevision: briefRevision as number, memory: memory === true, change: parseChange(change) };
+  return { projectId, briefRevision: briefRevision as number | null, memory: memory === true, change: wanted };
 }
 
 /**
@@ -222,7 +230,8 @@ export class AgentRunService {
     if (problem) throw new CloudError('AGENT_UNAVAILABLE', 'Codex is not ready.', { status: 503, applied: false, details: { problem } });
     if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
     if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
-    const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
+    const approved = await this.approvedFor(auth, input);
+    const brief = approved?.brief ?? emptyBrief();
     const route = filmRoute(brief, input.change !== null);
     const style = route === 'change' || !brief.styleId ? null : await loadStyle(brief.styleId);
     const guides = [...await routeGuides(route), ...style ? [{ id: `library/skills/${style.id}`, version: style.version, named: true, opened: true }] : []];
@@ -245,20 +254,29 @@ export class AgentRunService {
     return view(row);
   }
 
+  private async approvedFor(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<ApprovedBrief | null> {
+    const approved = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
+    if (!approved && !await this.deps.projects.hasFilm(auth, input.projectId)) {
+      throw new CloudError('INVALID_ARGUMENT', 'This project has no film to change yet.', { status: 409, applied: false });
+    }
+    return approved;
+  }
+
   private busy(): CloudError {
     return new CloudError('AGENT_RUN_ACTIVE', 'Codex is already working. Wait for it or cancel it first.', { status: 409, applied: false });
   }
 
   /** The same request, brief, decisions and memory as a run, as text for the person to paste into another agent. */
   async handoff(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<HandoffView> {
-    const approved = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
+    const approved = await this.approvedFor(auth, input);
+    const brief = approved?.brief ?? emptyBrief();
     const { status, recalled } = input.memory
-      ? await this.deps.memory.recall({ userId: auth.userId, cue: input.change ?? approved.brief.prompt }) : { status: 'off' as const, recalled: [] };
+      ? await this.deps.memory.recall({ userId: auth.userId, cue: input.change ?? brief.prompt }) : { status: 'off' as const, recalled: [] };
     const text = claudeCodeBrief(input.projectId, approved, {
-      style: input.change === null && approved.brief.styleId ? await loadStyle(approved.brief.styleId) : null,
+      style: input.change === null && brief.styleId ? await loadStyle(brief.styleId) : null,
       change: input.change, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
     });
-    return { text, route: filmRoute(approved.brief, input.change !== null), memory: status, recalled };
+    return { text, route: filmRoute(brief, input.change !== null), memory: status, recalled };
   }
 
   async cancel(auth: AuthContext, id: string): Promise<AgentRunView> {
@@ -346,7 +364,7 @@ export class AgentRunService {
 
   private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief(), style: FilmStyle | null = null): LiveRun {
     const run: LiveRun = {
-      row, brief, style, knownFaults: [], firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
+      row, brief, style, known: { faults: [], fonts: [] }, firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
       approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
@@ -450,16 +468,16 @@ export class AgentRunService {
     let outcome: AgentRunOutcome;
     try {
       await this.move(run, 'running');
-      if (run.brief.template) run.knownFaults = await this.deps.projects.faults(run.auth, row.projectId);
+      if (run.brief.template || row.changeRequest !== null) run.known = await this.deps.projects.inspect(run.auth, row.projectId);
       const recalled = await this.recall(run);
-      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest, style: run.style, recalled });
+      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision, { change: row.changeRequest, style: run.style, recalled });
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
       });
       outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
         runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
-        instructions: runInstructions(row.projectId, run.brief, row.changeRequest !== null), input,
+        instructions: runInstructions(row.projectId, row.briefRevision === null ? null : run.brief, row.changeRequest !== null), input,
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),
@@ -502,14 +520,16 @@ export class AgentRunService {
   private async review(run: LiveRun, deadline: number): Promise<AgentInputItem[] | null> {
     try {
       const { mine } = await this.deps.store.versions(run.row);
-      if (run.stopReason || !mine || mine.revision === run.row.baseRevision || (await this.newFaults(run)).length > 0) return null;
+      if (run.stopReason || !mine || mine.revision === run.row.baseRevision) return null;
+      const added = await this.added(run);
+      if (added.faults.length > 0) return null;
       this.emit(run, { type: 'activity', activity: 'checking_frames' });
       const { frames, wanted } = await this.look(run, mine, Math.min(MAX_FRAMES_MS, deadline - Date.now() - 5_000));
       if (run.stopReason) return null;
       await this.setCheck(run, { status: frames.length === 0 ? 'not_run' : frames.length < wanted ? 'partial' : 'checked', frames: frames.map(stored) });
       if (frames.length === 0 || deadline - Date.now() < (this.deps.minRepairMs ?? MIN_REPAIR_MS)) return null;
       run.firstFilm = mine;
-      return reviewRequest(frames);
+      return reviewRequest(frames, added.fonts.length > 0);
     } catch (error) {
       this.deps.logger.error('The visual check did not run', { runId: run.row.id, error });
       return null;
@@ -524,7 +544,7 @@ export class AgentRunService {
     if (!mine || mine.revision === first.revision) {
       return this.setCheck(run, { repair: run.repair === 'none' ? finished ? 'not_needed' : 'failed' : run.repair === 'denied' ? 'denied' : 'failed' });
     }
-    const worse = (await this.newFaults(run)).length > 0;
+    const worse = (await this.added(run)).faults.length > 0;
     if (finished && !worse) {
       await this.setCheck(run, { repair: 'saved', after: (await this.look(run, mine, MAX_FRAMES_MS)).frames.map(stored) });
       return;
@@ -537,9 +557,10 @@ export class AgentRunService {
     await this.setCheck(run, { repair: worse ? 'worse' : 'failed' });
   }
 
-  /** Faults this run is responsible for. A template's own are not, but a run may not add any. */
-  private async newFaults(run: LiveRun): Promise<string[]> {
-    return (await this.deps.projects.faults(run.auth, run.row.projectId)).filter(fault => !run.knownFaults.includes(fault));
+  /** What this run is responsible for. What was there before is not, but a run may not add any. */
+  private async added(run: LiveRun): Promise<FilmFindings & { allFonts: string[] }> {
+    const { faults, fonts } = await this.deps.projects.inspect(run.auth, run.row.projectId);
+    return { faults: addedFaults(faults, run.known.faults), fonts: fonts.filter(font => !run.known.fonts.includes(font)), allFonts: fonts };
   }
 
   /** The plan can run out between an approved save and Codex's last words. The person allowed that film, so it is kept if it plays. */
@@ -548,7 +569,7 @@ export class AgentRunService {
       const { mine } = await this.deps.store.versions(run.row);
       if (!mine || mine.revision === run.row.baseRevision) return false;
       const head = await this.deps.projects.current(run.auth, run.row.projectId);
-      return head.versionId === mine.versionId && (await this.newFaults(run)).length === 0;
+      return head.versionId === mine.versionId && (await this.added(run)).faults.length === 0;
     } catch (error) {
       this.deps.logger.error('A film saved before the usage limit could not be checked', { runId: run.row.id, error });
       return false;
@@ -567,7 +588,11 @@ export class AgentRunService {
         // Somebody saved while the run worked, so its own save was refused as out of date.
         problem = run.denied ? 'SAVE_DENIED' : !mine && others && others.versionId !== run.row.baseVersionId ? 'PROJECT_CHANGED' : 'NO_CHANGES';
       }
-      else if ((await this.newFaults(run)).length > 0) problem = 'INVALID_RESULT';
+      else {
+        const { faults, allFonts } = await this.added(run);
+        if (faults.length > 0) problem = 'INVALID_RESULT';
+        else if (allFonts.length > 0) await this.setCheck(run, { missingFonts: allFonts });
+      }
     } catch (error) {
       this.deps.logger.error('Agent run result could not be checked', { runId: run.row.id, error });
       problem = 'SERVER_ERROR';

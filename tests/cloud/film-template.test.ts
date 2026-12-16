@@ -20,7 +20,7 @@ const databaseUrl = process.env.OPENMOTION_TEST_DATABASE_URL;
 
 /** The linter objects to these, but both templates export. A run on them may keep these faults and add no others. */
 const KNOWN: Record<string, string[]> = {
-  'openmotion-welcome': ['non_deterministic_code assets/three.min.js', 'requestanimationframe_in_composition index.html'],
+  'openmotion-welcome': ['non_deterministic_code assets/three.min.js Math.random()', 'requestanimationframe_in_composition index.html'],
   'nyt-graph': ['font_family_without_font_face compositions/nyt-chart.html'],
 };
 
@@ -31,7 +31,8 @@ describe('Film templates', () => {
       const project = new InMemoryVirtualProject({ projectId: 'p', projectName: 'p', revision: 'r',
         files: files.map(file => ({ ...file, blobScope: 'catalog' as const, isText: /\.(?:html|css|js|json|md|txt|svg)$/.test(file.path), updatedAt: new Date() })),
         textContents: new Map(files.filter(file => /\.(?:html|css|js|json|md|txt|svg)$/.test(file.path)).map(file => [file.path, file.bytes!.toString('utf8')])) });
-      assert.deepEqual(await filmFaults(project), KNOWN[definition.id] ?? [], definition.id);
+      // three.js uses Math.random() many times, and each use is listed.
+      assert.deepEqual([...new Set(await filmFaults(project))], KNOWN[definition.id] ?? [], definition.id);
       assert.ok(project.exists('LICENSE'), definition.id);
       assert.ok(project.exists('NOTICE.md') || project.exists('assets/brand-NOTICE.md'), definition.id);
       for (const file of files) assert.ok(!file.bytes!.subarray(0, 64).toString().startsWith('version https://git-lfs'), file.path);

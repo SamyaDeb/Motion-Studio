@@ -287,7 +287,8 @@
     "Film ending": "结尾",
     "Between scenes": "中间",
     "Film text": "文字",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "影片刚保存后，Codex 就达到了用量上限，因此未进行画面检查。使用前请先观看影片。"
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "影片刚保存后，Codex 就达到了用量上限，因此未进行画面检查。使用前请先观看影片。",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "此影片使用了未包含在其中的字体：{fonts}。在其他电脑上，文字可能看起来不同。请要求改用其他字体，或将字体文件添加到项目中。"
   },
   "ja": {
     "Check again": "再確認",
@@ -577,7 +578,8 @@
     "Film ending": "終わり",
     "Between scenes": "途中",
     "Film text": "テキスト",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "フィルムの保存直後に Codex の利用上限に達したため、画面の確認は行われませんでした。使う前にフィルムを見てください。"
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "フィルムの保存直後に Codex の利用上限に達したため、画面の確認は行われませんでした。使う前にフィルムを見てください。",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "このフィルムは、含まれていないフォントを使っています: {fonts}。別のコンピューターでは文字の見た目が変わることがあります。別のフォントへの変更を依頼するか、フォントファイルをプロジェクトに追加してください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -867,7 +869,8 @@
     "Film ending": "끝",
     "Between scenes": "중간",
     "Film text": "텍스트",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "영상을 저장한 직후 Codex 사용 한도에 도달해 화면 확인을 하지 않았습니다. 사용하기 전에 영상을 확인하세요."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "영상을 저장한 직후 Codex 사용 한도에 도달해 화면 확인을 하지 않았습니다. 사용하기 전에 영상을 확인하세요.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "이 영상은 포함되지 않은 글꼴을 사용합니다: {fonts}. 다른 컴퓨터에서는 글자가 다르게 보일 수 있습니다. 다른 글꼴로 바꿔 달라고 요청하거나 글꼴 파일을 프로젝트에 추가하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -1157,7 +1160,8 @@
     "Film ending": "Ende",
     "Between scenes": "Dazwischen",
     "Film text": "Text",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex hat direkt nach dem Speichern dieses Films sein Nutzungslimit erreicht, daher fand die Sichtprüfung nicht statt. Sieh dir den Film an, bevor du ihn verwendest."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex hat direkt nach dem Speichern dieses Films sein Nutzungslimit erreicht, daher fand die Sichtprüfung nicht statt. Sieh dir den Film an, bevor du ihn verwendest.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Dieser Film verwendet eine Schrift, die er nicht enthält: {fonts}. Auf einem anderen Computer kann der Text anders aussehen. Bitte um eine andere Schrift oder füge die Schriftdatei zum Projekt hinzu."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -1447,7 +1451,8 @@
     "Film ending": "Fin",
     "Between scenes": "Entre-deux",
     "Film text": "Texte",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex a atteint sa limite d’utilisation juste après l’enregistrement de ce film ; la vérification visuelle n’a donc pas eu lieu. Regardez le film avant de l’utiliser."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex a atteint sa limite d’utilisation juste après l’enregistrement de ce film ; la vérification visuelle n’a donc pas eu lieu. Regardez le film avant de l’utiliser.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Ce film utilise une police qu’il ne contient pas : {fonts}. Sur un autre ordinateur, son texte peut être différent. Demandez une autre police ou ajoutez le fichier de police au projet."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -1737,7 +1742,8 @@
     "Film ending": "Конец",
     "Between scenes": "Между ними",
     "Film text": "Текст",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex достиг лимита использования сразу после сохранения фильма, поэтому визуальная проверка не выполнена. Посмотрите фильм перед использованием."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex достиг лимита использования сразу после сохранения фильма, поэтому визуальная проверка не выполнена. Посмотрите фильм перед использованием.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "В этом фильме используется шрифт, которого в нём нет: {fonts}. На другом компьютере текст может выглядеть иначе. Попросите заменить шрифт или добавьте файл шрифта в проект."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -2027,7 +2033,8 @@
     "Film ending": "Final",
     "Between scenes": "Intermedio",
     "Film text": "Texto",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex alcanzó su límite de uso justo después de guardar este vídeo, así que la revisión visual no se hizo. Mira el vídeo antes de usarlo."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex alcanzó su límite de uso justo después de guardar este vídeo, así que la revisión visual no se hizo. Mira el vídeo antes de usarlo.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Esta película usa una fuente que no contiene: {fonts}. En otro ordenador su texto puede verse distinto. Pide un cambio a otra fuente o añade el archivo de la fuente al proyecto."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -2317,7 +2324,8 @@
     "Film ending": "Final",
     "Between scenes": "Entre eles",
     "Film text": "Texto",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "O Codex atingiu o limite de uso logo após salvar este filme, por isso a verificação visual não foi feita. Assista ao filme antes de usá-lo."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "O Codex atingiu o limite de uso logo após salvar este filme, por isso a verificação visual não foi feita. Assista ao filme antes de usá-lo.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Este filme usa uma fonte que não contém: {fonts}. Em outro computador, o texto pode ficar diferente. Peça a troca por outra fonte ou adicione o arquivo da fonte ao projeto."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -2607,7 +2615,8 @@
     "Film ending": "Finale",
     "Between scenes": "Intermezzo",
     "Film text": "Testo",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex ha raggiunto il limite di utilizzo subito dopo il salvataggio di questo filmato, quindi il controllo visivo non è stato eseguito. Guarda il filmato prima di usarlo."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex ha raggiunto il limite di utilizzo subito dopo il salvataggio di questo filmato, quindi il controllo visivo non è stato eseguito. Guarda il filmato prima di usarlo.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Questo film usa un font che non contiene: {fonts}. Su un altro computer il testo può apparire diverso. Chiedi di cambiare font o aggiungi il file del font al progetto."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -2897,6 +2906,7 @@
     "Film ending": "Kapanış",
     "Between scenes": "Arada",
     "Film text": "Metin",
-    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex, bu film kaydedildikten hemen sonra kullanım sınırına ulaştığı için görsel denetim yapılmadı. Kullanmadan önce filmi izleyin."
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex, bu film kaydedildikten hemen sonra kullanım sınırına ulaştığı için görsel denetim yapılmadı. Kullanmadan önce filmi izleyin.",
+    "This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.": "Bu film, içinde bulunmayan bir yazı tipi kullanıyor: {fonts}. Başka bir bilgisayarda metin farklı görünebilir. Başka bir yazı tipine geçilmesini isteyin veya yazı tipi dosyasını projeye ekleyin."
   }
 }

@@ -154,6 +154,9 @@ const film = text => '<!doctype html><html><head><script src="https://cdn.jsdeli
 const turns = {
   async save() { await save(film('HELLO')); item('completed', { type: 'agentMessage', id: 'm', text: 'Made a film.' }); finish('completed'); },
   async 'save-change'() { await save(film('CHANGED')); finish('completed'); },
+  async 'save-change-random'() { await save(film('CHANGED').replace('const tl =', 'Math.random(); const tl =')); finish('completed'); },
+  async 'save-change-random-twice'() { await save(film('CHANGED').replace('const tl =', 'Math.random(); Math.random(); const tl =')); finish('completed'); },
+  async 'save-change-local-font'() { await save(film('CHANGED').replace('</head>', '<style>@font-face{font-family:"House Sans";src:local("Inter")}h1{font-family:"House Sans",sans-serif}</style></head>')); finish('completed'); },
   async 'save-change-then-fail'() { await save(film('CHANGED')); finish('failed', { codexErrorInfo: 'usageLimitExceeded' }); },
   async 'save-change-then-crash'() { await save(film('CHANGED')); process.exit(9); },
   async 'save-change-then-wait'() { await save(film('CHANGED')); },

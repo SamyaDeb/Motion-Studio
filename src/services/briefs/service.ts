@@ -224,9 +224,17 @@ export class BriefService {
   }
 
   /** The approved brief a run may start from. It must be the newest edit, and its files must still be in the project. */
-  async forRun(auth: AuthContext, projectId: string, revision: number, { change } = { change: false }): Promise<ApprovedBrief> {
+  async forRun(auth: AuthContext, projectId: string, revision: number, options?: { change: boolean }): Promise<ApprovedBrief>;
+  async forRun(auth: AuthContext, projectId: string, revision: number | null, options?: { change: boolean }): Promise<ApprovedBrief | null>;
+  async forRun(auth: AuthContext, projectId: string, revision: number | null, { change } = { change: false }): Promise<ApprovedBrief | null> {
     await this.deps.projects.assertAccess(auth, projectId);
     const project = key(auth, projectId);
+    if (revision === null) {
+      // Only a film that never had an approved brief may be changed without one.
+      const newest = await this.deps.store.approved(project);
+      if (change && !newest) return null;
+      throw new CloudError('BRIEF_NOT_APPROVED', 'Approve the current brief before starting.', { status: 409, applied: false, details: { currentRevision: newest?.revision ?? 0 } });
+    }
     const [row, approved] = await Promise.all([this.deps.store.get(project), this.deps.store.approved(project, revision)]);
     // A change keeps the approved brief, so an unapproved edit made since then does not matter.
     const newest = change ? (await this.deps.store.approved(project))?.revision : row?.revision;
@@ -241,10 +249,11 @@ export class BriefService {
   }
 
   /** Everything the agent is given, read again from storage. Nothing here comes from the browser. */
-  async agentInput(auth: AuthContext, projectId: string, revision: number, run: RunRequest = {}): Promise<AgentInputItem[]> {
-    const approved = await this.deps.store.approved(key(auth, projectId), revision);
-    if (!approved) throw new Error('The approved brief is missing');
+  async agentInput(auth: AuthContext, projectId: string, revision: number | null, run: RunRequest = {}): Promise<AgentInputItem[]> {
+    const approved = revision === null ? null : await this.deps.store.approved(key(auth, projectId), revision);
+    if (revision !== null && !approved) throw new Error('The approved brief is missing');
     const items: AgentInputItem[] = briefText(briefSections(approved, { ...run, decisions: await this.decisionsFor(auth, projectId) })).map(text => ({ type: 'text', text }));
+    if (!approved) return items;
     for (const input of approved.brief.inputs) {
       if (!input.mimeType?.startsWith('image/') || !input.assetId || !input.versionId) continue;
       items.push({ type: 'text', text: `Image ${JSON.stringify(input.path)} (${input.role}):` },

@@ -73,6 +73,11 @@ function Frames({ runId, frames, label }: { runId: string; frames: FilmFrame[]; 
     <span className="om-muted">{t(SUBJECTS[frame.shows])} · {frame.timeSec} s{frame.flat && ` · ${t('one flat color')}`}</span></li>; })}</ul>;
 }
 
+function FontWarning({ fonts }: { fonts: string[] }) {
+  const { t } = useI18n();
+  return <p role="note">{t('This film uses a font it does not contain: {fonts}. On another computer its text can look different. Ask for a change to another font, or add the font file to the project.', { fonts: fonts.join(', ') })}</p>;
+}
+
 function CheckedFrames({ runId, check, active }: { runId: string; check: FilmCheck; active: boolean }) {
   const { t } = useI18n();
   if (check.status === 'not_run') return <p className="om-muted">{t(check.reason === 'usage_limit'
@@ -130,6 +135,7 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
         </ol>}
     {progress.message && <blockquote className="om-agent-message">{progress.message}</blockquote>}
     {run.check && state !== 'cancelled' && state !== 'interrupted' && <CheckedFrames runId={run.id} check={run.check} active={active} />}
+    {state === 'succeeded' && run.check?.missingFonts?.length ? <FontWarning fonts={run.check.missingFonts} /> : null}
     <GivenFromMemory status={progress.memory} recalled={run.recalled} loaded={run.memory === progress.memory} />
     {!active && (state === 'succeeded' || run.change !== null)
       ? <FinishedFilm key={run.id} run={{ ...run, state }} busy={starting} onChange={onChange} onHandoff={onHandoff} onFail={onFail} onClose={onClose}>{children}</FinishedFilm>
@@ -271,10 +277,10 @@ export function AgentCreatePanel() {
   };
   const offer = (projectId: string, change: string | null) => change !== null &&
     <RememberChange key={`${projectId}:${change}`} memory={memory} projectId={projectId} change={change} run={runMemory} busy={busy} />;
-  /** The film follows the brief that was approved last, whatever has been typed since. */
+  /** The film follows the brief that was approved last, whatever has been typed since. Null for a film made without one. */
   const approvedRevision = async (projectId: string) =>
-    (await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`)).approved!.revision;
-  const handOff = async (input: { projectId: string; briefRevision: number; change?: string }) => {
+    (await motionApi<BriefView>(`/projects/${encodeURIComponent(projectId)}/brief`)).approved?.revision ?? null;
+  const handOff = async (input: { projectId: string; briefRevision: number | null; change?: string }) => {
     const { currentVersionId } = await motionApi<{ currentVersionId?: string | null }>(`/projects/${input.projectId}`);
     const view = await motionApi<HandoffView>('/agent-runs/handoff', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...input, memory: asksMemory }) });
     setExternal({ ...view, projectId: input.projectId, change: input.change ?? null, versionId: currentVersionId ?? null });

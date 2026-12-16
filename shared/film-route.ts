@@ -1,4 +1,4 @@
-import { FILM_LAYOUT_RULE, FILM_SCRIPT_RULE } from './agent-runs.ts';
+import { FILM_IMAGE_RULE, FILM_LAYOUT_RULE, FILM_SCRIPT_RULE } from './agent-runs.ts';
 import type { CreativeBrief } from './creative-brief.ts';
 
 /**
@@ -41,6 +41,11 @@ export function guideStep(route: FilmRoute): string {
 
 export const TEMPLATE_RULE = 'This project started from a ready template. Keep its scenes, nested compositions, element IDs, timing style, script files and licence files, and change them only where the request or brief needs it. '
   + 'Load no other scripts. Replace the template\'s sample names, logos, words and numbers with the person\'s own, and remove a sample you have no content for. Never leave a sample brand or an invented claim in the film.';
+/** For a correction to a film that was not made from a brief, so it can be built in any way that plays. */
+export const EXISTING_FILM_RULES = {
+  size: 'Keep the film\'s size, frame rate and length unless the request says something else.',
+  structure: `Keep its scenes, nested compositions, element IDs, timing style, script files and licence files, and change them only where the request needs it. Load no other scripts. ${FILM_IMAGE_RULE}`,
+} as const;
 /** How the film itself has to be written. A template brings its own size, length, scripts and nesting. */
 export function filmRules(brief: Pick<CreativeBrief, 'template'>): { size: string; structure: string } {
   return brief.template

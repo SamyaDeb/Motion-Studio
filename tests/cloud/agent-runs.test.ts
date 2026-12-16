@@ -258,6 +258,70 @@ describe('Agent runs — changing a finished film', () => {
     }
   });
 
+  /** A save from the open editor. */
+  const edit = async (f: Awaited<ReturnType<typeof agentFixture>>, projectId: string, change: (html: string) => string) => {
+    const { content, version } = JSON.parse(await f.file(projectId)) as { content: string; version: string };
+    const res = await fetch(`${f.origin}/api/projects/${projectId}/files/index.html`, { method: 'PUT', body: change(content), headers: { Origin: f.origin, 'Content-Type': 'text/plain', 'If-Match': version } });
+    assert.equal(res.status, 200);
+  };
+  const withRandom = (html: string) => html.replace('const tl =', 'Math.random(); const tl =');
+
+  it('keeps a change to a film that a person left with a checker finding, as long as it adds none', async t => {
+    for (const [scenario, state, error, text] of [
+      ['save-change-random', 'succeeded', null, /CHANGED/],
+      // The second fault has the same code and is in the same file.
+      ['save-change-random-twice', 'failed', 'INVALID_RESULT', /HELLO/],
+    ] as const) {
+      const { f, first, change } = await finished(t, scenario);
+      await edit(f, first.projectId, withRandom);
+      const edited = await f.project(first.projectId);
+      const { id } = (await change('Make it blue')).body as unknown as AgentRunView;
+      await f.decide(id, 'allow');
+      const row = await f.settled(id);
+      assert.deepEqual([row.state, row.errorCode, row.rollback], [state, error, error ? 'restored' : null], scenario);
+      assert.match(await f.file(first.projectId), text);
+      if (error) assert.equal((await f.project(first.projectId)).revision, edited.revision, 'the hand edit is back');
+    }
+  });
+
+  it('changes a film that never had a brief, without inventing one', async t => {
+    const f = await agentFixture(t, 'save-change');
+    const { projectId } = await f.newProject('Untitled');
+    const change = (extra: Record<string, unknown> = {}) => f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), projectId, briefRevision: null, change: 'Make it blue', ...extra });
+    assert.equal((await change()).status, 409, 'the empty film of a new project is not a film to change');
+    await edit(f, projectId, html => html.replace(/(<h1[^>]*>)[^<]*/, '$1HELLO'));
+    assert.equal((await change({ change: null })).status, 400, 'a new film still needs an approved brief');
+    const started = await change();
+    assert.equal(started.status, 202, JSON.stringify(started.body));
+    const run = started.body as unknown as AgentRunView;
+    assert.deepEqual([run.briefRevision, run.prompt, run.route, run.change], [null, '', 'change', 'Make it blue']);
+    await f.decide(run.id, 'allow');
+    assert.equal((await f.settled(run.id)).state, 'succeeded');
+    const { input, thread } = await f.readRecord();
+    assert.deepEqual(input!.map(item => item.text), ['Make it blue']);
+    const instructions = String(thread!.developerInstructions);
+    assert.match(instructions, /Keep its scenes, nested compositions, element IDs/);
+    assert.doesNotMatch(instructions, /approved brief|no assets\/gsap/);
+    assert.equal(f.briefStore.versions.length + f.briefStore.drafts.size, 0, 'no brief was made up');
+    const handoff = await f.api('POST', '/motion-api/agent-runs/handoff', { projectId, briefRevision: null, change: 'Make it blue' });
+    assert.match(String(handoff.body.text), /What I want:\nMake it blue/);
+    assert.doesNotMatch(String(handoff.body.text), /brief/);
+
+    // Once there is an approved brief it has to be used.
+    await f.approveBrief(projectId);
+    assert.equal((await change()).body.code, 'BRIEF_NOT_APPROVED');
+    assert.equal((await change({ projectId: randomUUID() })).status, 404);
+  });
+
+  it('says which font a saved film needs but does not contain', async t => {
+    const { f, change } = await finished(t, 'save-change-local-font');
+    const { id } = (await change('Use our font')).body as unknown as AgentRunView;
+    await f.decide(id, 'allow');
+    assert.equal((await f.settled(id)).state, 'succeeded');
+    const view = (await f.api('GET', `/motion-api/agent-runs/${id}`)).body as unknown as AgentRunView;
+    assert.deepEqual(view.check?.missingFonts, ['House Sans']);
+  });
+
   it('refuses a change that is empty, too long, hidden, on an unfinished project or from anywhere but the page', async t => {
     const { f, first, change } = await finished(t, 'save-change');
     for (const bad of ['', '  ', 7, ['x'], {}, 'x'.repeat(2_001), 'a\u0000b', '\u001b[2J']) assert.equal((await change(bad)).status, 400, JSON.stringify(bad).slice(0, 30));

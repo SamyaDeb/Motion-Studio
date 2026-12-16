@@ -18,7 +18,8 @@ export interface NewAgentRun {
   readonly projectId: string;
   readonly requestId: string;
   readonly prompt: string;
-  readonly briefRevision: number;
+  /** Null only for a change to a film that was made without a brief. */
+  readonly briefRevision: number | null;
   readonly changeRequest: string | null;
   readonly memoryEnabled: boolean;
   readonly route: FilmRoute;

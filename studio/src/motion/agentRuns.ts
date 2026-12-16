@@ -119,7 +119,7 @@ export function useAgentRun() {
     return () => stream.close();
   }, [reload, runId]);
 
-  const start = useCallback(async (input: { projectId: string; briefRevision: number; memory: boolean; change?: string }) => {
+  const start = useCallback(async (input: { projectId: string; briefRevision: number | null; memory: boolean; change?: string }) => {
     // Repeating a request that may have been received must not start a second run.
     const key = JSON.stringify(input);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };

@@ -287,14 +287,31 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 
 ### Faults and gaps
 - The visual check missed a large empty circle left in film 1 when the correction moved the logo out of it. It looks at up to 8 still frames, and only a frame of one flat color is detected automatically; the rest is the agent's judgment. Between frames, film 1 also lets a line run past its shape.
-- Film 1 names a font that has to be installed on the computer. The export looks right, but the editor warns that a font did not load.
-- Since run 5, by the user's decision, a film that was approved and saved is kept when the usage limit comes before Codex finishes its answer, if it passes the result check and nobody has saved since. The page says that the visual check did not run. Covered by tests, not seen live.
+- Film 1 names a font that has to be installed on the computer. The export looks right, but the editor warns that a font did not load. Runs are now told which fonts they may use, and the page names a font that is missing (Part 0 below).
+- **Closed:** an approved film is no longer undone at the usage limit. Since run 5 (`856aeb22a`), by the user's decision, a film that was approved and saved is kept when the usage limit comes before Codex finishes its answer, if it passes the result check and nobody has saved since. The page says that the visual check did not run. Covered by tests, not seen live.
 - The reference route has not run with live Codex.
 - Frames of a template film are mostly labelled "Between scenes", because the template's timeline does not say which text is on screen.
 - Plan and code differences: one repair, not the two in 05; the built-in templates ship their own scripts and nested scenes, so template films follow different rules; two of them already have checker findings, which a run may keep but not add to; `product-promo` contains a real company's logo, and the page and the agent are told to replace samples; the check for "a film already exists" looked only at `index.html` and now looks at every scene.
 - MCP handbook: no change needed. No MCP tool or outside capability changed; only local runs are now refused when they write licence files.
 - Evidence: `~/motion-studio-evidence/2026-12-17-m5/`. Demo films are in `demo/`.
 - Next: M7.
+
+## M7 and M8 log — 17 December 2026
+
+- Milestone / date / engineer: Part 0 fixes, M7 and M8 / 17 December 2026 / Claude Code. Branch `codex/motion-m7-m8-editor-release` from `codex/motion-m5-skills-demos` at `02300a422`. Local commits only.
+- "Live" means real Codex on the user's own sign-in. "Scripted" means a stand-in for the agent.
+
+### Part 0: fixes from the M5 review
+
+| Fix | Result | Evidence |
+|---|---|---|
+| A person's edit with a checker finding no longer makes the next change fail | PASS, tests | What is already wrong is recorded before every change. Faults are counted per use, so a second `Math.random()` in the same file is a new fault and is rolled back (`agent-runs`, `film-faults`) |
+| A change to a film without an approved brief | PASS, live and tests | Works on any film in the workspace, with no brief made up. The empty film of a new project is refused, a new film still needs an approved brief, and an approved brief has to be used once there is one |
+| Empty shapes and text outside its shape in the visual check | PASS on the real case, live. PARTIAL on the planted one | Run 1 found the planted text but not a planted plain disc. The check now goes through the shapes one by one. Run 2 then found both faults in film 1, the film where M5 missed the circle |
+| Fonts | PASS, tests; warning seen live | Runs are told the fonts the engine carries and never to use an installed one. A saved film that names a missing font says so on the page. A font that was already missing before a change is left as it is |
+| Film 1 corrected | PASS, live, with one gap | Old and new are in `demo/`. "Folds flat" is still half outside its shape for a moment between frames |
+
+- Found on the way: the engine's own checker suggests `src: local(...)`, which is where film 1's font came from.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
