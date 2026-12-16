@@ -3,7 +3,7 @@ import {
   boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import type {
-  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState,
+  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState, FilmCheck,
 } from '../../../shared/agent-runs.ts';
 import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { workspaces } from './auth.ts';
@@ -32,6 +32,8 @@ export const agentRuns = pgTable(
     /** Which guidance the approved brief called for, and the exact texts. Null for runs older than routing. */
     route: varchar('route', { length: 16 }).$type<FilmRoute>(),
     guides: jsonb('guides').$type<RunGuide[]>().notNull().default([]),
+    /** The frames that were looked at before finishing, and what came of it. Null when there was no film to look at. */
+    check: jsonb('film_check').$type<FilmCheck>(),
     baseVersionId: uuid('base_version_id').notNull(),
     baseRevision: varchar('base_revision', { length: 64 }).notNull(),
     resultVersionId: uuid('result_version_id'),

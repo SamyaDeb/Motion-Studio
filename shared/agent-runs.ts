@@ -37,7 +37,7 @@ export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavai
 export interface RecalledPreference { preferenceId: string; text: string }
 /** What happened to the project after a run that did not succeed. */
 export type AgentRunRollback = 'not_needed' | 'restored' | 'kept_newer_changes' | 'failed';
-export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading_project' | 'saving' | 'working';
+export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading_project' | 'saving' | 'checking_frames' | 'working';
 export type AgentApprovalOutcome = 'allowed' | 'denied' | 'timed_out' | 'disconnected' | 'cancelled';
 
 export interface AgentApprovalRequest {
@@ -48,6 +48,28 @@ export interface AgentApprovalRequest {
   files: string[];
   fileCount: number;
   expiresAt: string;
+  /** A second save, after Codex looked at frames of the film it had just saved. */
+  repair?: true;
+}
+
+export type FrameSubject = 'opening' | 'logo' | 'text' | 'ending' | 'between';
+export interface FilmFrame {
+  timeSec: number;
+  shows: FrameSubject;
+  key: string;
+  /** Measured: the whole frame is one flat color. That can be intended. */
+  flat: boolean;
+}
+/** `worse`: the repaired film would not play or export. After `denied`, `failed` and `worse` the first film is kept. */
+export type FilmRepair = 'not_needed' | 'saved' | 'denied' | 'failed' | 'worse';
+export interface FilmCheck {
+  /** `partial`: some frames could not be rendered. `not_run`: none could, so nobody looked. */
+  status: 'checked' | 'partial' | 'not_run';
+  frames: FilmFrame[];
+  /** Null until it is known, or when Codex was not shown the frames. */
+  repair: FilmRepair | null;
+  /** The same look at the film after a repair was saved. */
+  after: FilmFrame[];
 }
 
 export type AgentRunEventBody =
@@ -55,6 +77,7 @@ export type AgentRunEventBody =
   | { type: 'activity'; activity: AgentActivity; failed?: boolean }
   | { type: 'message'; text: string }
   | { type: 'memory'; status: AgentMemoryStatus }
+  | { type: 'check'; status: FilmCheck['status'] }
   | { type: 'approval_requested'; approval: AgentApprovalRequest }
   | { type: 'approval_resolved'; approvalId: string; outcome: AgentApprovalOutcome }
   | { type: 'cancel_requested' };
@@ -80,6 +103,7 @@ export interface AgentRunView {
   recalled: RecalledPreference[];
   /** The version this run started from, so the person can go back to it. */
   baseVersionId: string;
+  check: FilmCheck | null;
   state: AgentRunState;
   memory: AgentMemoryStatus;
   error: AgentRunError | null;

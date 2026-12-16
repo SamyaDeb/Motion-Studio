@@ -2,7 +2,7 @@ import { Button } from 'open-design-ui/button';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   isActiveAgentRun, type AgentActivity, type AgentBridgeStatus,
-  type AgentRunError, type AgentRunRollback, type AgentRunState, type AgentRunView,
+  type AgentRunError, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame, type FilmRepair, type FrameSubject,
 } from '../../../shared/agent-runs';
 import { BRIEF_LIMITS, type BriefProblem, type BriefView } from '../../../shared/creative-brief';
 import type { FilmRoute } from '../../../shared/film-route';
@@ -34,7 +34,7 @@ const STATES: Record<AgentRunState, string> = {
 };
 const ACTIVITIES: Record<AgentActivity, string> = {
   starting: 'Starting Codex', thinking: 'Planning', reading_guide: 'Reading the film guide',
-  reading_project: 'Looking at the project', saving: 'Preparing to save', working: 'Working',
+  reading_project: 'Looking at the project', saving: 'Preparing to save', checking_frames: 'Rendering frames to check the film', working: 'Working',
 };
 const ERRORS: Record<AgentRunError, string> = {
   NOT_INSTALLED: PROBLEMS.NOT_INSTALLED,
@@ -59,6 +59,32 @@ const ROUTES: Record<FilmRoute, string> = {
   original: 'Planned as an original film from your request.', reference: 'Guided by what you chose to follow in your reference video.',
   template: 'Built from the template you chose.', change: 'Changes your finished film and keeps the rest.',
 };
+const SUBJECTS: Record<FrameSubject, string> = { opening: 'Film opening', logo: 'Logo', text: 'Film text', ending: 'Film ending', between: 'Between scenes' };
+const REPAIRS: Record<FilmRepair, string> = {
+  not_needed: 'Codex looked at these frames and found no clear fault.', saved: 'Codex looked at these frames and repaired the film.',
+  denied: 'The repair was not allowed, so the first film was kept.', failed: 'The check or its repair did not finish, so the first film was kept.',
+  worse: 'The repair would have stopped the film from playing, so the first film was kept.',
+};
+
+function Frames({ runId, frames, label }: { runId: string; frames: FilmFrame[]; label: string }) {
+  const { t } = useI18n();
+  return <ul className="om-brief-frames" tabIndex={0} aria-label={label}>{frames.map(frame => <li key={frame.key}>
+    <img src={`/motion-api/agent-runs/${encodeURIComponent(runId)}/frames/${encodeURIComponent(frame.key)}`} alt={t('{subject} at {time} s', { subject: t(SUBJECTS[frame.shows]), time: frame.timeSec })} loading="lazy" />
+    <span className="om-muted">{t(SUBJECTS[frame.shows])} · {frame.timeSec} s{frame.flat && ` · ${t('one flat color')}`}</span></li>)}</ul>;
+}
+
+function CheckedFrames({ runId, check, active }: { runId: string; check: FilmCheck; active: boolean }) {
+  const { t } = useI18n();
+  if (check.status === 'not_run') return <p className="om-muted">{t('The visual check did not run, because no frames could be rendered. Watch the film before you use it.')}</p>;
+  return <section className="om-memory-given" aria-label={t('Checked frames')}>
+    <p>{t(check.repair ? REPAIRS[check.repair] : active ? 'Codex is looking at these frames.' : 'There was no time left for Codex to look at these frames.')}</p>
+    {check.after.length > 0 && <h4 className="om-subtitle">{t('Before the repair')}</h4>}
+    <Frames runId={runId} frames={check.frames} label={t(check.after.length > 0 ? 'Before the repair' : 'Checked frames')} />
+    {check.after.length > 0 && <><h4 className="om-subtitle">{t('After the repair')}</h4><Frames runId={runId} frames={check.after} label={t('After the repair')} /></>}
+    <p className="om-muted">{check.status === 'partial' && `${t('Some frames could not be rendered.')} `}{t('A few frames cannot show every fault. Watch the film before you use it.')}</p>
+  </section>;
+}
+
 function RunView({ progress, run, connected, starting, onCancel, onDecide, onChange, onHandoff, onFail, onClose, children }: {
   progress: AgentRunProgress; run: AgentRunView; connected: boolean; starting: boolean;
   onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>;
@@ -81,9 +107,10 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
     </div>
     {run.route && <p className="om-muted">{t(ROUTES[run.route])}</p>}
     {approval
-      ? <section className="om-card om-card-stack om-agent-approval" aria-label={t('Allow Codex to save this change?')}>
-          <h4 className="om-subtitle">{t('Allow Codex to save this change?')}</h4>
-          {approval.summary && <p>{t('Codex describes it as:')} <q>{approval.summary}</q></p>}
+      ? <section className="om-card om-card-stack om-agent-approval" aria-label={t(approval.repair ? 'Allow Codex to save a repair?' : 'Allow Codex to save this change?')}>
+          <h4 className="om-subtitle">{t(approval.repair ? 'Allow Codex to save a repair?' : 'Allow Codex to save this change?')}</h4>
+          {approval.repair && <p>{t('Codex looked at frames of the saved film and wants to fix something. If you do not allow it, the film stays as it is.')}</p>}
+          {approval.summary && <p>{t(approval.repair ? 'Codex says it fixes:' : 'Codex describes it as:')} <q>{approval.summary}</q></p>}
           {approval.files.length > 0 && <ul className="om-agent-files">{approval.files.map((file, index) => <li key={index}>{file}</li>)}
             {approval.fileCount > approval.files.length && <li>{t('and {count} more', { count: approval.fileCount - approval.files.length })}</li>}</ul>}
           <p className="om-muted">{t('If you do not answer by {time}, it will not be saved.', {
@@ -100,6 +127,7 @@ function RunView({ progress, run, connected, starting, onCancel, onDecide, onCha
           </li>)}
         </ol>}
     {progress.message && <blockquote className="om-agent-message">{progress.message}</blockquote>}
+    {run.check && state !== 'cancelled' && state !== 'interrupted' && <CheckedFrames runId={run.id} check={run.check} active={active} />}
     <GivenFromMemory status={progress.memory} recalled={run.recalled} loaded={run.memory === progress.memory} />
     {!active && (state === 'succeeded' || run.change !== null)
       ? <FinishedFilm key={run.id} run={{ ...run, state }} busy={starting} onChange={onChange} onHandoff={onHandoff} onFail={onFail} onClose={onClose}>{children}</FinishedFilm>

@@ -40,6 +40,10 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
     const guides = [{ id: 'openmotion://engine/SKILL.md', version: 'a1', named: true, opened: true }];
     await store.setGuides(run.id, guides);
     assert.deepEqual([(await store.get(run.id))!.route, (await store.get(run.id))!.guides], ['original', guides]);
+    const check = { status: 'partial' as const, repair: null, after: [], frames: [{ timeSec: 1.5, shows: 'logo' as const, key: 'k', flat: false }] };
+    assert.equal((await store.get(run.id))!.check, null);
+    await store.setCheck(run.id, check);
+    assert.deepEqual((await store.get(run.id))!.check, check);
     for (const seq of [1, 2, 3]) await store.appendEvent(run.id, { type: 'memory', status: 'empty', seq, at: new Date().toISOString() });
     await assert.rejects(store.appendEvent(run.id, { type: 'cancel_requested', seq: 3, at: new Date().toISOString() }));
     assert.deepEqual((await store.eventsAfter(run.id, 1)).map(event => [event.seq, event.type]), [[2, 'memory'], [3, 'memory']]);

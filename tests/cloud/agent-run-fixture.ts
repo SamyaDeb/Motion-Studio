@@ -29,7 +29,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       for (const row of rows.values()) {
         if ((row.projectId === run.projectId && isActiveAgentRun(row.state)) || row.requestId === run.requestId) return null;
       }
-      const row: AgentRunRow = { ...run, id: randomUUID(), state: 'queued', recalled: [], memoryStatus: 'pending', resultVersionId: null,
+      const row: AgentRunRow = { ...run, id: randomUUID(), state: 'queued', recalled: [], memoryStatus: 'pending', check: null, resultVersionId: null,
         errorCode: null, rollback: null, createdAt: new Date(), finishedAt: null };
       rows.set(row.id, row);
       return copy(row);
@@ -46,6 +46,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       return true;
     },
     async setMemory(id, status, recalled) { Object.assign(rows.get(id)!, { memoryStatus: status, recalled }); },
+    async setCheck(id, check) { Object.assign(rows.get(id)!, { check }); },
     async setGuides(id, guides) { Object.assign(rows.get(id)!, { guides }); },
     async appendEvent(id, event) { events.set(id, [...events.get(id) ?? [], event]); },
     eventsAfter: async (id, seq) => (events.get(id) ?? []).filter(event => event.seq > seq),
@@ -118,9 +119,9 @@ export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = 
  */
 const fakeCodex = (scenario: string, recordFile: string) => `#!${process.execPath}
 const fs = require('node:fs');
-const scenario = ${JSON.stringify(scenario)};
+const [scenario, repair] = ${JSON.stringify(scenario)}.split('|');
 if (process.argv.includes('--version')) { console.log('codex-cli 9.9.9-fake'); process.exit(0); }
-const record = { argv: process.argv.slice(2), env: { ...process.env }, cwd: process.cwd(), pid: process.pid, calls: [], declined: 0 };
+const record = { argv: process.argv.slice(2), env: { ...process.env }, cwd: process.cwd(), pid: process.pid, calls: [], declined: 0, inputs: [] };
 const note = () => fs.writeFileSync(${JSON.stringify(recordFile)}, JSON.stringify(record));
 note();
 const send = m => process.stdout.write(JSON.stringify(m) + '\\n');
@@ -186,6 +187,18 @@ const turns = {
     note(); finish('completed');
   },
 };
+/** What it does once it has been shown frames of its own film. */
+const again = { requestId: 'save-2', summary: 'Fixes: the title was hidden at 2 s' };
+const repairs = {
+  async none() { item('completed', { type: 'agentMessage', id: 'm2', text: 'I found no clear fault in these frames.' }); finish('completed'); },
+  async fix() { await save(film('REPAIRED'), again); finish('completed'); },
+  async twice() { await save(film('REPAIRED'), again); await save(film('AGAIN'), { requestId: 'save-3' }); finish('completed'); },
+  async worse() { await save(film('REPAIRED').replace(/https:[^"]*gsap[^"]*/, 'assets/gsap.min.js'), again); finish('completed'); },
+  async 'fix-then-fail'() { await save(film('REPAIRED'), again); finish('failed', { codexErrorInfo: 'usageLimitExceeded' }); },
+  async 'fix-then-crash'() { await save(film('REPAIRED'), again); process.exit(9); },
+  async 'fix-then-wait'() { await save(film('REPAIRED'), again); },
+  async wait() { item('started', { type: 'reasoning', id: 'r', text: 'x' }); },
+};
 require('node:readline').createInterface({ input: process.stdin }).on('line', line => {
   const m = JSON.parse(line); const reply = result => send({ id: m.id, result });
   if (!m.method) { answers.get(m.id)?.(m.result ?? m.error); answers.delete(m.id); return; }
@@ -197,7 +210,8 @@ require('node:readline').createInterface({ input: process.stdin }).on('line', li
     return reply({ thread: { id: 'thread' }, cwd: m.params.cwd, approvalPolicy: 'untrusted', approvalsReviewer: scenario === 'auto-review' ? 'auto_review' : 'user', sandbox: { type: scenario === 'full-access' ? 'dangerFullAccess' : 'readOnly', networkAccess: false } }); }
   if (m.method === 'mcpServerStatus/list') return reply({ data: [{ name: 'motion_studio', tools: { openmotion_get_project: {}, openmotion_edit_project: {} } }, { name: 'railway', tools: scenario === 'extra-server' ? { deploy: {} } : {} }] });
   if (m.method === 'turn/interrupt') { reply({}); if (scenario !== 'ignore-interrupt') finish('interrupted'); return; }
-  if (m.method === 'turn/start') { record.input = m.params.input; note(); reply({ turn: { id: 'turn', status: 'inProgress' } });
+  if (m.method === 'turn/start') { record.input = m.params.input; record.inputs.push(m.params.input); note(); reply({ turn: { id: 'turn', status: 'inProgress' } });
+    if (record.inputs.length > 1) { (repairs[repair] ?? repairs.none)().catch(error => { record.error = String(error.stack); note(); finish('failed'); }); return; }
     (async () => { await mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'fake', version: '1' } });
       await (turns[scenario] ?? turns.wait)(); })().catch(error => { record.error = String(error.stack); note(); finish('failed'); }); }
 });
@@ -214,7 +228,7 @@ async function freePort(): Promise<number> {
 
 export interface FakeRecord {
   argv: string[]; env: Record<string, string>; cwd: string; pid: number; declined: number; error?: string;
-  thread?: Record<string, unknown>; input?: { type: string; text: string; url?: string }[];
+  inputs: { type: string; text?: string; url?: string }[][]; thread?: Record<string, unknown>; input?: { type: string; text: string; url?: string }[];
   calls: { method?: string; name?: string; status?: number; http?: string; body?: never; reply?: unknown }[];
 }
 
@@ -241,7 +255,8 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const fixture = createApiFixture({
     config: { AUTH_MODE: 'dev', AGENT_BRIDGE: 'codex', PORT: String(port), APP_PUBLIC_ORIGIN: origin,
       PREVIEW_PUBLIC_ORIGIN: `http://preview.localhost:${port}`, ...options.config },
-    deps: { agentRunStore: store, briefStore, memory, agentRunner: makeRunner(),
+    // No render worker here: without stand-in frames, every run ends without a visual check.
+    deps: { agentRunStore: store, briefStore, memory, agentRunner: makeRunner(), filmFrames: { capture: async () => ({ frames: [], wanted: 0 }), read: async () => null },
       agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000 }, ...options.deps },
   });
   client = fixture.pgClient;

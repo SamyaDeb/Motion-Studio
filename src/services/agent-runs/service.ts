@@ -2,12 +2,13 @@ import { randomUUID } from 'node:crypto';
 import {
   isActiveAgentRun,
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
-  MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
+  MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame,
 } from '../../../shared/agent-runs.ts';
 import { claudeCodeBrief, emptyBrief, isPlainText, type ApprovedBrief, type CreativeBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { filmRoute } from '../../../shared/film-route.ts';
 import type { FilmStyle } from '../../../shared/film-styles.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
+import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
 import { CloudError, isCloudError } from '../../contracts/errors.ts';
@@ -17,8 +18,9 @@ import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
 import { loadStyle } from '../briefs/styles.ts';
 import { routeGuides, withOpened } from './guides.ts';
-import { runInstructions } from './prompt.ts';
-import type { AgentRunRow, AgentRunStore } from './store.ts';
+import type { FilmFrames, RenderedFrame } from './film-frames.ts';
+import { reviewRequest, runInstructions } from './prompt.ts';
+import type { AgentRunRow, AgentRunStore, RunVersion } from './store.ts';
 
 export interface AgentRunProject { projectId: string; versionId: string; revision: string }
 
@@ -47,12 +49,14 @@ export interface AgentRunServiceDeps {
   readonly store: AgentRunStore;
   readonly projects: AgentRunProjects;
   readonly runner: AgentRunner;
+  readonly frames: FilmFrames;
   readonly grants: AgentRunGrants;
   readonly memory: MemoryService;
   readonly mcpUrl: string;
   readonly authMode: AuthMode;
   readonly logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   readonly timeoutMs?: number;
+  readonly minRepairMs?: number;
   readonly approvalTimeoutMs?: number;
   readonly disconnectGraceMs?: number;
 }
@@ -65,6 +69,10 @@ interface LiveRun {
   readonly style: FilmStyle | null;
   /** Faults its template came with. Two built-in templates have some and still play and export. */
   knownFaults: string[];
+  /** The valid film that Codex is looking at. Every save from then on is the one repair. */
+  firstFilm: RunVersion | null;
+  repair: 'none' | 'denied' | 'allowed';
+  check: FilmCheck | null;
   readonly auth: AuthContext;
   state: AgentRunState;
   seq: number;
@@ -80,6 +88,9 @@ interface LiveRun {
 
 const MAX_ACTIVE_RUNS = 2;
 const POLL_MS = 500;
+const MAX_FRAMES_MS = 60_000;
+/** With less time left than this, the frames are shown to the person but Codex is not asked to repair anything. */
+const MIN_REPAIR_MS = 60_000;
 /** How long a stored final state may wait for its event before the page is told directly. */
 const FINAL_EVENT_POLLS = 10;
 
@@ -89,10 +100,12 @@ function invalid(message: string): CloudError {
   return new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
 }
 
+const stored = ({ timeSec, shows, key, flat }: RenderedFrame): FilmFrame => ({ timeSec, shows, key, flat });
+
 function view(row: AgentRunRow): AgentRunView {
   return {
     id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
-    change: row.changeRequest, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
+    change: row.changeRequest, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, check: row.check, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
@@ -181,6 +194,15 @@ export class AgentRunService {
   async get(auth: AuthContext, id: string): Promise<AgentRunView> {
     if (!isUuid(id)) throw invalid('Invalid run ID.');
     return view(this.owned(await this.deps.store.get(id), auth));
+  }
+
+  /** One of the frames this run was checked with. */
+  async frame(auth: AuthContext, id: string, key: string): Promise<Buffer> {
+    const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
+    const known = [...row.check?.frames ?? [], ...row.check?.after ?? []].some(frame => frame.key === key);
+    const png = known ? await this.deps.frames.read(auth, row.projectId, key) : null;
+    if (!png) throw new CloudError('NOT_FOUND', 'This frame is no longer stored.', { status: 404, applied: false });
+    return png;
   }
 
   async recent(auth: AuthContext): Promise<AgentRunView[]> {
@@ -324,7 +346,7 @@ export class AgentRunService {
 
   private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief(), style: FilmStyle | null = null): LiveRun {
     const run: LiveRun = {
-      row, brief, style, knownFaults: [], state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
+      row, brief, style, knownFaults: [], firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
       approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
@@ -375,6 +397,9 @@ export class AgentRunService {
   /** Resolves true only for an explicit answer while the run is still waiting. Everything else denies. */
   private async askToSave(run: LiveRun, request: SaveRequest): Promise<boolean> {
     if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    const repair = run.firstFilm !== null;
+    if (repair && run.repair !== 'none') return false;
+    if (repair) run.repair = 'denied';
     const id = randomUUID();
     let settle!: (outcome: AgentApprovalOutcome) => void;
     const decided = new Promise<AgentApprovalOutcome>(resolve => { settle = resolve; });
@@ -386,7 +411,7 @@ export class AgentRunService {
       await this.move(run, 'awaiting_approval');
       this.emit(run, { type: 'approval_requested', approval: {
         id, kind: 'save', summary: request.summary, files: request.files, fileCount: request.fileCount,
-        expiresAt: new Date(Date.now() + this.approvalTimeoutMs).toISOString(),
+        expiresAt: new Date(Date.now() + this.approvalTimeoutMs).toISOString(), ...(repair && { repair }),
       } });
       this.watchConnection(run);
       outcome = await decided;
@@ -401,6 +426,7 @@ export class AgentRunService {
       run.denied = true;
       return false;
     }
+    if (repair) run.repair = 'allowed';
     this.deps.grants.allowSave(run.row.id);
     return true;
   }
@@ -437,6 +463,7 @@ export class AgentRunService {
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),
+        onReview: deadline => this.review(run, deadline),
       });
     } catch (error) {
       this.deps.logger.error('Agent run failed', { runId: row.id, error });
@@ -450,7 +477,60 @@ export class AgentRunService {
     if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
     if (outcome.status === 'failed') return this.finish(run, 'failed', outcome.error);
     if (outcome.status === 'interrupted') return this.finish(run, 'failed', 'AGENT_STOPPED');
-    await this.settleCompleted(run);
+    await this.settleCompleted(run, outcome.review === 'completed');
+  }
+
+  private async setCheck(run: LiveRun, change: Partial<FilmCheck>): Promise<void> {
+    const check: FilmCheck = { ...run.check ?? { status: 'not_run', frames: [], repair: null, after: [] }, ...change };
+    await this.deps.store.setCheck(run.row.id, check);
+    run.check = check;
+    this.emit(run, { type: 'check', status: check.status });
+  }
+
+  private async look(run: LiveRun, film: RunVersion, timeoutMs: number): Promise<{ frames: RenderedFrame[]; wanted: number }> {
+    return this.deps.frames.capture(run.auth, run.row.projectId, film, { signal: run.stop.signal, timeoutMs: Math.max(timeoutMs, 1) }).catch(error => {
+      this.deps.logger.warn('Frames of a film could not be rendered', { runId: run.row.id, error });
+      return { frames: [], wanted: 0 };
+    });
+  }
+
+  /** Codex is done. Show it, and the person, real frames of the film it saved. Nothing here can fail the run. */
+  private async review(run: LiveRun, deadline: number): Promise<AgentInputItem[] | null> {
+    try {
+      const { mine } = await this.deps.store.versions(run.row);
+      if (run.stopReason || !mine || mine.revision === run.row.baseRevision || (await this.newFaults(run)).length > 0) return null;
+      this.emit(run, { type: 'activity', activity: 'checking_frames' });
+      const { frames, wanted } = await this.look(run, mine, Math.min(MAX_FRAMES_MS, deadline - Date.now() - 5_000));
+      if (run.stopReason) return null;
+      await this.setCheck(run, { status: frames.length === 0 ? 'not_run' : frames.length < wanted ? 'partial' : 'checked', frames: frames.map(stored) });
+      if (frames.length === 0 || deadline - Date.now() < (this.deps.minRepairMs ?? MIN_REPAIR_MS)) return null;
+      run.firstFilm = mine;
+      return reviewRequest(frames);
+    } catch (error) {
+      this.deps.logger.error('The visual check did not run', { runId: run.row.id, error });
+      return null;
+    }
+  }
+
+  /** Keeps a repair only if Codex finished it and it plays. Otherwise the film from before it comes back as the newest version. */
+  private async settleRepair(run: LiveRun, finished: boolean): Promise<void> {
+    const first = run.firstFilm;
+    if (!first || run.stopReason) return;
+    const { mine } = await this.deps.store.versions(run.row);
+    if (!mine || mine.revision === first.revision) {
+      return this.setCheck(run, { repair: run.repair === 'none' ? finished ? 'not_needed' : 'failed' : run.repair === 'denied' ? 'denied' : 'failed' });
+    }
+    const worse = (await this.newFaults(run)).length > 0;
+    if (finished && !worse) {
+      await this.setCheck(run, { repair: 'saved', after: (await this.look(run, mine, MAX_FRAMES_MS)).frames.map(stored) });
+      return;
+    }
+    const head = await this.deps.projects.current(run.auth, run.row.projectId);
+    if (head.versionId === mine.versionId) {
+      // Named like the run's own saves, so cancelling or a crash still goes back to before the run.
+      await this.deps.projects.restore(run.auth, run.row.projectId, { targetVersionId: first.versionId, expected: head, requestId: `${agentRunRequestPrefix(run.row.id)}keep` });
+    }
+    await this.setCheck(run, { repair: worse ? 'worse' : 'failed' });
   }
 
   /** Faults this run is responsible for. A template's own are not, but a run may not add any. */
@@ -458,11 +538,12 @@ export class AgentRunService {
     return (await this.deps.projects.faults(run.auth, run.row.projectId)).filter(fault => !run.knownFaults.includes(fault));
   }
 
-  private async settleCompleted(run: LiveRun): Promise<void> {
+  private async settleCompleted(run: LiveRun, reviewed: boolean): Promise<void> {
     await this.move(run, 'validating');
     let problem: AgentRunError | null = null;
     let versionId: string | undefined;
     try {
+      await this.settleRepair(run, reviewed).catch(error => { this.deps.logger.error('A repair could not be settled', { runId: run.row.id, error }); });
       const { mine, others } = await this.deps.store.versions(run.row);
       versionId = mine?.versionId;
       if (!mine || mine.revision === run.row.baseRevision) {

@@ -103,9 +103,12 @@ export interface AgentRunInput {
   signal: AbortSignal;
   onProgress(event: AgentProgress): void;
   onSave(request: SaveRequest): Promise<boolean>;
+  /** Called once Codex has finished. Anything it returns is one more turn in the same conversation, within the same time limit. */
+  onReview?(deadline: number): Promise<AgentInputItem[] | null>;
 }
 
-export type AgentRunOutcome = { status: 'completed' | 'interrupted' } | { status: 'failed'; error: AgentRunError };
+/** `review` is how the extra turn ended. The first turn was already complete, so it does not fail the run. */
+export type AgentRunOutcome = { status: 'completed'; review?: 'completed' | 'failed' } | { status: 'interrupted' } | { status: 'failed'; error: AgentRunError };
 
 export interface AgentRunner {
   status(): Promise<AgentStatus>;
@@ -243,10 +246,11 @@ export class CodexRunner implements AgentRunner {
         if (!threadId) return { status: 'failed', error: 'UNSAFE_SETTINGS' };
         turnStarted = true;
         let last = '';
-        const result = await client.runTurn({
-          threadId, signal: input.signal, timeoutMs: input.timeoutMs, approvalsReviewer: 'user',
+        const deadline = Date.now() + input.timeoutMs;
+        const turn = (items: AgentInputItem[]) => client.runTurn({
+          threadId, signal: input.signal, timeoutMs: Math.max(deadline - Date.now(), 1), approvalsReviewer: 'user',
           // Pictures travel inside the request, so Codex needs no file access to see them.
-          input: input.input.map(item => item.type === 'text' ? { ...item, text_elements: [] } : { ...item, detail: 'high' }),
+          input: items.map(item => item.type === 'text' ? { ...item, text_elements: [] } : { ...item, detail: 'high' }),
           onNotification: (method, params) => {
             const item = params.item as ProtocolParams | undefined;
             if (!item) return;
@@ -264,7 +268,12 @@ export class CodexRunner implements AgentRunner {
             input.onProgress({ type: 'activity', activity, ...(failed && { failed }) });
           },
         });
-        if (result.status === 'completed') return { status: 'completed' };
+        const result = await turn(input.input);
+        if (result.status === 'completed') {
+          const more = await input.onReview?.(deadline);
+          const review = more ? await turn(more).then(({ status }) => status === 'completed' ? 'completed' as const : 'failed' as const, () => 'failed' as const) : undefined;
+          return input.signal.aborted ? { status: 'interrupted' } : { status: 'completed', review };
+        }
         if (input.signal.aborted) return { status: 'interrupted' };
         return { status: 'failed', error: failureFor(result) };
       } catch {

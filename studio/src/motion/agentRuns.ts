@@ -113,8 +113,8 @@ export function useAgentRun() {
       dispatch({ type: 'event', runId, event });
       const ended = event.type === 'state' && !isActiveAgentRun(event.state);
       if (ended) stream.close();
-      // The run itself holds what an event does not: the version it saved and the text it was given from memory.
-      if (ended || event.type === 'memory') void reload().catch(() => {});
+      // The run itself holds what an event does not: the version it saved, its frames and the text it was given from memory.
+      if (ended || event.type === 'memory' || event.type === 'check') void reload().catch(() => {});
     });
     return () => stream.close();
   }, [reload, runId]);

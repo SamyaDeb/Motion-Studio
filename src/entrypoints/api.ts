@@ -175,6 +175,7 @@ import { createAgentRunRoutes } from '../routes/agent-runs.ts';
 import { createBriefRoutes, createOpenBriefRoutes } from '../routes/briefs.ts';
 import { acquireBridgeLock } from '../services/agent-runs/bridge-lock.ts';
 import { CodexRunner, type AgentRunner } from '../services/agent-runs/codex-runner.ts';
+import { createFilmFrames, type FilmFrames } from '../services/agent-runs/film-frames.ts';
 import { createAgentRunProjects } from '../services/agent-runs/projects.ts';
 import { AgentRunService, type AgentRunServiceDeps } from '../services/agent-runs/service.ts';
 import { createAgentRunStore, type AgentRunStore } from '../services/agent-runs/store.ts';
@@ -393,6 +394,7 @@ export interface CreateApiAppDeps {
   readonly requireBearerOnDevMcp?: boolean;
   /** Used only when AGENT_BRIDGE is on. Tests supply fakes. */
   readonly agentRunner?: AgentRunner;
+  readonly filmFrames?: FilmFrames;
   readonly agentRunStore?: AgentRunStore;
   readonly briefStore?: BriefStore;
   readonly memory?: MemoryService;
@@ -2479,6 +2481,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     projects: createAgentRunProjects({ workspace, files, history }),
     briefs,
     runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
+    frames: deps.filmFrames ?? createFilmFrames({ files, storage, queues }),
     grants: agentRunGrants,
     memory,
     mcpUrl: `http://${config.BIND_HOST === '::1' ? '[::1]' : '127.0.0.1'}:${config.PORT}/mcp`,

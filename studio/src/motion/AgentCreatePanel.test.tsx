@@ -14,7 +14,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, route: 'original', guides: [], recalled: [], baseVersionId: 'v1', state: 'queued', memory: 'pending',
+const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, route: 'original', guides: [], recalled: [], baseVersionId: 'v1', check: null, state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
 const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
@@ -657,6 +657,39 @@ describe('AgentCreatePanel', () => {
     await click('Review');
     await click('Approve and create film');
     expect(starts()[0].body).toMatchObject({ memory: true });
+  });
+
+  it('marks a repair, shows the checked frames and says what they do not prove', async () => {
+    const frame = (key: string, flat = false) => ({ timeSec: 2, shows: 'logo' as const, key, flat });
+    await mount();
+    await type('A film');
+    latest = { ...run, check: { status: 'partial', frames: [frame('a'), frame('b', true)], repair: null, after: [] } };
+    await create();
+    await emit({ type: 'state', state: 'running' }, { type: 'activity', activity: 'checking_frames' }, { type: 'check', status: 'partial' });
+    expect(host.textContent).toContain('Codex is looking at these frames.');
+    expect([...host.querySelectorAll('.om-brief-frames img')].map(item => item.getAttribute('src'))).toEqual(['/motion-api/agent-runs/run-1/frames/a', '/motion-api/agent-runs/run-1/frames/b']);
+    expect(host.querySelector('.om-brief-frames img')!.getAttribute('alt')).toBe('Logo at 2 s');
+    expect(host.textContent).toContain('one flat color');
+    expect(host.textContent).toContain('Some frames could not be rendered.');
+    await emit({ type: 'state', state: 'awaiting_approval' }, { type: 'approval_requested', approval: { id: 'ask-2', kind: 'save', repair: true, summary: 'the logo was covered at 2 s', files: ['index.html'], fileCount: 1, expiresAt: '2026-12-16T00:02:00Z' } });
+    expect(host.querySelector('.om-agent-approval h4')!.textContent).toBe('Allow Codex to save a repair?');
+    expect(host.textContent).toContain('If you do not allow it, the film stays as it is.');
+    latest = { ...latest, state: 'succeeded', resultVersionId: 'v3', check: { ...latest.check!, repair: 'saved', after: [frame('c')] } };
+    await emit({ type: 'approval_resolved', approvalId: 'ask-2', outcome: 'allowed' }, { type: 'state', state: 'running' }, { type: 'state', state: 'validating' }, { type: 'check', status: 'partial' }, { type: 'state', state: 'succeeded' });
+    expect(host.textContent).toContain('Codex looked at these frames and repaired the film.');
+    expect(host.querySelectorAll('.om-brief-frames')).toHaveLength(2);
+    expect(host.textContent).toContain('A few frames cannot show every fault.');
+  });
+
+  it('says plainly when nobody looked at the film', async () => {
+    await mount();
+    await type('A film');
+    latest = { ...run, state: 'succeeded', resultVersionId: 'v2', check: { status: 'not_run', frames: [], repair: null, after: [] } };
+    await create();
+    await emit({ type: 'state', state: 'running' }, { type: 'state', state: 'validating' }, { type: 'state', state: 'succeeded' });
+    expect(host.textContent).toContain('The visual check did not run');
+    expect(host.textContent).toContain('Your film is ready');
+    expect(host.querySelector('.om-brief-frames')).toBeNull();
   });
 
   it('ignores events that were already shown', () => {

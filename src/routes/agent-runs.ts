@@ -30,6 +30,9 @@ export function createAgentRunRoutes(service: AgentRunService | undefined, websi
   app.post('/', async c => c.json(await required().start(getAuthContext(c), parseStartAgentRun(await readJson(c))), 202));
   app.post('/handoff', async c => c.json(await required().handoff(getAuthContext(c), parseAgentRequest(await readJson(c)))));
   app.get('/:id', async c => c.json(await required().get(getAuthContext(c), c.req.param('id'))));
+  app.get('/:id/frames/:key', async c => c.body(new Uint8Array(await required().frame(getAuthContext(c), c.req.param('id'), c.req.param('key'))), 200, {
+    'Content-Type': 'image/png', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "sandbox; default-src 'none'", 'Cache-Control': 'private, max-age=3600',
+  }));
   app.post('/:id/cancel', async c => c.json(await required().cancel(getAuthContext(c), c.req.param('id')), 202));
 
   app.post('/:id/approvals/:approvalId', async c => {

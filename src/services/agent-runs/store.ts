@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, like, max, notLike, isNull, or } from 'drizzle-orm';
 import {
   ACTIVE_AGENT_RUN_STATES, canTransitionAgentRun,
-  type AgentMemoryStatus, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState,
+  type AgentMemoryStatus, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type FilmCheck,
 } from '../../../shared/agent-runs.ts';
 import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
@@ -45,6 +45,7 @@ export interface AgentRunStore {
   transition(id: string, from: AgentRunState, to: AgentRunState, patch?: AgentRunPatch): Promise<boolean>;
   setMemory(id: string, status: AgentMemoryStatus, recalled: RecalledPreference[]): Promise<void>;
   setGuides(id: string, guides: RunGuide[]): Promise<void>;
+  setCheck(id: string, check: FilmCheck): Promise<void>;
   appendEvent(runId: string, event: AgentRunEvent): Promise<void>;
   eventsAfter(runId: string, seq: number): Promise<AgentRunEvent[]>;
   lastSeq(runId: string): Promise<number>;
@@ -87,6 +88,7 @@ export function createAgentRunStore(db: Database): AgentRunStore {
       await db.update(agentRuns).set(asUpdate(agentRuns, { memoryStatus, recalled })).where(eq(agentRuns.id, id));
     },
     async setGuides(id, guides) { await db.update(agentRuns).set(asUpdate(agentRuns, { guides })).where(eq(agentRuns.id, id)); },
+    async setCheck(id, check) { await db.update(agentRuns).set(asUpdate(agentRuns, { check })).where(eq(agentRuns.id, id)); },
     async appendEvent(runId, { seq, at, ...body }) {
       await db.insert(agentRunEvents).values({ runId, seq, at: new Date(at), body });
     },
