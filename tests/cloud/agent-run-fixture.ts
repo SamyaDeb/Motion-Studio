@@ -13,7 +13,9 @@ import type { CreateApiAppDeps } from '../../src/entrypoints/api.ts';
 import { CodexRunner } from '../../src/services/agent-runs/codex-runner.ts';
 import type { AgentRunRow, AgentRunStore } from '../../src/services/agent-runs/store.ts';
 import { emptyBrief, type CreativeBrief } from '../../shared/creative-brief.ts';
-import type { BriefAnalysisRow, BriefRow, BriefStore, BriefVersionRow } from '../../src/services/briefs/store.ts';
+import type { BriefAnalysisRow, BriefRow, BriefStore, BriefVersionRow, FilmDecisionRow } from '../../src/services/briefs/store.ts';
+import { createMemoryService, type MemoryOptions } from '../../src/services/memory-service.ts';
+import { fakeMemoryStore, type fakeMemoryClient } from './memory-fixture.ts';
 import { createApiFixture, type ApiTestPgClient } from './api-fixture.ts';
 
 /** In-memory counterpart of the PostgreSQL store; the real one is covered by agent-run-store.test.ts. */
@@ -27,7 +29,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       for (const row of rows.values()) {
         if ((row.projectId === run.projectId && isActiveAgentRun(row.state)) || row.requestId === run.requestId) return null;
       }
-      const row: AgentRunRow = { ...run, id: randomUUID(), state: 'queued', memoryStatus: 'pending', resultVersionId: null,
+      const row: AgentRunRow = { ...run, id: randomUUID(), state: 'queued', recalled: [], memoryStatus: 'pending', resultVersionId: null,
         errorCode: null, rollback: null, createdAt: new Date(), finishedAt: null };
       rows.set(row.id, row);
       return copy(row);
@@ -43,7 +45,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       Object.assign(row, patch, { state: to }, isActiveAgentRun(to) ? {} : { finishedAt: new Date() });
       return true;
     },
-    async setMemory(id, status) { rows.get(id)!.memoryStatus = status; },
+    async setMemory(id, status, recalled) { Object.assign(rows.get(id)!, { memoryStatus: status, recalled }); },
     async appendEvent(id, event) { events.set(id, [...events.get(id) ?? [], event]); },
     eventsAfter: async (id, seq) => (events.get(id) ?? []).filter(event => event.seq > seq),
     lastSeq: async id => events.get(id)?.at(-1)?.seq ?? 0,
@@ -66,7 +68,13 @@ export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = 
   const checks: BriefAnalysisRow[] = [];
   const mine = <T extends { projectId: string; workspaceId: string }>(key: { projectId: string; workspaceId: string }) =>
     (row: T) => row.projectId === key.projectId && row.workspaceId === key.workspaceId;
+  const decided: (FilmDecisionRow & { workspaceId: string })[] = [];
   const store: BriefStore = {
+    decisions: async (workspaceId, projectId) => decided.filter(row => row.workspaceId === workspaceId && (!projectId || row.projectId === projectId)),
+    async addDecision(key, text) {
+      if (!decided.some(row => row.projectId === key.projectId && row.text.toLowerCase() === text.toLowerCase())) decided.push({ ...key, id: randomUUID(), text, title: 'Film' });
+    },
+    async removeDecision(workspaceId, id) { const at = decided.findIndex(row => row.id === id && row.workspaceId === workspaceId); if (at >= 0) decided.splice(at, 1); },
     get: async key => structuredClone([...drafts.values()].find(mine(key)) ?? null),
     async save(key, base, draft) {
       if ((drafts.get(key.projectId)?.revision ?? 0) !== base) return null;
@@ -208,6 +216,8 @@ export interface FakeRecord {
 
 export async function agentFixture(t: TestContext, scenario: string, options: {
   env?: NodeJS.ProcessEnv; deps?: Partial<CreateApiAppDeps>; config?: Record<string, string>; open?: boolean;
+  /** Memory with this stand-in for the hosted service. Without it there is no key. */
+  memory?: ReturnType<typeof fakeMemoryClient>; memoryOptions?: Partial<MemoryOptions>;
 } = {}) {
   const dir = await mkdtemp(path.join(tmpdir(), 'agent-run-test-'));
   const executable = path.join(dir, 'codex');
@@ -221,11 +231,13 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const briefStore = memoryBriefStore(projectId => [...store.rows.values()].some(row => row.projectId === projectId && isActiveAgentRun(row.state)),
     // A film is there once a version was saved that differs from the first one.
     projectId => client.rows('project_versions').some(row => row.project_id === projectId && Number(row.version_number) > 1));
+  const memoryStore = fakeMemoryStore(() => store.rows.values());
+  const memory = createMemoryService({ store: memoryStore, client: options.memory?.client, readyWaitMs: 100, ...options.memoryOptions });
   const makeRunner = () => new CodexRunner({ executable, killGraceMs: 250, env: { ...process.env, ...options.env } });
   const fixture = createApiFixture({
     config: { AUTH_MODE: 'dev', AGENT_BRIDGE: 'codex', PORT: String(port), APP_PUBLIC_ORIGIN: origin,
       PREVIEW_PUBLIC_ORIGIN: `http://preview.localhost:${port}`, ...options.config },
-    deps: { agentRunStore: store, briefStore, agentRunner: makeRunner(),
+    deps: { agentRunStore: store, briefStore, memory, agentRunner: makeRunner(),
       agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000 }, ...options.deps },
   });
   client = fixture.pgClient;
@@ -234,6 +246,7 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const runs = fixture.services.agentRuns!;
   if (options.open !== false) await runs.open();
   t.after(async () => {
+    memory.close();
     await runs.close();
     await new Promise(resolve => { server.close(resolve); (server as unknown as { closeAllConnections(): void }).closeAllConnections(); });
     await rm(dir, { recursive: true, force: true });
@@ -289,5 +302,5 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const readRecord = async () => JSON.parse(await readFile(recordFile, 'utf8')) as FakeRecord;
   const project = async (id: string) => (await api('GET', `/motion-api/projects/${id}`)).body as unknown as { revision: string; currentVersionId: string };
   const file = async (id: string) => (await fetch(`${origin}/api/projects/${id}/files/index.html`)).text();
-  return { ...fixture, origin, useScenario, store, briefStore, newProject, approveBrief, startBody, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
+  return { ...fixture, origin, memoryStore, useScenario, store, briefStore, newProject, approveBrief, startBody, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
 }

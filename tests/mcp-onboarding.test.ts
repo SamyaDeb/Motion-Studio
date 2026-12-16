@@ -90,6 +90,23 @@ test('cloud clip move example uses the public edit contract in the handbook and 
   assert.ok(reference.includes(clipMoveExample));
 });
 
+test('the memory card tells an agent what it may read, in which order, and that it cannot write', () => {
+  const card = mcpCapabilities.find(item => item.id === 'remembered-preferences')!;
+  assert.deepEqual(card.tools, ['openmotion_get_project']);
+  const order = ['current request', 'filmDecisions', 'rest of the approvedBrief', 'rememberedPreferences'].map(part => card.prompt.indexOf(part));
+  assert.ok(order.every((at, index) => at > (order[index - 1] ?? -1)), String(order));
+  assert.match(card.prompt, /cannot save, correct or forget/);
+  const tool = phase1Tools.find(item => item.name === 'openmotion_get_project')!;
+  const reference = readFileSync(new URL('../docs/mcp-phase1-tools.md', import.meta.url), 'utf8');
+  for (const name of ['rememberedPreferences', 'filmDecisions']) assert.ok(tool.description.includes(name) && reference.includes(name));
+  assert.ok(!phase1Tools.some(item => /memor|prefer|remember/i.test(item.name)), 'no tool writes memory');
+  assert.ok(!phase1Tools.some(item => item.name !== 'openmotion_get_project' && /rememberedPreferences/.test(JSON.stringify(item))));
+  const translations = JSON.parse(readFileSync(new URL('../studio/src/i18n/agent-create-ui.json', import.meta.url), 'utf8'));
+  for (const values of Object.values(translations) as Record<string, string>[]) {
+    for (const key of [card.title, card.description, card.prompt]) assert.ok(values[key]?.trim() && values[key] !== key);
+  }
+});
+
 test('the single-file handbook example covers pinned pages, syncing and download renewal', () => {
   const card = mcpCapabilities.find(item => item.id === 'project-file')!;
   assert.deepEqual(card.tools, ['openmotion_get_project']);

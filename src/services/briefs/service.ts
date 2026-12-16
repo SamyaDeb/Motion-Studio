@@ -5,6 +5,7 @@ import {
   type AgentBriefView, type ApprovedBrief, type BriefAnalysisView, type BriefInput, type BriefProblem, type BriefView, type CreativeBrief, type OpenBrief,
 } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
+import { MAX_FILM_DECISIONS, memorySentence, type FilmDecisionView } from '../../../shared/memory.ts';
 import type { AuthContext } from '../../contracts/auth.ts';
 import { CloudError } from '../../contracts/errors.ts';
 import type { Logger } from '../../infra/logger.ts';
@@ -82,7 +83,33 @@ export class BriefService {
     const approved = await this.deps.store.approved(project);
     if (!approved) return null;
     const row = await this.deps.store.get(project);
-    return { ...approvedView(approved), hasUnapprovedChanges: row?.revision !== approved.revision };
+    return { ...approvedView(approved), hasUnapprovedChanges: row?.revision !== approved.revision, filmDecisions: await this.decisionsFor(auth, projectId) };
+  }
+
+  async assertProject(auth: AuthContext, projectId: unknown): Promise<void> {
+    if (!isUuid(projectId)) throw new CloudError('INVALID_ARGUMENT', 'projectId must be a UUID.', { status: 400, applied: false });
+    await this.deps.projects.assertAccess(auth, projectId);
+  }
+
+  async decisionsFor(auth: AuthContext, projectId: string): Promise<string[]> {
+    return (await this.deps.store.decisions(auth.workspaceId, projectId)).map(row => row.text);
+  }
+  async decisions(auth: AuthContext): Promise<FilmDecisionView[]> {
+    return (await this.deps.store.decisions(auth.workspaceId)).map(({ id, text, projectId, title }) => ({ id, text, film: { projectId, title } }));
+  }
+  /** Saved only when the person confirms it for this film. It is never sent to the hosted memory service. */
+  async addDecision(auth: AuthContext, projectId: unknown, value: unknown): Promise<void> {
+    await this.assertProject(auth, projectId);
+    const text = memorySentence(value);
+    if (!text) throw new CloudError('INVALID_ARGUMENT', 'Send one sentence of plain text, up to 300 characters.', { status: 400, applied: false });
+    const saved = await this.decisionsFor(auth, projectId as string);
+    if (saved.length >= MAX_FILM_DECISIONS && !saved.includes(text)) {
+      throw new CloudError('QUOTA_EXCEEDED', `A film holds up to ${MAX_FILM_DECISIONS} decisions.`, { status: 409, applied: false });
+    }
+    await this.deps.store.addDecision(key(auth, projectId as string), text);
+  }
+  async removeDecision(auth: AuthContext, id: string): Promise<void> {
+    if (isUuid(id)) await this.deps.store.removeDecision(auth.workspaceId, id);
   }
 
   async open(auth: AuthContext): Promise<OpenBrief[]> {
@@ -205,7 +232,7 @@ export class BriefService {
   async agentInput(auth: AuthContext, projectId: string, revision: number, run: RunRequest = {}): Promise<AgentInputItem[]> {
     const approved = await this.deps.store.approved(key(auth, projectId), revision);
     if (!approved) throw new Error('The approved brief is missing');
-    const items: AgentInputItem[] = briefText(briefSections(approved, run)).map(text => ({ type: 'text', text }));
+    const items: AgentInputItem[] = briefText(briefSections(approved, { ...run, decisions: await this.decisionsFor(auth, projectId) })).map(text => ({ type: 'text', text }));
     for (const input of approved.brief.inputs) {
       if (!input.mimeType?.startsWith('image/') || !input.assetId || !input.versionId) continue;
       items.push({ type: 'text', text: `Image ${JSON.stringify(input.path)} (${input.role}):` },

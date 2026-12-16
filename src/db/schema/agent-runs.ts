@@ -3,7 +3,7 @@ import {
   boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import type {
-  AgentMemoryStatus, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState,
+  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState,
 } from '../../../shared/agent-runs.ts';
 import { workspaces } from './auth.ts';
 import { projectBriefVersions } from './briefs.ts';
@@ -23,6 +23,8 @@ export const agentRuns = pgTable(
     changeRequest: text('change_request'),
     state: varchar('state', { length: 24 }).$type<AgentRunState>().notNull().default('queued'),
     memoryEnabled: boolean('memory_enabled').notNull().default(false),
+    /** What memory gave this run. Forgetting a sentence takes its text out of here. */
+    recalled: jsonb('recalled').$type<RecalledPreference[]>().notNull().default([]),
     memoryStatus: varchar('memory_status', { length: 16 }).$type<AgentMemoryStatus>().notNull().default('pending'),
     /** The approved brief this run was built from. Null only for runs older than briefs. */
     briefRevision: integer('brief_revision'),

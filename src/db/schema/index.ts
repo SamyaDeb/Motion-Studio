@@ -6,3 +6,4 @@ export * from './jobs.ts';
 export * from './text-boundaries.ts';
 export * from './briefs.ts';
 export * from './agent-runs.ts';
+export * from './memory.ts';

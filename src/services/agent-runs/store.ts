@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, gt, inArray, like, max, notLike, isNull, or } from 'drizzle-orm';
 import {
   ACTIVE_AGENT_RUN_STATES, canTransitionAgentRun,
-  type AgentMemoryStatus, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState,
+  type AgentMemoryStatus, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState,
 } from '../../../shared/agent-runs.ts';
 import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
 import type { Database } from '../../db/client.ts';
@@ -40,7 +40,7 @@ export interface AgentRunStore {
   active(): Promise<AgentRunRow[]>;
   /** Applies only if the stored state is still `from`, so a finished run can never change. */
   transition(id: string, from: AgentRunState, to: AgentRunState, patch?: AgentRunPatch): Promise<boolean>;
-  setMemory(id: string, status: AgentMemoryStatus): Promise<void>;
+  setMemory(id: string, status: AgentMemoryStatus, recalled: RecalledPreference[]): Promise<void>;
   appendEvent(runId: string, event: AgentRunEvent): Promise<void>;
   eventsAfter(runId: string, seq: number): Promise<AgentRunEvent[]>;
   lastSeq(runId: string): Promise<number>;
@@ -79,8 +79,8 @@ export function createAgentRunStore(db: Database): AgentRunStore {
         .where(and(eq(agentRuns.id, id), eq(agentRuns.state, from))).returning({ id: agentRuns.id });
       return rows.length === 1;
     },
-    async setMemory(id, memoryStatus) {
-      await db.update(agentRuns).set(asUpdate(agentRuns, { memoryStatus })).where(eq(agentRuns.id, id));
+    async setMemory(id, memoryStatus, recalled) {
+      await db.update(agentRuns).set(asUpdate(agentRuns, { memoryStatus, recalled })).where(eq(agentRuns.id, id));
     },
     async appendEvent(runId, { seq, at, ...body }) {
       await db.insert(agentRunEvents).values({ runId, seq, at: new Date(at), body });

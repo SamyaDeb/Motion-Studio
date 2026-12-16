@@ -1,9 +1,9 @@
-import { and, desc, eq, exists, inArray, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, notExists, sql } from 'drizzle-orm';
 import type { BriefAnalysisError, BriefAnalysisResult, CreativeBrief } from '../../../shared/creative-brief.ts';
 import { ACTIVE_AGENT_RUN_STATES } from '../../../shared/agent-runs.ts';
 import type { Database } from '../../db/client.ts';
 import { asInsert, asUpdate } from '../../db/helpers.ts';
-import { agentRuns, briefAnalyses, projectBriefs, projectBriefVersions, projectFiles, projects, projectVersionFiles, projectVersions } from '../../db/schema/index.ts';
+import { agentRuns, briefAnalyses, filmDecisions, projectBriefs, projectBriefVersions, projectFiles, projects, projectVersionFiles, projectVersions } from '../../db/schema/index.ts';
 import { isUniqueViolation } from '../agent-runs/store.ts';
 
 export type BriefRow = Pick<typeof projectBriefs.$inferSelect, 'projectId' | 'workspaceId' | 'revision' | 'draft'>;
@@ -12,7 +12,14 @@ export type BriefAnalysisRow = typeof briefAnalyses.$inferSelect;
 export type NewBriefAnalysis = Pick<BriefAnalysisRow, 'projectId' | 'workspaceId' | 'inputId' | 'kind' | 'assetId' | 'versionId' | 'url'>;
 export interface ProjectKey { readonly workspaceId: string; readonly projectId: string }
 
+export interface FilmDecisionRow { id: string; text: string; projectId: string; title: string }
+
 export interface BriefStore {
+  /** What the person decided for one film, oldest first. Without a project: for every film outside the trash. */
+  decisions(workspaceId: string, projectId?: string): Promise<FilmDecisionRow[]>;
+  /** Adding the same sentence twice keeps one. */
+  addDecision(key: ProjectKey, text: string): Promise<void>;
+  removeDecision(workspaceId: string, id: string): Promise<void>;
   get(key: ProjectKey): Promise<BriefRow | null>;
   /** Saves only on top of `baseRevision` (0 for a first save). Returns the new revision, or null when somebody saved first. */
   save(key: ProjectKey, baseRevision: number, draft: CreativeBrief): Promise<number | null>;
@@ -36,6 +43,16 @@ export function createBriefStore(db: Database): BriefStore {
   const own = (table: typeof projectBriefs | typeof projectBriefVersions | typeof briefAnalyses, key: ProjectKey) =>
     and(eq(table.projectId, key.projectId), eq(table.workspaceId, key.workspaceId));
   return {
+    decisions: (workspaceId, projectId) => db.select({ id: filmDecisions.id, text: filmDecisions.text, projectId: filmDecisions.projectId, title: projects.title })
+      .from(filmDecisions).innerJoin(projects, eq(projects.id, filmDecisions.projectId))
+      .where(and(eq(filmDecisions.workspaceId, workspaceId), projectId ? eq(filmDecisions.projectId, projectId) : eq(projects.trashed, false)))
+      .orderBy(asc(filmDecisions.createdAt), asc(filmDecisions.id)),
+    async addDecision(key, text) {
+      await db.insert(filmDecisions).values(asInsert(filmDecisions, { ...key, text })).onConflictDoNothing();
+    },
+    async removeDecision(workspaceId, id) {
+      await db.delete(filmDecisions).where(and(eq(filmDecisions.id, id), eq(filmDecisions.workspaceId, workspaceId)));
+    },
     async get(key) {
       return (await db.select().from(projectBriefs).where(own(projectBriefs, key)).limit(1))[0] ?? null;
     },

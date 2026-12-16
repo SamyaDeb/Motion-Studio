@@ -5,7 +5,7 @@ import { isActiveAgentRun, type AgentBridgeStatus, type AgentRunEvent } from '..
 import { getAuthContext, type AuthEnv } from '../auth/middleware.ts';
 import { CloudError } from '../contracts/errors.ts';
 import { browserOnly, readJson } from './browser-only.ts';
-import { parseStartAgentRun, type AgentRunService } from '../services/agent-runs/service.ts';
+import { parseAgentRequest, parseStartAgentRun, type AgentRunService } from '../services/agent-runs/service.ts';
 
 const HEARTBEAT_MS = 15_000;
 const OFF = { enabled: false, problem: null, version: null, memoryAvailable: false };
@@ -28,6 +28,7 @@ export function createAgentRunRoutes(service: AgentRunService | undefined, websi
   };
   app.get('/', async c => c.json({ runs: service ? await service.recent(getAuthContext(c)) : [] }));
   app.post('/', async c => c.json(await required().start(getAuthContext(c), parseStartAgentRun(await readJson(c))), 202));
+  app.post('/handoff', async c => c.json(await required().handoff(getAuthContext(c), parseAgentRequest(await readJson(c)))));
   app.get('/:id', async c => c.json(await required().get(getAuthContext(c), c.req.param('id'))));
   app.post('/:id/cancel', async c => c.json(await required().cancel(getAuthContext(c), c.req.param('id')), 202));
 

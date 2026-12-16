@@ -183,6 +183,8 @@ import { createBriefProjects } from '../services/briefs/projects.ts';
 import { BriefService } from '../services/briefs/service.ts';
 import { createBriefStore, type BriefStore } from '../services/briefs/store.ts';
 import { createMemoryService, type MemoryService } from '../services/memory-service.ts';
+import { createMemoryStore } from '../services/memory-store.ts';
+import { createMemoryRoutes } from '../routes/memory.ts';
 import {
   createDisklessStudioApp,
   type DisklessStudioDeps,
@@ -430,6 +432,7 @@ export interface ApiAppServices {
   readonly mcpDispatcher: McpToolDispatcher;
   /** Present only when AGENT_BRIDGE is on. Refuses runs until `open()` succeeds. */
   readonly agentRuns?: AgentRunService;
+  readonly memory: MemoryService;
   readonly briefs: BriefService;
 }
 
@@ -1467,6 +1470,7 @@ function createMcpDomainPorts(deps: {
   archives: ProjectArchiveService;
   importAssets: CloudImportAssetsService;
   briefs: BriefService;
+  memory: MemoryService;
   gateway: PlatformModelGateway;
   mediaJobs: MediaJobPort & {
     handleMediaAction(auth: AuthContext, args: Record<string, unknown>): Promise<Record<string, unknown>>;
@@ -1562,6 +1566,8 @@ function createMcpDomainPorts(deps: {
         const brief = query ? null : await deps.briefs.forAgent(auth, projectId);
         const projectState = {
           ...(brief && { approvedBrief: brief }),
+          // A run gets what was recalled for it, or nothing when the person left memory off, so it never reads this.
+          ...(brief && !auth.agentRun && { rememberedPreferences: await deps.memory.forAgent(auth.userId) }),
           projectId, sessionId: project.sessionId, project, revision: project.revision,
           currentVersionId: project.currentVersionId,
           version: { versionId: project.currentVersionId, versionNumber: project.currentVersionNumber },
@@ -2465,6 +2471,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     logger,
   });
 
+  const memory = deps.memory ?? createMemoryService({ store: createMemoryStore(db) });
   const agentRunGrants = config.AGENT_BRIDGE === 'codex' ? new AgentRunGrants() : undefined;
   const agentRuns = agentRunGrants && new AgentRunService({
     store: deps.agentRunStore ?? createAgentRunStore(db),
@@ -2472,7 +2479,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     briefs,
     runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
     grants: agentRunGrants,
-    memory: deps.memory ?? createMemoryService(undefined),
+    memory,
     mcpUrl: `http://${config.BIND_HOST === '::1' ? '[::1]' : '127.0.0.1'}:${config.PORT}/mcp`,
     authMode: config.AUTH_MODE,
     logger,
@@ -2499,6 +2506,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       archives,
       importAssets,
       briefs,
+      memory,
       gateway,
       mediaJobs,
       cloudTracking,
@@ -2525,6 +2533,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     mediaJobs,
     mcpDispatcher,
     agentRuns,
+    memory,
     briefs,
   };
 
@@ -3439,6 +3448,10 @@ export function createApiApp(deps: CreateApiAppDeps): {
   // Note: In Hono, `/prefix/*` matches both `/prefix` and `/prefix/...`, so register once per prefix.
   app.use('/motion-api/agent-runs/*', authWithWelcome);
   app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns, config.WEBSITE_CAPTURE));
+  if (agentRuns) {
+    app.use('/motion-api/memory/*', authWithWelcome);
+    app.route('/motion-api/memory', createMemoryRoutes(memory, briefs));
+  }
   app.use('/motion-api/briefs/*', authWithWelcome);
   app.route('/motion-api/briefs', createOpenBriefRoutes(briefs));
   app.use('/motion-api/projects/*', authWithWelcome);
@@ -3968,7 +3981,7 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
     authStore,
     authCache,
     mcpSessionStore,
-    memory: createMemoryService(memoryKey),
+    memory: createMemoryService({ store: createMemoryStore(dbHandle.db), apiKey: memoryKey }),
     logger,
     checkDbHealth: () => dbHandle.checkHealth(),
     checkRedisHealth: async () => (await redisCmd.ping()) === 'PONG',
@@ -4020,11 +4033,13 @@ export async function startApiServer(options: StartApiServerOptions = {}): Promi
     shutdown.register('agent-runs', async () => {
       stopping = true;
       await agentRuns.close();
+      services.memory.close();
       lock?.release();
     });
     const own = async (held: NonNullable<typeof lock>) => {
-      void held.lost.then(() => agentRuns.close());
+      void held.lost.then(() => { services.memory.close(); return agentRuns.close(); });
       await agentRuns.open();
+      await services.memory.open();
     };
     if (lock) {
       await own(lock);

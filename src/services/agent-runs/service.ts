@@ -4,15 +4,16 @@ import {
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
   MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs.ts';
-import { isPlainText, type ApprovedBrief, type RunRequest } from '../../../shared/creative-brief.ts';
+import { claudeCodeBrief, isPlainText, type ApprovedBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
 import { CloudError, isCloudError } from '../../contracts/errors.ts';
 import type { Logger } from '../../infra/logger.ts';
+import type { HandoffView } from '../../../shared/memory.ts';
 import type { MemoryService } from '../memory-service.ts';
 import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
-import { recalledInput, runInstructions } from './prompt.ts';
+import { runInstructions } from './prompt.ts';
 import type { AgentRunRow, AgentRunStore } from './store.ts';
 
 export interface AgentRunProject { projectId: string; versionId: string; revision: string }
@@ -32,6 +33,8 @@ export interface AgentRunBriefs {
    * A change to a finished film uses the newest approved brief as it is, whatever the draft says now.
    */
   forRun(auth: AuthContext, projectId: string, revision: number, options?: { change: boolean }): Promise<ApprovedBrief>;
+  /** What the person decided for this film only. */
+  decisionsFor(auth: AuthContext, projectId: string): Promise<string[]>;
   agentInput(auth: AuthContext, projectId: string, revision: number, run?: RunRequest): Promise<AgentInputItem[]>;
 }
 
@@ -81,7 +84,7 @@ function invalid(message: string): CloudError {
 function view(row: AgentRunRow): AgentRunView {
   return {
     id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
-    change: row.changeRequest, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
+    change: row.changeRequest, recalled: row.recalled, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
@@ -98,14 +101,20 @@ function parseChange(change: unknown): string | null {
 
 export function parseStartAgentRun(body: unknown): StartAgentRunInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
-  const { requestId, projectId, briefRevision, memory, change, ...extra } = body as Record<string, unknown>;
+  const { requestId, ...rest } = body as Record<string, unknown>;
+  if (!isUuid(requestId)) throw invalid('requestId must be a UUID.');
+  return { requestId: requestId.toLowerCase(), ...parseAgentRequest(rest) };
+}
+
+export function parseAgentRequest(body: unknown): Omit<StartAgentRunInput, 'requestId'> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
+  const { projectId, briefRevision, memory, change, ...extra } = body as Record<string, unknown>;
   // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
-  if (!isUuid(requestId)) throw invalid('requestId must be a UUID.');
   if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
   if (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
-  return { requestId: requestId.toLowerCase(), projectId, briefRevision: briefRevision as number, memory: memory === true, change: parseChange(change) };
+  return { projectId, briefRevision: briefRevision as number, memory: memory === true, change: parseChange(change) };
 }
 
 /**
@@ -205,6 +214,17 @@ export class AgentRunService {
 
   private busy(): CloudError {
     return new CloudError('AGENT_RUN_ACTIVE', 'Codex is already working. Wait for it or cancel it first.', { status: 409, applied: false });
+  }
+
+  /** The same request, brief, decisions and memory as a run, as text for the person to paste into another agent. */
+  async handoff(auth: AuthContext, input: Omit<StartAgentRunInput, 'requestId'>): Promise<HandoffView> {
+    const approved = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
+    const { status, recalled } = input.memory
+      ? await this.deps.memory.recall({ userId: auth.userId, cue: input.change ?? approved.brief.prompt }) : { status: 'off' as const, recalled: [] };
+    const text = claudeCodeBrief(input.projectId, approved, {
+      change: input.change, decisions: await this.deps.briefs.decisionsFor(auth, input.projectId), recalled: recalled.map(item => item.text),
+    });
+    return { text, memory: status, recalled };
   }
 
   async cancel(auth: AuthContext, id: string): Promise<AgentRunView> {
@@ -373,13 +393,18 @@ export class AgentRunService {
     return true;
   }
 
-  private async recall(run: LiveRun): Promise<string | undefined> {
-    const recalled = run.row.memoryEnabled
-      ? await this.deps.memory.briefing({ userId: run.row.userId, cue: run.row.changeRequest ?? run.row.prompt })
-      : { status: 'off' as const };
-    await this.deps.store.setMemory(run.row.id, recalled.status);
-    this.emit(run, { type: 'memory', status: recalled.status });
-    return recalled.status === 'used' ? recalled.text : undefined;
+  private async recall(run: LiveRun): Promise<string[]> {
+    const { id, userId, memoryEnabled, changeRequest, prompt } = run.row;
+    const found = memoryEnabled
+      ? await this.deps.memory.recall({ userId, cue: changeRequest ?? prompt, signal: run.stop.signal })
+      : { status: 'off' as const, recalled: [] };
+    await this.deps.store.setMemory(id, found.status, found.recalled);
+    // Forgetting cleans stored runs, but something forgotten just before this one was stored is still in it.
+    const recalled = await this.deps.memory.stillKnown(userId, found.recalled);
+    if (recalled.length < found.recalled.length) await this.deps.store.setMemory(id, found.status, recalled);
+    // The text stays out of the event, which is never rewritten. The page reads it from the run.
+    this.emit(run, { type: 'memory', status: found.status });
+    return recalled.map(item => item.text);
   }
 
   private async execute(run: LiveRun): Promise<void> {
@@ -388,7 +413,7 @@ export class AgentRunService {
     try {
       await this.move(run, 'running');
       const recalled = await this.recall(run);
-      const input = [...await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest }), ...recalledInput(recalled)];
+      const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest, recalled });
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,

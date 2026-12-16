@@ -36,7 +36,7 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
     assert.equal(await store.transition(run.id, 'queued', 'succeeded'), false);
     const starts = await Promise.all([store.transition(run.id, 'queued', 'running'), store.transition(run.id, 'queued', 'running')]);
     assert.deepEqual(starts.sort(), [false, true]);
-    await store.setMemory(run.id, 'empty');
+    await store.setMemory(run.id, 'empty', []);
     for (const seq of [1, 2, 3]) await store.appendEvent(run.id, { type: 'memory', status: 'empty', seq, at: new Date().toISOString() });
     await assert.rejects(store.appendEvent(run.id, { type: 'cancel_requested', seq: 3, at: new Date().toISOString() }));
     assert.deepEqual((await store.eventsAfter(run.id, 1)).map(event => [event.seq, event.type]), [[2, 'memory'], [3, 'memory']]);

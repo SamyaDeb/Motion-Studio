@@ -28,7 +28,10 @@ export const AGENT_RUN_ERRORS = [
 export type AgentRunError = (typeof AGENT_RUN_ERRORS)[number];
 
 /** `off` is the user's choice; every other value except `used` explains why memory did not contribute. */
-export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavailable' | 'used';
+/** `partial`: some sentences were still being learned when the run started. `not_ready`: all of them were. */
+export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavailable' | 'not_ready' | 'partial' | 'used';
+/** Text a run was given from memory, and the saved sentence it came from. */
+export interface RecalledPreference { preferenceId: string; text: string }
 /** What happened to the project after a run that did not succeed. */
 export type AgentRunRollback = 'not_needed' | 'restored' | 'kept_newer_changes' | 'failed';
 export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading_project' | 'saving' | 'working';
@@ -67,6 +70,8 @@ export interface AgentRunView {
   prompt: string;
   /** The person's correction, when this run changed a finished film. Null when it made the film. */
   change: string | null;
+  /** Exactly what this run was given from memory, without anything forgotten since. */
+  recalled: RecalledPreference[];
   /** The version this run started from, so the person can go back to it. */
   baseVersionId: string;
   state: AgentRunState;
