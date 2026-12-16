@@ -26,6 +26,10 @@ export function createBriefRoutes(briefs: BriefService): Hono<AuthEnv> {
   app.put('/:projectId/brief', async c => c.json(await briefs.save(getAuthContext(c), c.req.param('projectId'), await readJson(c))));
   app.post('/:projectId/brief/approve', async c =>
     c.json(await briefs.approve(getAuthContext(c), c.req.param('projectId'), revisionOf(await readJson(c)))));
+  app.post('/:projectId/brief/discard', async c => {
+    await briefs.discard(getAuthContext(c), c.req.param('projectId'));
+    return c.json({ ok: true });
+  });
   app.post('/:projectId/brief/inputs/:inputId/check', async c =>
     c.json(await briefs.analyze(getAuthContext(c), c.req.param('projectId'), c.req.param('inputId'), revisionOf(await readJson(c))), 202));
   app.post('/:projectId/brief/checks/:id/cancel', async c =>

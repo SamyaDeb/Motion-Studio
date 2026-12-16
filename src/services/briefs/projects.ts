@@ -11,12 +11,13 @@ import { briefAnalysisKey } from '../../infra/storage.ts';
 import type { CloudImportAssetsService } from '../../mcp/import-assets.ts';
 import type { AssetLibraryService } from '../asset-library-service.ts';
 import { loadProjectOrThrow } from '../project-files-service.ts';
+import type { WorkspaceService } from '../workspace-service.ts';
 import type { BriefProjects } from './service.ts';
 
 const AGENT_IMAGE_EDGE = 768;
 
 export function createBriefProjects(deps: {
-  db: Database; storage: StoragePort; assets: AssetLibraryService; importAssets: CloudImportAssetsService;
+  db: Database; storage: StoragePort; assets: AssetLibraryService; importAssets: CloudImportAssetsService; workspace: Pick<WorkspaceService, 'trashProject'>;
 }): BriefProjects {
   return {
     async assertAccess(auth, projectId) {
@@ -44,6 +45,7 @@ export function createBriefProjects(deps: {
       }
       return item.path;
     },
+    async trash(auth, projectId) { await deps.workspace.trashProject(auth, projectId); },
     async file(auth, projectId, path) {
       const [row] = await deps.db.select({ path: projectFiles.path, mimeType: projectFiles.mimeType, sizeBytes: projectFiles.sizeBytes }).from(projectFiles)
         .where(and(eq(projectFiles.workspaceId, auth.workspaceId), eq(projectFiles.projectId, projectId), eq(projectFiles.path, path))).limit(1);

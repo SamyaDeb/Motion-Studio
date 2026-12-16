@@ -260,11 +260,23 @@ export function useBrief() {
     receive(view);
   }, [put, receive, reset, save]);
 
+  /** Can this request go to the trash? Not once its project has a film. */
+  const canDiscard = useCallback(async () => {
+    const { projectId } = now.current;
+    return (await listUnfinished()).some(item => item.projectId === projectId);
+  }, [listUnfinished]);
+  const discard = useCallback(async () => {
+    await queue.current.catch(() => {}); // A save that is still on its way must not arrive in the trash.
+    const { projectId } = now.current;
+    await send(`/projects/${encodeURIComponent(projectId!)}/brief/discard`, {});
+    reset();
+  }, [reset]);
+
   const isApproved = !local.dirty && Boolean(approved) && approved!.revision === local.revision;
   return useMemo(() => ({
     brief: local.brief, projectId: local.projectId, versionId: local.versionId, checks, uploads, other, saveFailed, isApproved,
-    unfinished: unfinished.filter(item => item.projectId !== local.projectId), open,
+    unfinished: unfinished.filter(item => item.projectId !== local.projectId), open, canDiscard, discard,
     update, save, check, cancelCheck, upload, remove, approve, resolve, reset,
-  }), [local, checks, uploads, other, saveFailed, isApproved, unfinished, open, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
+  }), [local, checks, uploads, other, saveFailed, isApproved, unfinished, open, canDiscard, discard, update, save, check, cancelCheck, upload, remove, approve, resolve, reset]);
 }
 export type BriefController = ReturnType<typeof useBrief>;

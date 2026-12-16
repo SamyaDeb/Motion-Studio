@@ -158,7 +158,11 @@
     "Use at most four fonts.": "最多使用四个字体。",
     "Unfinished requests ({count})": "未完成的需求（{count}）",
     "Continue {name}": "继续“{name}”",
-    "Could not open this request. Try again.": "无法打开此需求，请重试。"
+    "Could not open this request. Try again.": "无法打开此需求，请重试。",
+    "What should happen to this request?": "如何处理此需求？",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "你可以从回收站恢复，也可以稍后在“未完成的需求”中继续。",
+    "Keep it for later": "留待以后",
+    "This is your only project, so it was kept.": "这是你唯一的项目，因此已保留。"
   },
   "ja": {
     "Check again": "再確認",
@@ -319,7 +323,11 @@
     "Use at most four fonts.": "フォントは 4 つまでです。",
     "Unfinished requests ({count})": "未完了の依頼（{count}）",
     "Continue {name}": "「{name}」を続ける",
-    "Could not open this request. Try again.": "この依頼を開けませんでした。もう一度お試しください。"
+    "Could not open this request. Try again.": "この依頼を開けませんでした。もう一度お試しください。",
+    "What should happen to this request?": "この依頼をどうしますか？",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "ゴミ箱から復元するか、あとで「未完了の依頼」から続けられます。",
+    "Keep it for later": "あとで使う",
+    "This is your only project, so it was kept.": "これは唯一のプロジェクトなので残しました。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -480,7 +488,11 @@
     "Use at most four fonts.": "글꼴은 최대 네 개까지 사용할 수 있습니다.",
     "Unfinished requests ({count})": "완료되지 않은 요청({count})",
     "Continue {name}": "{name} 계속하기",
-    "Could not open this request. Try again.": "이 요청을 열 수 없습니다. 다시 시도하세요."
+    "Could not open this request. Try again.": "이 요청을 열 수 없습니다. 다시 시도하세요.",
+    "What should happen to this request?": "이 요청을 어떻게 할까요?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "휴지통에서 복원하거나 나중에 ‘완료되지 않은 요청’에서 계속할 수 있습니다.",
+    "Keep it for later": "나중을 위해 보관",
+    "This is your only project, so it was kept.": "유일한 프로젝트이므로 보관했습니다."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -641,7 +653,11 @@
     "Use at most four fonts.": "Verwende höchstens vier Schriften.",
     "Unfinished requests ({count})": "Unfertige Anfragen ({count})",
     "Continue {name}": "{name} fortsetzen",
-    "Could not open this request. Try again.": "Diese Anfrage konnte nicht geöffnet werden. Versuche es erneut."
+    "Could not open this request. Try again.": "Diese Anfrage konnte nicht geöffnet werden. Versuche es erneut.",
+    "What should happen to this request?": "Was soll mit dieser Anfrage geschehen?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Du kannst sie aus dem Papierkorb wiederherstellen oder später unter „Unfertige Anfragen“ fortsetzen.",
+    "Keep it for later": "Für später behalten",
+    "This is your only project, so it was kept.": "Das ist dein einziges Projekt, daher wurde es behalten."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -802,7 +818,11 @@
     "Use at most four fonts.": "Utilisez au maximum quatre polices.",
     "Unfinished requests ({count})": "Demandes inachevées ({count})",
     "Continue {name}": "Continuer {name}",
-    "Could not open this request. Try again.": "Impossible d’ouvrir cette demande. Réessayez."
+    "Could not open this request. Try again.": "Impossible d’ouvrir cette demande. Réessayez.",
+    "What should happen to this request?": "Que faire de cette demande ?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Vous pouvez la restaurer depuis la corbeille ou la reprendre plus tard dans Demandes inachevées.",
+    "Keep it for later": "Garder pour plus tard",
+    "This is your only project, so it was kept.": "C’est votre seul projet, il a donc été conservé."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -963,7 +983,11 @@
     "Use at most four fonts.": "Используйте не более четырёх шрифтов.",
     "Unfinished requests ({count})": "Незавершённые запросы ({count})",
     "Continue {name}": "Продолжить: {name}",
-    "Could not open this request. Try again.": "Не удалось открыть этот запрос. Попробуйте ещё раз."
+    "Could not open this request. Try again.": "Не удалось открыть этот запрос. Попробуйте ещё раз.",
+    "What should happen to this request?": "Что сделать с этим запросом?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Его можно восстановить из корзины или продолжить позже в разделе «Незавершённые запросы».",
+    "Keep it for later": "Оставить на потом",
+    "This is your only project, so it was kept.": "Это ваш единственный проект, поэтому он сохранён."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -1124,7 +1148,11 @@
     "Use at most four fonts.": "Usa como máximo cuatro fuentes.",
     "Unfinished requests ({count})": "Peticiones sin terminar ({count})",
     "Continue {name}": "Continuar {name}",
-    "Could not open this request. Try again.": "No se pudo abrir esta petición. Inténtalo de nuevo."
+    "Could not open this request. Try again.": "No se pudo abrir esta petición. Inténtalo de nuevo.",
+    "What should happen to this request?": "¿Qué hacemos con esta petición?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Puedes restaurarla desde la papelera o continuarla después en Peticiones sin terminar.",
+    "Keep it for later": "Guardar para después",
+    "This is your only project, so it was kept.": "Es tu único proyecto, así que se ha conservado."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -1285,7 +1313,11 @@
     "Use at most four fonts.": "Use no máximo quatro fontes.",
     "Unfinished requests ({count})": "Pedidos inacabados ({count})",
     "Continue {name}": "Continuar {name}",
-    "Could not open this request. Try again.": "Não foi possível abrir este pedido. Tente de novo."
+    "Could not open this request. Try again.": "Não foi possível abrir este pedido. Tente de novo.",
+    "What should happen to this request?": "O que fazer com este pedido?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Você pode restaurá-lo da lixeira ou continuar depois em Pedidos inacabados.",
+    "Keep it for later": "Guardar para depois",
+    "This is your only project, so it was kept.": "Este é seu único projeto, então ele foi mantido."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -1446,7 +1478,11 @@
     "Use at most four fonts.": "Usa al massimo quattro font.",
     "Unfinished requests ({count})": "Richieste non completate ({count})",
     "Continue {name}": "Continua {name}",
-    "Could not open this request. Try again.": "Impossibile aprire questa richiesta. Riprova."
+    "Could not open this request. Try again.": "Impossibile aprire questa richiesta. Riprova.",
+    "What should happen to this request?": "Che cosa fare con questa richiesta?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Puoi ripristinarla dal cestino o continuarla più tardi da Richieste non completate.",
+    "Keep it for later": "Tieni per dopo",
+    "This is your only project, so it was kept.": "È il tuo unico progetto, quindi è stato conservato."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -1607,6 +1643,10 @@
     "Use at most four fonts.": "En fazla dört yazı tipi kullanın.",
     "Unfinished requests ({count})": "Tamamlanmamış istekler ({count})",
     "Continue {name}": "{name} isteğine devam et",
-    "Could not open this request. Try again.": "Bu istek açılamadı. Yeniden deneyin."
+    "Could not open this request. Try again.": "Bu istek açılamadı. Yeniden deneyin.",
+    "What should happen to this request?": "Bu istek ne olsun?",
+    "You can restore it from the trash, or continue it later from Unfinished requests.": "Çöp kutusundan geri yükleyebilir veya daha sonra Tamamlanmamış istekler bölümünden devam edebilirsiniz.",
+    "Keep it for later": "Daha sonrası için sakla",
+    "This is your only project, so it was kept.": "Bu tek projeniz olduğu için saklandı."
   }
 }

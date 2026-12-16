@@ -31,10 +31,12 @@ const referenceResult: BriefAnalysisResult = { contentHash: 'b'.repeat(64), capt
 function service(options: { file?: { mimeType: string; sizeBytes: number } | null; asset?: BriefAsset | null; capture?: boolean; enqueue?: () => Promise<void> } = {}) {
   const store = memoryBriefStore();
   const attached: string[] = [];
+  const trashed: string[] = [];
   const projects: BriefProjects = {
     async assertAccess(who, id) { if (who.workspaceId !== auth.workspaceId || id !== projectId) throw new CloudError('PROJECT_NOT_FOUND', 'no', { status: 404 }); },
     asset: async () => options.asset === undefined ? image : options.asset,
     async attach(_auth, _project, file) { attached.push(file.name); return `assets/imported/${file.assetId}.png`; },
+    async trash(_auth, id) { trashed.push(id); },
     file: async () => options.file === undefined ? { mimeType: 'font/ttf', sizeBytes: 1_000 } : options.file,
     imageForAgent: async () => 'data:image/png;base64,AAAA',
     analysisImage: async () => ({ bytes: Buffer.from('frame'), mimeType: 'image/jpeg' }),
@@ -49,7 +51,7 @@ function service(options: { file?: { mimeType: string; sizeBytes: number } | nul
     const now = await briefs.view(auth, projectId);
     return save(mergeAnalysis(now.draft, now.analyses.find(item => item.id === row.id)!), now.revision);
   };
-  return { briefs, store, attached, save, check };
+  return { briefs, store, attached, trashed, save, check };
 }
 const problem = (error: unknown) => (error as CloudError).details?.problem;
 
@@ -212,6 +214,23 @@ describe('Creative brief — sources and authority', () => {
     await assert.rejects(briefs.approve(auth, projectId, empty.revision), error => problem(error) === 'INPUT_INVALID');
   });
 
+  it('moves only an unfinished request to the trash, and stops its checks', async () => {
+    const { save, briefs, store, trashed } = service();
+    await assert.rejects(briefs.discard(auth, projectId), { status: 409 }, 'nothing was saved for this project');
+    const { revision } = await save({ ...emptyBrief('Film'), inputs: [input('website')] }, 0);
+    await briefs.analyze(auth, projectId, 'website', revision);
+    await assert.rejects(briefs.discard({ ...auth, workspaceId: randomUUID() } as AuthContext, projectId), { status: 404 });
+    assert.deepEqual(trashed, []);
+    await briefs.discard(auth, projectId);
+    assert.deepEqual(trashed, [projectId]);
+    assert.equal(store.checks[0].status, 'cancelled');
+    const finished = service();
+    const other = new BriefService({ ...(finished.briefs as unknown as { deps: never }).deps as object, store: { ...finished.store, open: async () => [] } } as never);
+    await finished.save(emptyBrief('Film'), 0);
+    await assert.rejects(other.discard(auth, projectId), { status: 409 }, 'a project with a film is kept');
+    assert.deepEqual(finished.trashed, []);
+  });
+
   it('uses a font only from its own place in the project, once the person says they may use it', async () => {
     const font = input('font');
     const { save, briefs } = service();
@@ -343,6 +362,8 @@ describe('Creative brief — who can reach it', () => {
     for (const [method, path, payload] of [['GET', url, undefined], ['PUT', url, { baseRevision: 3, brief: emptyBrief('x') }], ['POST', `${url}/approve`, { revision: 3 }]] as const) {
       assert.ok([401, 403].includes((await f.api(method, path, payload, { Authorization: `Bearer ${record.env.MOTION_STUDIO_RUN_TOKEN}` })).status));
     }
+    assert.equal((await f.api('POST', `${url}/discard`, {})).body.code, 'AGENT_RUN_ACTIVE');
+    assert.ok([401, 403].includes((await f.api('POST', `${url}/discard`, {}, { Authorization: `Bearer ${f.config.DEV_PAT}` })).status));
     const during = await f.api('POST', `${url}/approve`, { revision: 3 });
     assert.equal(during.body.code, 'AGENT_RUN_ACTIVE');
     await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`);

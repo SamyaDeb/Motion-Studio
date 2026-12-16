@@ -174,8 +174,10 @@ export function AgentCreatePanel() {
   const [review, setReview] = useState(false);
   const [memory, setMemory] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [startingOver, setStartingOver] = useState(false);
   const [external, setExternal] = useState<SavedProject | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const choice = useRef<HTMLHeadingElement>(null);
   const hint = useId();
   // Without the local connection there is nothing useful to show here.
   if (status && !status.enabled) return null;
@@ -203,6 +205,22 @@ export function AgentCreatePanel() {
   };
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
   const show = (next: boolean) => { setReview(next); requestAnimationFrame(() => heading.current?.focus()); };
+  const startOver = () => submit(async () => {
+    // A request without a film would otherwise stay behind as an empty project, so ask what to do with it.
+    if (await brief.canDiscard()) { setStartingOver(true); requestAnimationFrame(() => choice.current?.focus()); return; }
+    if (!brief.isApproved) await brief.save();
+    brief.reset(); show(false);
+  }, 'That did not work. Try again.');
+  const keep = () => submit(async () => { await brief.save(); setStartingOver(false); brief.reset(); show(false); }, 'Could not save your request. It is still here; try again.');
+  const trash = () => submit(async () => {
+    try { await brief.discard(); } catch (error) {
+      // The app always keeps one project.
+      if ((error as { details?: { code?: string } }).details?.code !== 'LAST_ACTIVE_PROJECT') throw error;
+      await brief.save(); brief.reset();
+      toast.showToast(t('This is your only project, so it was kept.'), 'info');
+    }
+    setStartingOver(false); show(false);
+  }, 'That did not work. Try again.');
   const inputFailed = (error: unknown) => explain(error, 'That did not work. Try again.');
 
   let body;
@@ -258,8 +276,17 @@ export function AgentCreatePanel() {
               <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => show(false)}>{t('Back')}</Button>
             </>
           : <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || Boolean(brief.other)}>{t('Review')}</Button>}
-        {brief.projectId && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => { brief.reset(); show(false); }}>{t('Start over')}</Button>}
+        {brief.projectId && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || startingOver || brief.uploads.some(item => item.status === 'uploading')} onClick={() => void startOver()}>{t('Start over')}</Button>}
       </div>
+      {startingOver && <section className="om-card om-card-stack om-agent-approval" aria-labelledby={`${hint}-over`}>
+        <h4 className="om-subtitle" id={`${hint}-over`} ref={choice} tabIndex={-1}>{t('What should happen to this request?')}</h4>
+        <p className="om-muted">{t('You can restore it from the trash, or continue it later from Unfinished requests.')}</p>
+        <div className="om-agent-actions">
+          <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => void trash()}>{t('Move to trash')}</Button>
+          <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => void keep()}>{t('Keep it for later')}</Button>
+          <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => setStartingOver(false)}>{t('Cancel')}</Button>
+        </div>
+      </section>}
       {!review && <UnfinishedRequests brief={brief} disabled={busy || brief.uploads.length > 0 || Boolean(brief.other)}
         onOpen={projectId => void submit(async () => { await brief.open(projectId); show(true); }, 'Could not open this request. Try again.')} />}
     </form>;

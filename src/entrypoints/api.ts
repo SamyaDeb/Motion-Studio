@@ -2455,7 +2455,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
 
   const briefs = new BriefService({
     store: deps.briefStore ?? createBriefStore(db),
-    projects: createBriefProjects({ db, storage, assets, importAssets }),
+    projects: createBriefProjects({ db, storage, assets, importAssets, workspace }),
     enqueue: async (kind, payload) => {
       // One attempt: the person decides whether to try a failed check again.
       await queues.enqueueMediaIngest(kind === 'reference' ? 'analyze_reference' : 'capture_website', payload, { attempts: 1 });

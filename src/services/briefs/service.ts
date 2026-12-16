@@ -23,6 +23,8 @@ export interface BriefProjects {
   attach(auth: AuthContext, projectId: string, input: { assetId: string; versionId: string; name: string }): Promise<string>;
   /** A file already in the project, as the server measured it. */
   file(auth: AuthContext, projectId: string, path: string): Promise<{ mimeType: string; sizeBytes: number } | null>;
+  /** Into the trash, where the person can restore it. Never a permanent deletion. */
+  trash(auth: AuthContext, projectId: string): Promise<void>;
   /** A small copy of an image for the agent to look at. */
   imageForAgent(auth: AuthContext, assetId: string, versionId: string): Promise<string>;
   analysisImage(workspaceId: string, projectId: string, analysisId: string, name: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
@@ -86,6 +88,20 @@ export class BriefService {
   async open(auth: AuthContext): Promise<OpenBrief[]> {
     const rows = await this.deps.store.open(auth.workspaceId, 20);
     return rows.map(row => ({ projectId: row.projectId, title: row.title, updatedAt: row.updatedAt.toISOString() }));
+  }
+
+  /** Start over: only for a project that has no film and no run in progress. */
+  async discard(auth: AuthContext, projectId: string): Promise<void> {
+    await this.deps.projects.assertAccess(auth, projectId);
+    const project = key(auth, projectId);
+    if (await this.deps.store.hasActiveRun(project)) {
+      throw new CloudError('AGENT_RUN_ACTIVE', 'Codex is already working. Wait for it or cancel it first.', { status: 409, applied: false });
+    }
+    if ((await this.deps.store.open(project.workspaceId, 1, projectId)).length === 0) {
+      throw new CloudError('INVALID_ARGUMENT', 'This project has a film, so it was kept.', { status: 409, applied: false });
+    }
+    for (const check of await this.analyses(project)) if (check.status === 'processing') await this.deps.store.finishAnalysis(check.id, { status: 'cancelled' });
+    await this.deps.projects.trash(auth, projectId);
   }
 
   async save(auth: AuthContext, projectId: string, body: unknown): Promise<BriefView> {

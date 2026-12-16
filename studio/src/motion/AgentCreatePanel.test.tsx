@@ -296,6 +296,46 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).not.toContain('Unfinished requests');
   });
 
+  it('asks what to do with an unfinished request, but never offers to trash one with a film', async () => {
+    const posts = (end: string) => requests.filter(item => item.method === 'POST' && item.url.endsWith(end));
+    await mount();
+    await type('First');
+    await click('Review');
+    unfinished = [{ projectId: 'project-2', title: 'First', updatedAt: '2026-12-16T00:00:00Z' }];
+    await click('Start over');
+    expect(host.textContent).toContain('What should happen to this request?');
+    await click('Cancel');
+    expect(host.querySelector('textarea')!.value).toBe('First');
+    await click('Start over');
+    await click('Move to trash');
+    expect(posts('/projects/project-2/brief/discard')).toHaveLength(1);
+    expect(host.querySelector('textarea')!.value).toBe('');
+
+    server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
+    await type('Second');
+    await click('Review');
+    unfinished = []; // This one has a film now.
+    await click('Start over');
+    expect(host.textContent).not.toContain('Move to trash');
+    expect(posts('/discard')).toHaveLength(1);
+    expect(host.querySelector('textarea')!.value).toBe('');
+  });
+
+  it('keeps the only project, and everything typed, when the trash refuses it', async () => {
+    await mount();
+    await type('Only one');
+    await click('Review');
+    unfinished = [{ projectId: 'project-2', title: 'Only one', updatedAt: '2026-12-16T00:00:00Z' }];
+    await click('Start over');
+    failNext = { status: 500, code: 'INTERNAL', on: '/discard' };
+    await click('Move to trash');
+    expect(host.querySelector('textarea')!.value).toBe('Only one');
+    failNext = { status: 400, code: 'INVALID_ARGUMENT', details: { code: 'LAST_ACTIVE_PROJECT' }, on: '/discard' };
+    await click('Move to trash');
+    expect(document.body.textContent).toContain('This is your only project, so it was kept.');
+    expect(host.textContent).toContain('Unfinished requests (1)');
+  });
+
   it('takes two text files, shows their words for review and refuses anything else', async () => {
     await mount();
     await type('A film');
