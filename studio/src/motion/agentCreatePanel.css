@@ -10,6 +10,7 @@
 .om-agent-steps [aria-current='step'] { color: var(--motion-strong); }
 .om-agent-approval { width: 100%; background: var(--motion-panel); }
 .om-agent-files { padding-inline-start: var(--motion-space-20); overflow-wrap: anywhere; }
+.om-agent-change { white-space: pre-wrap; overflow-wrap: anywhere; }
 .om-agent-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }
 .om-brief-list { display: grid; gap: var(--motion-space-8); padding: 0; list-style: none; }
 .om-brief-row { display: flex; align-items: center; gap: var(--motion-space-12); min-height: var(--motion-control); }

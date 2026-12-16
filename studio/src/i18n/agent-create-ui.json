@@ -162,7 +162,18 @@
     "What should happen to this request?": "如何处理此需求？",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "你可以从回收站恢复，也可以稍后在“未完成的需求”中继续。",
     "Keep it for later": "留待以后",
-    "This is your only project, so it was kept.": "这是你唯一的项目，因此已保留。"
+    "This is your only project, so it was kept.": "这是你唯一的项目，因此已保留。",
+    "Your change:": "你的修改：",
+    "The new version is saved. Keep it, or go back to the version before this change.": "新版本已保存。你可以保留它，或回到这次修改之前的版本。",
+    "The film is back to the version before this change.": "影片已回到这次修改之前的版本。",
+    "What should change?": "需要修改什么？",
+    "For example: make the title larger and hold the logo longer": "例如：把标题放大，并让标志停留更久",
+    "Change film": "修改影片",
+    "Change this film": "修改这部影片",
+    "Go back to the version before": "回到之前的版本",
+    "Your changed film is ready": "修改后的影片已完成",
+    "The film was not changed": "影片没有被修改",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "影片在那之后又有改动，因此没有替换任何内容。请打开影片并使用其历史记录。"
   },
   "ja": {
     "Check again": "再確認",
@@ -327,7 +338,18 @@
     "What should happen to this request?": "この依頼をどうしますか？",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "ゴミ箱から復元するか、あとで「未完了の依頼」から続けられます。",
     "Keep it for later": "あとで使う",
-    "This is your only project, so it was kept.": "これは唯一のプロジェクトなので残しました。"
+    "This is your only project, so it was kept.": "これは唯一のプロジェクトなので残しました。",
+    "Your change:": "あなたの変更：",
+    "The new version is saved. Keep it, or go back to the version before this change.": "新しいバージョンを保存しました。このまま使うか、この変更の前のバージョンに戻せます。",
+    "The film is back to the version before this change.": "映像をこの変更の前のバージョンに戻しました。",
+    "What should change?": "何を変更しますか？",
+    "For example: make the title larger and hold the logo longer": "例：タイトルを大きくし、ロゴを長めに表示する",
+    "Change film": "映像を変更",
+    "Change this film": "この映像を変更する",
+    "Go back to the version before": "前のバージョンに戻す",
+    "Your changed film is ready": "変更した映像ができました",
+    "The film was not changed": "映像は変更されませんでした",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "その後に映像が変更されたため、何も置き換えていません。映像を開いて履歴を使ってください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -492,7 +514,18 @@
     "What should happen to this request?": "이 요청을 어떻게 할까요?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "휴지통에서 복원하거나 나중에 ‘완료되지 않은 요청’에서 계속할 수 있습니다.",
     "Keep it for later": "나중을 위해 보관",
-    "This is your only project, so it was kept.": "유일한 프로젝트이므로 보관했습니다."
+    "This is your only project, so it was kept.": "유일한 프로젝트이므로 보관했습니다.",
+    "Your change:": "내 변경 사항:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "새 버전이 저장되었습니다. 그대로 두거나 이 변경 전 버전으로 되돌릴 수 있습니다.",
+    "The film is back to the version before this change.": "영상이 이 변경 전 버전으로 돌아갔습니다.",
+    "What should change?": "무엇을 바꿀까요?",
+    "For example: make the title larger and hold the logo longer": "예: 제목을 더 크게 하고 로고를 더 오래 보여 주기",
+    "Change film": "영상 변경",
+    "Change this film": "이 영상 변경하기",
+    "Go back to the version before": "이전 버전으로 되돌리기",
+    "Your changed film is ready": "변경한 영상이 준비되었습니다",
+    "The film was not changed": "영상이 변경되지 않았습니다",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "그 후 영상이 변경되어 아무것도 바꾸지 않았습니다. 영상을 열어 기록을 사용하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -657,7 +690,18 @@
     "What should happen to this request?": "Was soll mit dieser Anfrage geschehen?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Du kannst sie aus dem Papierkorb wiederherstellen oder später unter „Unfertige Anfragen“ fortsetzen.",
     "Keep it for later": "Für später behalten",
-    "This is your only project, so it was kept.": "Das ist dein einziges Projekt, daher wurde es behalten."
+    "This is your only project, so it was kept.": "Das ist dein einziges Projekt, daher wurde es behalten.",
+    "Your change:": "Ihre Änderung:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "Die neue Version ist gespeichert. Behalten Sie sie oder kehren Sie zur Version vor dieser Änderung zurück.",
+    "The film is back to the version before this change.": "Der Film ist wieder auf dem Stand vor dieser Änderung.",
+    "What should change?": "Was soll geändert werden?",
+    "For example: make the title larger and hold the logo longer": "Zum Beispiel: den Titel größer machen und das Logo länger zeigen",
+    "Change film": "Film ändern",
+    "Change this film": "Diesen Film ändern",
+    "Go back to the version before": "Zur vorherigen Version zurückkehren",
+    "Your changed film is ready": "Ihr geänderter Film ist fertig",
+    "The film was not changed": "Der Film wurde nicht geändert",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "Der Film wurde seitdem geändert, daher wurde nichts ersetzt. Öffnen Sie ihn und nutzen Sie den Verlauf."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -822,7 +866,18 @@
     "What should happen to this request?": "Que faire de cette demande ?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Vous pouvez la restaurer depuis la corbeille ou la reprendre plus tard dans Demandes inachevées.",
     "Keep it for later": "Garder pour plus tard",
-    "This is your only project, so it was kept.": "C’est votre seul projet, il a donc été conservé."
+    "This is your only project, so it was kept.": "C’est votre seul projet, il a donc été conservé.",
+    "Your change:": "Votre modification :",
+    "The new version is saved. Keep it, or go back to the version before this change.": "La nouvelle version est enregistrée. Gardez-la ou revenez à la version d’avant cette modification.",
+    "The film is back to the version before this change.": "Le film est revenu à la version d’avant cette modification.",
+    "What should change?": "Que faut-il modifier ?",
+    "For example: make the title larger and hold the logo longer": "Par exemple : agrandir le titre et garder le logo plus longtemps",
+    "Change film": "Modifier le film",
+    "Change this film": "Modifier ce film",
+    "Go back to the version before": "Revenir à la version précédente",
+    "Your changed film is ready": "Votre film modifié est prêt",
+    "The film was not changed": "Le film n’a pas été modifié",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "Le film a été modifié depuis, rien n’a donc été remplacé. Ouvrez-le et utilisez son historique."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -987,7 +1042,18 @@
     "What should happen to this request?": "Что сделать с этим запросом?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Его можно восстановить из корзины или продолжить позже в разделе «Незавершённые запросы».",
     "Keep it for later": "Оставить на потом",
-    "This is your only project, so it was kept.": "Это ваш единственный проект, поэтому он сохранён."
+    "This is your only project, so it was kept.": "Это ваш единственный проект, поэтому он сохранён.",
+    "Your change:": "Ваше изменение:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "Новая версия сохранена. Оставьте её или вернитесь к версии до этого изменения.",
+    "The film is back to the version before this change.": "Фильм возвращён к версии до этого изменения.",
+    "What should change?": "Что нужно изменить?",
+    "For example: make the title larger and hold the logo longer": "Например: сделать заголовок крупнее и дольше показывать логотип",
+    "Change film": "Изменить фильм",
+    "Change this film": "Изменить этот фильм",
+    "Go back to the version before": "Вернуться к предыдущей версии",
+    "Your changed film is ready": "Изменённый фильм готов",
+    "The film was not changed": "Фильм не был изменён",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "С тех пор фильм изменился, поэтому ничего не заменено. Откройте его и воспользуйтесь историей."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -1152,7 +1218,18 @@
     "What should happen to this request?": "¿Qué hacemos con esta petición?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Puedes restaurarla desde la papelera o continuarla después en Peticiones sin terminar.",
     "Keep it for later": "Guardar para después",
-    "This is your only project, so it was kept.": "Es tu único proyecto, así que se ha conservado."
+    "This is your only project, so it was kept.": "Es tu único proyecto, así que se ha conservado.",
+    "Your change:": "Tu cambio:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "La nueva versión está guardada. Consérvala o vuelve a la versión anterior a este cambio.",
+    "The film is back to the version before this change.": "El vídeo ha vuelto a la versión anterior a este cambio.",
+    "What should change?": "¿Qué debe cambiar?",
+    "For example: make the title larger and hold the logo longer": "Por ejemplo: agranda el título y mantén el logotipo más tiempo",
+    "Change film": "Cambiar vídeo",
+    "Change this film": "Cambiar este vídeo",
+    "Go back to the version before": "Volver a la versión anterior",
+    "Your changed film is ready": "Tu vídeo modificado está listo",
+    "The film was not changed": "El vídeo no se ha cambiado",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "El vídeo ha cambiado desde entonces, así que no se ha reemplazado nada. Ábrelo y usa su historial."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -1317,7 +1394,18 @@
     "What should happen to this request?": "O que fazer com este pedido?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Você pode restaurá-lo da lixeira ou continuar depois em Pedidos inacabados.",
     "Keep it for later": "Guardar para depois",
-    "This is your only project, so it was kept.": "Este é seu único projeto, então ele foi mantido."
+    "This is your only project, so it was kept.": "Este é seu único projeto, então ele foi mantido.",
+    "Your change:": "Sua alteração:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "A nova versão foi salva. Fique com ela ou volte à versão anterior a esta alteração.",
+    "The film is back to the version before this change.": "O filme voltou à versão anterior a esta alteração.",
+    "What should change?": "O que deve mudar?",
+    "For example: make the title larger and hold the logo longer": "Por exemplo: aumentar o título e manter o logotipo por mais tempo",
+    "Change film": "Alterar filme",
+    "Change this film": "Alterar este filme",
+    "Go back to the version before": "Voltar à versão anterior",
+    "Your changed film is ready": "Seu filme alterado está pronto",
+    "The film was not changed": "O filme não foi alterado",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "O filme mudou desde então, por isso nada foi substituído. Abra-o e use o histórico."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -1482,7 +1570,18 @@
     "What should happen to this request?": "Che cosa fare con questa richiesta?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Puoi ripristinarla dal cestino o continuarla più tardi da Richieste non completate.",
     "Keep it for later": "Tieni per dopo",
-    "This is your only project, so it was kept.": "È il tuo unico progetto, quindi è stato conservato."
+    "This is your only project, so it was kept.": "È il tuo unico progetto, quindi è stato conservato.",
+    "Your change:": "La tua modifica:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "La nuova versione è salvata. Tienila o torna alla versione prima di questa modifica.",
+    "The film is back to the version before this change.": "Il filmato è tornato alla versione prima di questa modifica.",
+    "What should change?": "Che cosa deve cambiare?",
+    "For example: make the title larger and hold the logo longer": "Per esempio: ingrandisci il titolo e tieni il logo più a lungo",
+    "Change film": "Modifica filmato",
+    "Change this film": "Modifica questo filmato",
+    "Go back to the version before": "Torna alla versione precedente",
+    "Your changed film is ready": "Il filmato modificato è pronto",
+    "The film was not changed": "Il filmato non è stato modificato",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "Il filmato è cambiato nel frattempo, quindi non è stato sostituito nulla. Aprilo e usa la cronologia."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -1647,6 +1746,17 @@
     "What should happen to this request?": "Bu istek ne olsun?",
     "You can restore it from the trash, or continue it later from Unfinished requests.": "Çöp kutusundan geri yükleyebilir veya daha sonra Tamamlanmamış istekler bölümünden devam edebilirsiniz.",
     "Keep it for later": "Daha sonrası için sakla",
-    "This is your only project, so it was kept.": "Bu tek projeniz olduğu için saklandı."
+    "This is your only project, so it was kept.": "Bu tek projeniz olduğu için saklandı.",
+    "Your change:": "Değişikliğiniz:",
+    "The new version is saved. Keep it, or go back to the version before this change.": "Yeni sürüm kaydedildi. Bunu koruyun veya bu değişiklikten önceki sürüme dönün.",
+    "The film is back to the version before this change.": "Film bu değişiklikten önceki sürüme döndü.",
+    "What should change?": "Ne değişsin?",
+    "For example: make the title larger and hold the logo longer": "Örneğin: başlığı büyüt ve logoyu daha uzun göster",
+    "Change film": "Filmi değiştir",
+    "Change this film": "Bu filmi değiştir",
+    "Go back to the version before": "Önceki sürüme dön",
+    "Your changed film is ready": "Değiştirilen filminiz hazır",
+    "The film was not changed": "Film değiştirilmedi",
+    "The film was changed since then, so nothing was replaced. Open it and use its history.": "Film o zamandan beri değişti, bu yüzden hiçbir şey değiştirilmedi. Filmi açın ve geçmişini kullanın."
   }
 }

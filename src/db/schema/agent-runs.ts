@@ -19,6 +19,8 @@ export const agentRuns = pgTable(
     projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
     requestId: varchar('request_id', { length: 64 }).notNull(),
     prompt: text('prompt').notNull(),
+    /** The person's correction to a finished film. Null for a run that made the film. */
+    changeRequest: text('change_request'),
     state: varchar('state', { length: 24 }).$type<AgentRunState>().notNull().default('queued'),
     memoryEnabled: boolean('memory_enabled').notNull().default(false),
     memoryStatus: varchar('memory_status', { length: 16 }).$type<AgentMemoryStatus>().notNull().default('pending'),

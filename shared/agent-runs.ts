@@ -54,6 +54,8 @@ export type AgentRunEventBody =
   | { type: 'cancel_requested' };
 export type AgentRunEvent = AgentRunEventBody & { seq: number; at: string };
 
+export const MAX_CHANGE_LENGTH = 2_000;
+
 /** What is sent to the agent for one turn. */
 export type AgentInputItem = { type: 'text'; text: string } | { type: 'image'; url: string };
 
@@ -63,6 +65,10 @@ export interface AgentRunView {
   /** The approved brief it was built from. Null only for runs older than briefs. */
   briefRevision: number | null;
   prompt: string;
+  /** The person's correction, when this run changed a finished film. Null when it made the film. */
+  change: string | null;
+  /** The version this run started from, so the person can go back to it. */
+  baseVersionId: string;
   state: AgentRunState;
   memory: AgentMemoryStatus;
   error: AgentRunError | null;

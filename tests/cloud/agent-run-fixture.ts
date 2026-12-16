@@ -60,7 +60,7 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
 }
 
 /** In-memory counterpart of the PostgreSQL brief store; the real one is covered by brief-store.test.ts. */
-export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = () => false) {
+export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = () => false, hasFilm: (projectId: string) => boolean = () => true) {
   const drafts = new Map<string, BriefRow>();
   const versions: BriefVersionRow[] = [];
   const checks: BriefAnalysisRow[] = [];
@@ -81,6 +81,7 @@ export function memoryBriefStore(hasActiveRun: (projectId: string) => boolean = 
     approved: async (key, revision) => structuredClone(versions.filter(mine(key)).filter(row => revision === undefined || row.revision === revision)
       .sort((a, b) => b.revision - a.revision)[0] ?? null),
     hasActiveRun: async key => hasActiveRun(key.projectId),
+    hasFilm: async key => hasFilm(key.projectId),
     // Trash and finished films need the real tables; brief-store.test.ts covers them.
     open: async (workspaceId, limit, projectId) => [...drafts.values()].filter(row => row.workspaceId === workspaceId && (projectId === undefined || row.projectId === projectId) && !hasActiveRun(row.projectId))
       .slice(0, limit).map(row => ({ projectId: row.projectId, title: row.draft.prompt, updatedAt: new Date(0) })),
@@ -142,6 +143,9 @@ async function save(html, { ask: prompt = true, summary = 'Add the title', reque
 const film = text => '<!doctype html><html><head><script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script></head><body><div id="root" data-composition-id="main" data-start="0" data-duration="5" data-width="1920" data-height="1080"><h1 id="title" class="clip" data-start="0" data-duration="5" data-track-index="0">' + text + '</h1></div><script>window.__timelines = window.__timelines || {}; const tl = gsap.timeline({ paused: true }); tl.to("#title", { x: 100, duration: 5 }, 0); window.__timelines["main"] = tl;</script></body></html>';
 const turns = {
   async save() { await save(film('HELLO')); item('completed', { type: 'agentMessage', id: 'm', text: 'Made a film.' }); finish('completed'); },
+  async 'save-change'() { await save(film('CHANGED')); finish('completed'); },
+  async 'save-change-then-fail'() { await save(film('CHANGED')); finish('failed', { codexErrorInfo: 'usageLimitExceeded' }); },
+  async 'save-change-then-wait'() { await save(film('CHANGED')); },
   async 'save-then-wait'() { await save(film('HELLO')); },
   async 'save-then-crash'() { await save(film('HELLO')); process.exit(9); },
   async 'save-then-fail'() { await save(film('HELLO')); finish('failed', { codexErrorInfo: 'usageLimitExceeded', message: 'private detail' }); },
@@ -214,7 +218,9 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
   const origin = `http://127.0.0.1:${port}`;
   let client!: ApiTestPgClient;
   const store = memoryRunStore(() => client);
-  const briefStore = memoryBriefStore(projectId => [...store.rows.values()].some(row => row.projectId === projectId && isActiveAgentRun(row.state)));
+  const briefStore = memoryBriefStore(projectId => [...store.rows.values()].some(row => row.projectId === projectId && isActiveAgentRun(row.state)),
+    // A film is there once a version was saved that differs from the first one.
+    projectId => client.rows('project_versions').some(row => row.project_id === projectId && Number(row.version_number) > 1));
   const makeRunner = () => new CodexRunner({ executable, killGraceMs: 250, env: { ...process.env, ...options.env } });
   const fixture = createApiFixture({
     config: { AUTH_MODE: 'dev', AGENT_BRIDGE: 'codex', PORT: String(port), APP_PUBLIC_ORIGIN: origin,
@@ -278,8 +284,10 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
     const { approval } = await eventOf(id, 'approval_requested');
     return api('POST', `/motion-api/agent-runs/${id}/approvals/${approval.id}`, { decision });
   };
+  /** What the next run does. */
+  const useScenario = (next: string) => writeFile(executable, fakeCodex(next, recordFile));
   const readRecord = async () => JSON.parse(await readFile(recordFile, 'utf8')) as FakeRecord;
   const project = async (id: string) => (await api('GET', `/motion-api/projects/${id}`)).body as unknown as { revision: string; currentVersionId: string };
   const file = async (id: string) => (await fetch(`${origin}/api/projects/${id}/files/index.html`)).text();
-  return { ...fixture, origin, store, briefStore, newProject, approveBrief, startBody, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
+  return { ...fixture, origin, useScenario, store, briefStore, newProject, approveBrief, startBody, runs, makeRunner, api, start, waitFor, eventOf, settled, decide, readRecord, project, file };
 }

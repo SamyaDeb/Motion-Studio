@@ -6,6 +6,12 @@ import {
 import { motionApi } from './useWorkspace';
 
 const BASE = '/agent-runs';
+/** The run on screen, so a finished film can still be changed after a reload. */
+const OPEN_RUN = 'om-agent-run';
+const remember = (id: string | null) => {
+  try { if (id) localStorage.setItem(OPEN_RUN, id); else localStorage.removeItem(OPEN_RUN); } catch { /* Only this page knows, then. */ }
+};
+const remembered = () => { try { return localStorage.getItem(OPEN_RUN); } catch { return null; } };
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** Everything on screen comes from events the server recorded. Nothing is estimated or animated ahead of them. */
@@ -75,15 +81,16 @@ export function useAgentRun() {
     dispatch({ type: 'open', run: next });
     setConnected(true);
     setRun(next);
+    remember(next.id);
   }, []);
 
   useEffect(() => {
     let current = true;
     void refresh();
-    // Come back to a run that is still going after a reload.
+    // Come back after a reload to a run that is still going, or else to the finished one that was on screen.
     void motionApi<{ runs: AgentRunView[] }>(BASE).then(({ runs }) => {
-      const active = runs.find(item => isActiveAgentRun(item.state));
-      if (current && active) open(active);
+      const found = runs.find(item => isActiveAgentRun(item.state)) ?? runs.find(item => item.id === remembered());
+      if (current && found) open(found);
     }).catch(() => {});
     return () => { current = false; };
   }, [open, refresh]);
@@ -99,12 +106,17 @@ export function useAgentRun() {
       const event = JSON.parse((message as MessageEvent<string>).data) as AgentRunEvent;
       setConnected(true);
       dispatch({ type: 'event', runId, event });
-      if (event.type === 'state' && !isActiveAgentRun(event.state)) stream.close();
+      if (event.type === 'state' && !isActiveAgentRun(event.state)) {
+        stream.close();
+        // The result, such as the version it saved, is in the run itself.
+        void motionApi<AgentRunView>(`${BASE}/${encodeURIComponent(runId)}`)
+          .then(latest => setRun(shown => shown?.id === latest.id ? latest : shown)).catch(() => {});
+      }
     });
     return () => stream.close();
   }, [runId]);
 
-  const start = useCallback(async (input: { projectId: string; briefRevision: number; memory: boolean }) => {
+  const start = useCallback(async (input: { projectId: string; briefRevision: number; memory: boolean; change?: string }) => {
     // Repeating a request that may have been received must not start a second run.
     const key = JSON.stringify(input);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
@@ -119,7 +131,7 @@ export function useAgentRun() {
   const decide = useCallback(async (approvalId: string, decision: 'allow' | 'deny') => {
     if (runId) await motionApi(`${BASE}/${runId}/approvals/${approvalId}`, json({ decision }));
   }, [runId]);
-  const close = useCallback(() => { setRun(null); dispatch({ type: 'close' }); }, []);
+  const close = useCallback(() => { setRun(null); remember(null); dispatch({ type: 'close' }); }, []);
 
   return { status, statusFailed, refresh, run, progress, connected, start, cancel, decide, close };
 }

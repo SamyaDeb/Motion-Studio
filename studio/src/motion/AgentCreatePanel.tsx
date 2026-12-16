@@ -2,9 +2,9 @@ import { Button } from 'open-design-ui/button';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
   isActiveAgentRun, type AgentActivity, type AgentBridgeStatus, type AgentMemoryStatus,
-  type AgentRunError, type AgentRunRollback, type AgentRunState,
+  type AgentRunError, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs';
-import { BRIEF_LIMITS, claudeCodeBrief, type ApprovedBrief, type BriefProblem } from '../../../shared/creative-brief';
+import { BRIEF_LIMITS, claudeCodeBrief, type ApprovedBrief, type BriefProblem, type BriefView } from '../../../shared/creative-brief';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
@@ -12,10 +12,10 @@ import { RemixIcon } from '../icons/RemixIcons';
 import { copyTextToClipboard } from '../utils/clipboard';
 import { useAgentRun, type AgentRunProgress } from './agentRuns';
 import { isBlocked, needsFontRights, ReviewBrief, Sources } from './BriefComposer';
+import { FinishedFilm, OpenFilm } from './FinishedFilm';
 import { Toggle } from './settingsPrimitives';
 import { useBrief, type BriefController } from './useBrief';
 import { motionApi } from './useWorkspace';
-import { projectHref } from './workspaceRouting';
 import './agentCreatePanel.css';
 
 const PROBLEMS: Record<NonNullable<AgentBridgeStatus['problem']>, string> = {
@@ -58,14 +58,10 @@ const MEMORY: Record<AgentMemoryStatus, string | null> = {
   used: 'Your saved preferences were used.',
 };
 
-function OpenFilm({ projectId }: { projectId: string }) {
-  const { t } = useI18n();
-  return <a className="om-button" data-primary href={projectHref(projectId)}>{t('Open film')}<RemixIcon name="arrow-right-line" size={16} /></a>;
-}
-
-function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }: {
-  progress: AgentRunProgress; projectId: string; connected: boolean;
-  onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>; onClose: () => void;
+function RunView({ progress, run, connected, starting, onCancel, onDecide, onChange, onFail, onClose }: {
+  progress: AgentRunProgress; run: AgentRunView; connected: boolean; starting: boolean;
+  onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>;
+  onChange: (change: string) => Promise<void>; onFail: (error: unknown) => void; onClose: () => void;
 }) {
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
@@ -78,7 +74,7 @@ function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }
   const memory = MEMORY[progress.memory];
   return <>
     <div className="om-agent-state" role="status" aria-live="polite">
-      <h3 className="om-subtitle">{t(progress.cancelling ? 'Cancelling…' : STATES[state])}</h3>
+      <h3 className="om-subtitle">{t(progress.cancelling ? 'Cancelling…' : run.change && state === 'succeeded' ? 'Your changed film is ready' : run.change && state === 'failed' ? 'The film was not changed' : STATES[state])}</h3>
       {active && !connected && <p className="om-muted">{t('Connection lost. Reconnecting…')}</p>}
       {error && <p>{t(error)}</p>}
       {rollback && <p className="om-muted">{t(rollback)}</p>}
@@ -104,14 +100,13 @@ function RunView({ progress, projectId, connected, onCancel, onDecide, onClose }
         </ol>}
     {progress.message && <blockquote className="om-agent-message">{progress.message}</blockquote>}
     {memory && <p className="om-muted">{t(memory)}</p>}
-    <div className="om-agent-actions">
-      {active
-        ? <Button type="button" variant="ghost" className="om-button h-auto" disabled={progress.cancelling} onClick={() => act(onCancel)}>{t('Cancel')}</Button>
-        : <>
-            {state === 'succeeded' && <OpenFilm projectId={projectId} />}
-            <Button type="button" variant="ghost" className="om-button h-auto" onClick={onClose}>{t(state === 'succeeded' ? 'Make another film' : 'Back to your request')}</Button>
-          </>}
-    </div>
+    {!active && (state === 'succeeded' || run.change !== null)
+      ? <FinishedFilm key={run.id} run={{ ...run, state }} busy={starting} onChange={onChange} onFail={onFail} onClose={onClose} />
+      : <div className="om-agent-actions">
+          {active
+            ? <Button type="button" variant="ghost" className="om-button h-auto" disabled={progress.cancelling} onClick={() => act(onCancel)}>{t('Cancel')}</Button>
+            : <Button type="button" variant="ghost" className="om-button h-auto" onClick={onClose}>{t('Back to your request')}</Button>}
+        </div>}
   </>;
 }
 
@@ -225,8 +220,14 @@ export function AgentCreatePanel() {
 
   let body;
   if (run && progress) {
-    body = <RunView progress={progress} projectId={run.projectId} connected={connected}
-      onClose={() => { if (progress.state === 'succeeded') { brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); }}
+    body = <RunView progress={progress} run={run} connected={connected} starting={busy}
+      onChange={change => submit(async () => {
+        // The film follows the brief that was approved last, whatever has been typed since.
+        const { approved } = await motionApi<BriefView>(`/projects/${encodeURIComponent(run.projectId)}/brief`);
+        await start({ projectId: run.projectId, briefRevision: approved!.revision, memory, change });
+      }, 'Could not start Codex. Try again.')}
+      onFail={error => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film was changed since then, so nothing was replaced. Open it and use its history.' : 'That did not work. Try again.')}
+      onClose={() => { if (progress.state === 'succeeded' || run.change !== null) { if (brief.projectId === run.projectId) brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); }}
       onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} />;
   } else if (external) {
     body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}

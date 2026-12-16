@@ -13,7 +13,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', state: 'queued', memory: 'pending',
+const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, baseVersionId: 'v1', state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
 const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
@@ -31,7 +31,7 @@ class FakeEventSource {
 }
 
 let root: Root, host: HTMLDivElement, seq: number;
-let status: AgentBridgeStatus, recent: AgentRunView[], version: string;
+let status: AgentBridgeStatus, recent: AgentRunView[], version: string, latest: AgentRunView;
 let requests: { url: string; method: string; body: Record<string, unknown> | null }[];
 let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
@@ -60,7 +60,7 @@ const website = (status: BriefAnalysisView['status'], inputId: string, extra: Pa
 beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
-  seq = 0; status = ready; recent = []; requests = []; failNext = null; unfinished = []; version = 'v1';
+  seq = 0; status = ready; recent = []; requests = []; failNext = null; unfinished = []; version = 'v1'; latest = run;
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET';
@@ -82,9 +82,11 @@ beforeEach(() => {
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
     if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
-    if (input.endsWith('/agent-runs')) return method === 'POST' ? reply(run, 202) : reply({ runs: recent });
+    if (input.endsWith('/agent-runs')) return method === 'POST' ? reply({ ...run, id: `run-${starts().length}`, change: requests.at(-1)!.body!.change ?? null }, 202) : reply({ runs: recent });
+    if (input.includes('/agent-runs/run-') && method === 'GET') return reply(latest);
+    if (input.includes('/versions/v1/restore')) return reply({ ok: true });
     if (input.endsWith('/projects')) return reply({ projectId: 'project-2', versionId: 'v1' });
-    if (input.includes('/projects/project-2')) return reply({ currentVersionId: version });
+    if (input.includes('/projects/project-2')) return reply({ currentVersionId: version, revision: 'r' });
     return reply({ ok: true });
   }));
   host = document.createElement('div');
@@ -185,6 +187,60 @@ describe('AgentCreatePanel', () => {
     await click('Create film');
     expect(starts().map(item => item.body!.projectId)).toEqual(['project-2', 'project-2']);
     expect(requests.filter(item => item.url.endsWith('/projects'))).toHaveLength(1);
+  });
+
+  it('changes a finished film, also after a reload, and can go back', async () => {
+    const film: AgentRunView = { ...run, projectId: 'project-2', state: 'succeeded', resultVersionId: 'v2' };
+    server = { ...server, revision: 4, draft: emptyBrief('Edited later, not approved'), approved: { revision: 3, approvedAt: '', brief: emptyBrief('A film') } };
+    recent = [film]; latest = film;
+    await mount();
+    expect(host.textContent).not.toContain('Your film is ready'); // Nobody had this run open.
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    localStorage.setItem('om-agent-run', 'run-1');
+    await mount();
+    expect(host.textContent).toContain('Your film is ready');
+    expect(button('Go back to the version before')).toBeUndefined();
+    await click('Change this film');
+    expect(button('Change film')!.disabled).toBe(true);
+    await type('  No bouncy text  ', labelled('What should change?'));
+    failNext = { status: 502, code: 'STORAGE_ERROR', on: '/agent-runs' };
+    await click('Change film');
+    expect(labelled<HTMLTextAreaElement>('What should change?').value).toContain('No bouncy text');
+    await click('Change film');
+    expect(starts().map(item => item.body)).toEqual([1, 2].map(() => ({ requestId: starts()[0].body!.requestId, projectId: 'project-2', briefRevision: 3, memory: false, change: 'No bouncy text' })));
+
+    version = 'v3';
+    latest = { ...film, id: 'run-2', change: 'No bouncy text', baseVersionId: 'v1', resultVersionId: 'v3' };
+    await emit({ type: 'state', state: 'running' }, { type: 'state', state: 'succeeded' });
+    await act(settle);
+    expect(host.textContent).toContain('Your changed film is ready');
+    failNext = { status: 409, code: 'VERSION_CONFLICT', on: '/restore' };
+    await click('Go back to the version before');
+    expect(document.body.textContent).toContain('so nothing was replaced');
+    await click('Go back to the version before');
+    expect(requests.filter(item => item.url.endsWith('/projects/project-2/versions/v1/restore')).at(-1)!.body).toEqual({ expectedRevision: 'r', expectedVersionId: 'v3', requestId: 'agent-back-run-2' });
+    expect(host.textContent).toContain('The film is back to the version before this change.');
+    await click('Make another film');
+    expect(localStorage.getItem('om-agent-run')).toBeNull();
+  });
+
+  it('keeps a failed change ready to try again and never offers to undo newer work', async () => {
+    const failed: AgentRunView = { ...run, projectId: 'project-2', change: 'Make it blue', state: 'failed', error: 'USAGE_LIMIT', rollback: 'restored' };
+    localStorage.setItem('om-agent-run', 'run-1');
+    recent = [failed]; latest = failed;
+    await mount();
+    expect(host.textContent).toContain('The film was not changed');
+    expect(host.textContent).toContain('back to how it was before');
+    await click('Change this film');
+    expect(labelled<HTMLTextAreaElement>('What should change?').value).toBe('Make it blue');
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    recent = [latest = { ...failed, state: 'succeeded', error: null, rollback: null, resultVersionId: 'v2' }];
+    version = 'v9';
+    await mount();
+    expect(host.textContent).toContain('Your changed film is ready');
+    expect(button('Go back to the version before')).toBeUndefined();
   });
 
   it('returns to an active run after a reload and reports a lost connection', async () => {

@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import {
   isActiveAgentRun,
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
-  type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
+  MAX_CHANGE_LENGTH, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView,
 } from '../../../shared/agent-runs.ts';
-import type { ApprovedBrief } from '../../../shared/creative-brief.ts';
+import { isPlainText, type ApprovedBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
@@ -27,9 +27,12 @@ export interface AgentRunProjects {
 
 /** The approved brief is the only source of what a run is asked to make. */
 export interface AgentRunBriefs {
-  /** Throws unless `revision` is approved and still the newest edit. Puts its files in the project. */
-  forRun(auth: AuthContext, projectId: string, revision: number): Promise<ApprovedBrief>;
-  agentInput(auth: AuthContext, projectId: string, revision: number): Promise<AgentInputItem[]>;
+  /**
+   * Throws unless `revision` is approved and still the newest edit. Puts its files in the project.
+   * A change to a finished film uses the newest approved brief as it is, whatever the draft says now.
+   */
+  forRun(auth: AuthContext, projectId: string, revision: number, options?: { change: boolean }): Promise<ApprovedBrief>;
+  agentInput(auth: AuthContext, projectId: string, revision: number, run?: RunRequest): Promise<AgentInputItem[]>;
 }
 
 export interface AgentRunServiceDeps {
@@ -77,24 +80,32 @@ function invalid(message: string): CloudError {
 
 function view(row: AgentRunRow): AgentRunView {
   return {
-    id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt, state: row.state, memory: row.memoryStatus,
+    id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
+    change: row.changeRequest, baseVersionId: row.baseVersionId, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
 }
 
-export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number; memory: boolean }
+export interface StartAgentRunInput { requestId: string; projectId: string; briefRevision: number; memory: boolean; change: string | null }
+
+function parseChange(change: unknown): string | null {
+  if (change === undefined || change === null) return null;
+  const text = typeof change === 'string' ? change.replace(/\r\n?/g, '\n').trim() : '';
+  if (!text || text.length > MAX_CHANGE_LENGTH || !isPlainText(text)) throw invalid(`change must be 1 to ${MAX_CHANGE_LENGTH} characters of plain text.`);
+  return text;
+}
 
 export function parseStartAgentRun(body: unknown): StartAgentRunInput {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
-  const { requestId, projectId, briefRevision, memory, ...extra } = body as Record<string, unknown>;
+  const { requestId, projectId, briefRevision, memory, change, ...extra } = body as Record<string, unknown>;
   // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
   if (!isUuid(requestId)) throw invalid('requestId must be a UUID.');
   if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
   if (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
-  return { requestId: requestId.toLowerCase(), projectId, briefRevision: briefRevision as number, memory: memory === true };
+  return { requestId: requestId.toLowerCase(), projectId, briefRevision: briefRevision as number, memory: memory === true, change: parseChange(change) };
 }
 
 /**
@@ -163,7 +174,7 @@ export class AgentRunService {
     const existing = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
     if (existing) {
       this.owned(existing, auth);
-      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision) {
+      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision || existing.changeRequest !== input.change) {
         throw new CloudError('REQUEST_ID_CONFLICT', 'This requestId was used for a different run.', { status: 409, applied: false });
       }
       return view(existing);
@@ -172,12 +183,12 @@ export class AgentRunService {
     if (problem) throw new CloudError('AGENT_UNAVAILABLE', 'Codex is not ready.', { status: 503, applied: false, details: { problem } });
     if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
     if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
-    const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision);
+    const { brief } = await this.deps.briefs.forRun(auth, input.projectId, input.briefRevision, { change: input.change !== null });
     // Read after the brief's files are in place, so undoing a run keeps them.
     const base = await this.deps.projects.current(auth, input.projectId);
     const row = await this.deps.store.create({
       workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
-      briefRevision: input.briefRevision, prompt: brief.prompt, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
+      briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, memoryEnabled: input.memory, baseVersionId: base.versionId, baseRevision: base.revision,
     });
     if (!row) {
       // Either a concurrent duplicate of this request, or the project is already being changed.
@@ -364,7 +375,7 @@ export class AgentRunService {
 
   private async recall(run: LiveRun): Promise<string | undefined> {
     const recalled = run.row.memoryEnabled
-      ? await this.deps.memory.briefing({ userId: run.row.userId, cue: run.row.prompt })
+      ? await this.deps.memory.briefing({ userId: run.row.userId, cue: run.row.changeRequest ?? run.row.prompt })
       : { status: 'off' as const };
     await this.deps.store.setMemory(run.row.id, recalled.status);
     this.emit(run, { type: 'memory', status: recalled.status });
@@ -377,14 +388,14 @@ export class AgentRunService {
     try {
       await this.move(run, 'running');
       const recalled = await this.recall(run);
-      const input = [...await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!), ...recalledInput(recalled)];
+      const input = [...await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision!, { change: row.changeRequest }), ...recalledInput(recalled)];
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
         runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
       });
       outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
         runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
-        instructions: runInstructions(row.projectId), input,
+        instructions: runInstructions(row.projectId, row.changeRequest !== null), input,
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),

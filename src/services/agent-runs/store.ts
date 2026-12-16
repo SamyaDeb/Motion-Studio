@@ -18,6 +18,7 @@ export interface NewAgentRun {
   readonly requestId: string;
   readonly prompt: string;
   readonly briefRevision: number;
+  readonly changeRequest: string | null;
   readonly memoryEnabled: boolean;
   readonly baseVersionId: string;
   readonly baseRevision: string;

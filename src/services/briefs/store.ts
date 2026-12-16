@@ -20,6 +20,8 @@ export interface BriefStore {
   approve(key: ProjectKey, revision: number, brief: CreativeBrief, userId: string): Promise<boolean>;
   approved(key: ProjectKey, revision?: number): Promise<BriefVersionRow | null>;
   hasActiveRun(key: ProjectKey): Promise<boolean>;
+  /** True once the film differs from the empty one a new project starts with. */
+  hasFilm(key: ProjectKey): Promise<boolean>;
   /** Newest first: saved briefs in projects that are not in the trash, have no film yet and no run in progress. */
   open(workspaceId: string, limit: number, projectId?: string): Promise<{ projectId: string; title: string; updatedAt: Date }[]>;
   analyses(key: ProjectKey): Promise<BriefAnalysisRow[]>;
@@ -63,6 +65,14 @@ export function createBriefStore(db: Database): BriefStore {
       const rows = await db.select({ id: agentRuns.id }).from(agentRuns).where(and(eq(agentRuns.projectId, key.projectId),
         eq(agentRuns.workspaceId, key.workspaceId), inArray(agentRuns.state, [...ACTIVE_AGENT_RUN_STATES]))).limit(1);
       return rows.length > 0;
+    },
+    async hasFilm(key) {
+      const [row] = await db.select({ sha256: projectFiles.sha256 }).from(projectFiles)
+        .where(and(eq(projectFiles.projectId, key.projectId), eq(projectFiles.workspaceId, key.workspaceId), eq(projectFiles.path, 'index.html'))).limit(1);
+      const [first] = await db.select({ sha256: projectVersionFiles.sha256 }).from(projectVersions)
+        .innerJoin(projectVersionFiles, and(eq(projectVersionFiles.versionId, projectVersions.id), eq(projectVersionFiles.path, 'index.html')))
+        .where(and(eq(projectVersions.projectId, key.projectId), eq(projectVersions.workspaceId, key.workspaceId), eq(projectVersions.versionNumber, 1))).limit(1);
+      return Boolean(row) && row.sha256 !== first?.sha256;
     },
     open(workspaceId, limit, projectId) {
       const activeRun = db.select({ one: sql`1` }).from(agentRuns)

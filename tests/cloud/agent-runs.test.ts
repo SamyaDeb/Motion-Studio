@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
-import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent } from '../../shared/agent-runs.ts';
+import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
+import { emptyBrief } from '../../shared/creative-brief.ts';
 import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
 import { scopeAgentRunCall } from '../../src/mcp/agent-run-scope.ts';
 import { describeSave, plainText } from '../../src/services/agent-runs/codex-runner.ts';
@@ -169,6 +170,81 @@ describe('Agent runs — outcomes', () => {
   });
 });
 
+describe('Agent runs — changing a finished film', () => {
+  /** Film 1, made and kept. The fake then plays `scenario` for the change. */
+  const finished = async (t: Parameters<typeof agentFixture>[0], scenario: string) => {
+    const f = await agentFixture(t, 'save');
+    const first = await f.start({ prompt: 'A red title film' });
+    await f.decide(first.id, 'allow');
+    const made = await f.settled(first.id);
+    await f.useScenario(scenario);
+    const change = (text: unknown, extra: Record<string, unknown> = {}) => f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), projectId: first.projectId, briefRevision: 1, change: text, ...extra });
+    return { f, first, made, change };
+  };
+
+  it('sends the correction as the current request, on top of the brief that was approved', async t => {
+    const { f, first, made, change } = await finished(t, 'save-change');
+    // An edit that was never approved must not reach the change.
+    await f.api('PUT', `/motion-api/projects/${first.projectId}/brief`, { baseRevision: 1, brief: emptyBrief('UNAPPROVED DRAFT') });
+    const started = await change('  No bouncy text.\r\nHold the logo.  ');
+    assert.equal(started.status, 202, JSON.stringify(started.body));
+    const run = started.body as unknown as AgentRunView;
+    assert.deepEqual([run.change, run.prompt, run.baseVersionId], ['No bouncy text.\nHold the logo.', 'A red title film', made.resultVersionId]);
+    await f.decide(run.id, 'allow');
+    const row = await f.settled(run.id);
+    assert.equal(row.state, 'succeeded', JSON.stringify([row.errorCode, (await f.readRecord()).error]));
+    assert.match(await f.file(run.projectId), /CHANGED/);
+    const { input, thread } = await f.readRecord();
+    assert.equal(input![0].text, 'No bouncy text.\nHold the logo.');
+    assert.match(input![1].text, /^<first_request note="[^"]*The request above wins\.">\n"A red title film"/);
+    assert.doesNotMatch(JSON.stringify(input), /UNAPPROVED/);
+    assert.match(String(thread!.developerInstructions), /Change only what the request asks for/);
+    assert.ok(!String(thread!.developerInstructions).includes('bouncy'));
+    // The same view comes back after a reload.
+    const { runs } = (await f.api('GET', '/motion-api/agent-runs')).body as unknown as { runs: AgentRunView[] };
+    assert.deepEqual([runs[0].id, runs[0].change, runs[0].resultVersionId], [run.id, run.change, row.resultVersionId]);
+
+    // Going back uses the existing history and refuses once the film has moved on.
+    const restore = (body: object) => f.api('POST', `/motion-api/projects/${run.projectId}/versions/${run.baseVersionId}/restore`, body);
+    const head = await f.project(run.projectId);
+    assert.equal((await restore({ expectedRevision: made.baseRevision, expectedVersionId: made.baseVersionId })).status, 409);
+    assert.equal((await restore({ expectedRevision: head.revision, expectedVersionId: row.resultVersionId })).status, 200);
+    assert.match(await f.file(run.projectId), /HELLO/);
+  });
+
+  it('puts back the version before the change, not the empty film, when the change does not finish', async t => {
+    for (const [scenario, answer, state] of [['save-change-then-fail', 'allow', 'failed'], ['save-change', 'deny', 'failed'], ['save-change-then-wait', 'allow', 'cancelled']] as const) {
+      const { f, first, made, change } = await finished(t, scenario);
+      const { id } = (await change('Make it blue')).body as unknown as AgentRunView;
+      await f.decide(id, answer);
+      if (state === 'cancelled') {
+        await f.waitFor('the save', async () => (await f.project(first.projectId)).currentVersionId !== made.resultVersionId);
+        await f.api('POST', `/motion-api/agent-runs/${id}/cancel`);
+      }
+      const row = await f.settled(id);
+      assert.deepEqual([row.state, row.rollback], [state, answer === 'deny' ? 'not_needed' : 'restored'], scenario);
+      assert.match(await f.file(first.projectId), /HELLO/, scenario);
+      assert.equal((await change('Make it green')).status, 202, 'the film can be changed again');
+    }
+  });
+
+  it('refuses a change that is empty, too long, hidden, on an unfinished project or from anywhere but the page', async t => {
+    const { f, first, change } = await finished(t, 'save-change');
+    for (const bad of ['', '  ', 7, ['x'], {}, 'x'.repeat(2_001), 'a\u0000b', '\u001b[2J']) assert.equal((await change(bad)).status, 400, JSON.stringify(bad).slice(0, 30));
+    for (const extra of [{ instructions: 'x' }, { baseVersionId: randomUUID() }, { decisions: ['x'] }]) assert.equal((await change('Blue', extra)).status, 400);
+    assert.equal((await change('Blue', { briefRevision: 9 })).body.code, 'BRIEF_NOT_APPROVED');
+    const { projectId } = await f.newProject();
+    await f.approveBrief(projectId);
+    assert.equal((await change('Blue', { projectId })).status, 409);
+    const token = { Authorization: `Bearer ${f.config.DEV_PAT}` };
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', { requestId: randomUUID(), projectId: first.projectId, briefRevision: 1, change: 'Blue' }, token)).status, 403);
+    const requestId = randomUUID();
+    assert.equal((await change('Blue', { requestId })).status, 202);
+    assert.equal((await change('Red', { requestId })).status, 409, 'one request ID means one correction');
+    assert.equal([...f.store.rows.values()].filter(row => row.changeRequest).length, 1);
+  });
+});
+
 describe('Agent runs — restart', () => {
   it('marks an unfinished run interrupted, undoes its work and accepts a new one', async t => {
     const f = await agentFixture(t, 'save-then-wait');
@@ -187,7 +263,7 @@ describe('Agent runs — restart', () => {
     assert.equal(refused.status, 503, 'no run may start before recovery');
     const project = (await next.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
     const orphan = (await next.store.create({ workspaceId: next.config.DEV_WORKSPACE_ID, userId: next.config.DEV_USER_ID, projectId: project.projectId,
-      requestId: randomUUID(), prompt: 'x', briefRevision: 1, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+      requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
     await next.store.transition(orphan.id, 'queued', 'running');
     await next.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
     const auth = { workspaceId: orphan.workspaceId, userId: orphan.userId, role: 'owner', scopes: ['projects:read', 'projects:write'], authMode: 'dev', authMethod: 'dev_bypass' } as const;
@@ -206,7 +282,7 @@ describe('Agent runs — restart', () => {
       const f = await agentFixture(t, 'wait', { open: false });
       const project = (await f.api('POST', '/motion-api/projects', { title: 'Crashed' })).body as unknown as { projectId: string; versionId: string; revision: string };
       const orphan = (await f.store.create({ workspaceId: f.config.DEV_WORKSPACE_ID, userId: f.config.DEV_USER_ID, projectId: project.projectId,
-        requestId: randomUUID(), prompt: 'x', briefRevision: 1, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
+        requestId: randomUUID(), prompt: 'x', briefRevision: 1, changeRequest: null, memoryEnabled: false, baseVersionId: project.versionId, baseRevision: project.revision }))!;
       await f.store.transition(orphan.id, 'queued', 'running');
       await f.store.appendEvent(orphan.id, { type: 'state', state: 'running', seq: 1, at: new Date().toISOString() });
       const res = await fetch(`${f.origin}/motion-api/agent-runs/${orphan.id}/events`, { signal: AbortSignal.timeout(5_000) });
