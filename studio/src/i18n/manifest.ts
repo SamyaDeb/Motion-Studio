@@ -74,6 +74,7 @@ export const I18N_EXTENSION_SOURCES: readonly I18nExtensionSource[] = [
   { kind: 'multi-locale-json', path: 'studio/src/i18n/cutover-ui.json' },
   { kind: 'multi-locale-json', path: 'studio/src/i18n/entitlement-ui.json' },
   { kind: 'multi-locale-json', path: 'studio/src/i18n/scenario-ui.json' },
+  { kind: 'multi-locale-json', path: 'studio/src/i18n/agent-create-ui.json' },
   { kind: 'multi-locale-json', path: 'shared/scenario-media-titles.json' },
 ];
 

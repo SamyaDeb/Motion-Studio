@@ -1,0 +1,13 @@
+/* Layout only. Colors, type and controls come from the shared design system. */
+.om-agent-create { min-height: 320px; padding: var(--motion-space-24); }
+.om-agent-create > *, .om-agent-form > * { width: 100%; }
+.om-agent-create p, .om-agent-create ul, .om-agent-create ol, .om-agent-create blockquote { margin: 0; }
+.om-agent-form { display: grid; gap: var(--motion-space-12); }
+.om-agent-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--motion-space-8); min-height: var(--motion-control); }
+.om-agent-state { display: grid; gap: var(--motion-space-4); align-content: start; min-height: 48px; }
+.om-agent-actions { display: flex; flex-wrap: wrap; gap: var(--motion-space-8); }
+.om-agent-steps { display: grid; gap: var(--motion-space-4); padding-inline-start: var(--motion-space-20); color: var(--motion-muted); }
+.om-agent-steps [aria-current='step'] { color: var(--motion-strong); }
+.om-agent-approval { width: 100%; background: var(--motion-panel); }
+.om-agent-files { padding-inline-start: var(--motion-space-20); overflow-wrap: anywhere; }
+.om-agent-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow: auto; }

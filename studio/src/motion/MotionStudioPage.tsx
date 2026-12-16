@@ -4,6 +4,7 @@ import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
 import { MotionTemplateShelf } from './MotionTemplateShelf';
 import { reportCreativeClick } from './exploreTracking';
+import { AgentCreatePanel } from './AgentCreatePanel';
 import { BackToExploreButton } from './BackToExploreButton';
 import { motionStudioCover } from './skillCatalog';
 import { StudioLandingHero } from './StudioLandingHero';
@@ -39,6 +40,7 @@ export function MotionStudioPage({ active, editorDisabled, onOpenEditor, onBackT
         {t('Start workflow')}<RemixIcon name="arrow-right-line" size={16} />
       </Button>}
     </StudioLandingHero>
+    {isMotionStudioProfile() && <AgentCreatePanel />}
     <MotionTemplateShelf key={locale} root={root} active={active} />
   </div></main>;
 }
