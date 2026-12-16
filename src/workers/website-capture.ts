@@ -40,9 +40,9 @@ function readPage(limit: number) {
   return [
     { kind: 'name', text: meta('og:site_name') || clean(document.title.split(/[|–—·]/)[0]) },
     ...texts('h1').slice(0, 1).map(text => ({ kind: 'headline', text })),
-    { kind: 'summary', text: meta('description') || meta('og:description') },
+    { kind: 'summary', text: meta('description') || meta('og:description') || texts('p').find(text => text.length > 40) || '' },
     ...texts('h2, h3').slice(0, limit).map(text => ({ kind: 'detail', text })),
-    ...[...new Set([font('h1'), font('body')])].map(text => ({ kind: 'font', text })),
+    ...[...new Set([font('h1'), font('body')])].filter(name => !/^(?:system-ui|-apple-system|blinkmacsystemfont|(?:ui-)?(?:sans-)?serif|(?:ui-)?monospace)$/i.test(name)).map(text => ({ kind: 'font', text })),
   ];
 }
 
@@ -113,6 +113,7 @@ export async function captureWebsite(raw: string, directory: string, browserPath
     const tab = await browser.newPage();
     const session = await tab.createCDPSession();
     await session.send('Browser.setDownloadBehavior', { behavior: 'deny' });
+    await tab.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]); // The same result on every computer.
     await tab.setJavaScriptEnabled(false);
     await tab.setBypassServiceWorker(true);
     await tab.setViewport({ ...VIEWPORT, deviceScaleFactor: 1 });

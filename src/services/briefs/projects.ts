@@ -13,7 +13,7 @@ import type { AssetLibraryService } from '../asset-library-service.ts';
 import { loadProjectOrThrow } from '../project-files-service.ts';
 import type { BriefProjects } from './service.ts';
 
-const AGENT_IMAGE_EDGE = 1_024;
+const AGENT_IMAGE_EDGE = 768;
 
 export function createBriefProjects(deps: {
   db: Database; storage: StoragePort; assets: AssetLibraryService; importAssets: CloudImportAssetsService;
@@ -47,8 +47,11 @@ export function createBriefProjects(deps: {
     async imageForAgent(auth, assetId, versionId) {
       const { s3Key } = await deps.assets.getAssetVersionMetadata(auth, { assetId, versionId });
       const source = await deps.storage.getObjectBuffer(s3Key, BRIEF_ROLE_RULES.image.maxBytes);
-      const small = await sharp(source).rotate().resize({ width: AGENT_IMAGE_EDGE, height: AGENT_IMAGE_EDGE, fit: 'inside', withoutEnlargement: true }).png().toBuffer();
-      return `data:image/png;base64,${small.toString('base64')}`;
+      const small = sharp(source).rotate().resize({ width: AGENT_IMAGE_EDGE, height: AGENT_IMAGE_EDGE, fit: 'inside', withoutEnlargement: true });
+      // Only a picture with transparency needs PNG. Codex repeats its input back, so the whole turn has to stay small.
+      const { hasAlpha } = await sharp(source).metadata();
+      const bytes = await (hasAlpha ? small.png({ palette: true }) : small.jpeg({ quality: 82 })).toBuffer();
+      return `data:image/${hasAlpha ? 'png' : 'jpeg'};base64,${bytes.toString('base64')}`;
     },
     async analysisImage(workspaceId, projectId, analysisId, name) {
       const objectKey = briefAnalysisKey(workspaceId, projectId, analysisId, name);

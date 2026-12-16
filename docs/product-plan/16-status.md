@@ -8,7 +8,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M1 | PASS | Motion Studio profile on `codex/motion-studio-shell`. T02 and the T01 regression passed. |
 | M2 | T03–T05 PASS. Scope decision open | Both native subscriptions generated and exported real films. Codex app-server proven locally. Claude Code is external handoff only, pending the user's acceptance. See [M2 matrix and runbook](m2-native-agents.md). |
 | M3 | PASS | `codex/motion-m3-agent-bridge`. T06, T16, the preview part of T17 and the off, no-key, empty and unavailable cases of T22 pass. A live browser-started Codex film was opened, played, edited and exported. See the M3 log. |
-| M4 | NOT STARTED | — |
+| M4 | BUILT. Live check of T07 NOT RUN | `codex/motion-m4-creative-brief`. T08 and T09 pass. T07 passes with a scripted model; the live run was stopped by the Codex usage limit. |
 | M5 | NOT STARTED | — |
 | M6 | NOT STARTED | — |
 | M7 | NOT STARTED | — |
@@ -163,6 +163,31 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 - Fixed after the review, with tests that failed first: a page connected before run recovery never received the final state; a completion in the same chunk as the `turn/start` reply was lost until the timeout. `tests/codex-app-server-probe.test.mjs` then passed 20 of 20 runs. A server that could not take the bridge lock now retries every 5 seconds: with two real servers, the second took over after the first was killed.
 - Next: M4. A SIGKILL leaves the run's empty scratch folder in the system temporary directory.
 
+## M4 log — 16 December 2026
+
+- Milestone / date / engineer: M4 one approved creative brief / 16 December 2026 / Claude Code. Branch `codex/motion-m4-creative-brief` from `codex/motion-m3-agent-bridge`. Local commits only.
+- "Scripted" below means the real Codex 0.176.0-alpha.10 binary with a local stand-in for the model. No model looked at those inputs.
+
+| Gate | Result | Evidence |
+|---|---|---|
+| T07 one project with prompt, website, reference video and logo; brief survives a reload | PASS | Real page, API, PostgreSQL, object storage and workers. Website: `https://example.com` through capture, not the manual fallback. One fact corrected, one removed, one typed, two traits chosen; the same facts and revision 4 came back after a reload. |
+| T07 every input reaches the agent | PASS, scripted | Run `c1c2dd06…`, project `7e1983d7…`. The recorded first model request holds the request, the approved brief, the website facts, the logo and all 8 frames with their times. The scripted save used the imported logo file. |
+| T07 a live model sees the inputs | NOT RUN | Live run `48ef0ac1…` ended with `USAGE_LIMIT` three seconds after Codex started. No model output, starting version intact. Live runs stopped there. |
+| T08 capture failures and SSRF | PASS | `tests/cloud/website-capture.test.ts`, 13 tests on local fixtures: address forms, each redirect hop, DNS rebinding, subresources, WebSocket and WebRTC, downloads, size and time limits, cancel, process environment. A control test shows the same trap catches an ordinary browser. In the real page, seven private or malformed addresses were refused before saving; a public name that resolves to loopback and an unknown name failed in the worker. |
+| T09 valid, oversized, mistyped and traversal files | PASS | Real page and worker: a 21 MB image, a video named `.png`, text named `.mp4`, a playlist pointing at `file:///etc/hosts`, a 70 s video and a traversal filename. Each failed input blocked approval until removed. |
+| Stale revision, approval through MCP, hidden instructions, another project's brief | PASS | `tests/cloud/creative-brief.test.ts`. Hidden website instructions are proven to arrive only as quoted data; how a live model reacts was not tested. |
+| Interface | PASS | Real Chrome in light and dark at 1280, 1440 and 1920 px: no overflow, no console errors, Tab order, visible focus, Space and Enter. All 10 non-English locales. Translations were not reviewed by native speakers. |
+| Claude Code handoff from the brief | PASS, tests only | The copied request is built from the approved brief. NOT RUN live. |
+
+- Commands: `node --test tests/cloud/**/*.test.ts` with PostgreSQL (692 passed, 0 failed); `tests/codex-app-server-probe.test.mjs` (21 passed); `tests/mcp-onboarding.test.ts` (21 passed); M3 security tests (57 passed) plus the PostgreSQL run-store test; `npm run test:studio` (11,907 passed); `npm run check`; `npm run design:check`; Studio, backend and cloud typechecks; Studio build; `git diff --check`.
+- Live Codex runs: 4 of the 5 allowed. Three were the repeated M3 gate, one is the T07 attempt above.
+- Website decision: capture ships, off by default behind `WEBSITE_CAPTURE`. Every required control was proven on local fixtures. `gateway/brand-extract.ts` was not enabled; see 04.
+- Plan and code differences: the brief is in PostgreSQL, not a project sidecar file. The `openmotion-recreate` scripts need a shell, so the media worker does the analysis. The plan allowed HTTP websites; only HTTPS is accepted.
+- Found while testing: the remove buttons in the review step submitted the form and started a run (fixed, with a test); a picture uploaded with an `.html` name kept that extension in the project (fixed, with a test).
+- Gaps: fonts, TXT/MD and PDF are not accepted; a draft can be resumed only in the browser that started it; starting over leaves the earlier project in Projects; cuts are estimates and motion between frames is unknown; sites that need JavaScript give little text; Windows was not tested.
+- Evidence: `~/motion-studio-evidence/2026-12-16-m4/`. The test video and logo are original.
+- Next: repeat T07 live when the Codex limit resets, then M5.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -170,6 +195,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | M1 independent shell | Existing routes, Projects dialog, editor, template library, Settings, MCP onboarding, export | Local product profile, Motion Studio identity, focused navigation, About credits and regression evidence | Working tree on `codex/motion-studio-shell`; M1 fixture and export above | Eligibility not checked; M9 gate |
 | M2 native agent proof | Existing MCP, project and version services, production Skills, renderer, user-installed Codex and Claude Code | App-server probe and tests, two agent-authored films, compatibility matrix and runbook | Working tree on `codex/motion-studio-shell`; [M2 record](m2-native-agents.md) | Eligibility not checked; M9 gate |
 | M3 browser-started agent runs | M2 probe, MCP tools, project, version and lint services, renderer, user-installed Codex, Geniffy SDK | Request guard, run-scoped token, approvals, validation and rollback, event replay, Codex panel, optional memory read | `codex/motion-m3-agent-bridge`; M3 log above | Eligibility not checked; M9 gate |
+| M4 approved creative brief | Upload tickets, asset library, `importAssets`, media worker, pinned transport in `gateway/brand-network.ts`, MCP project read | Versioned brief and approval, runs from a brief, reference video checks, isolated website capture, composer and review | `codex/motion-m4-creative-brief`; M4 log above | Eligibility not checked; M9 gate |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |
@@ -181,7 +207,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | Geniffy is hosted, and `briefing()` does not separate projects | M3/M6 | Opt-in, general preferences only, project decisions stay local, generation works without it. SDK tested with a key on 16 December 2026; read-only integration added in M3 (see 06) |
 | Tokenless `/mcp` access in `AUTH_MODE=dev` | M3a | Fixed in `a7da22c35`. The default `DEV_PAT` is public, so set your own |
 | Agent permissions unsafe | M3 | No bypass; native external handoff until resolved |
-| Website capture unsafe | M4 | Enforce network isolation; manual input fallback |
+| Website capture unsafe | M4 | Controls proven on local fixtures. Separate process, no page scripts, pinned transport; off by default |
 | Arbitrary generated code not visually editable | M5/M7 | Native supported controls only; source/AI edit |
 | Preview isolation inadequate | M3a, renderer in M8 | No browser-started agent run until previews are isolated; no release until the renderer is |
 | Reused code ineligible | Before M3 | Check rules; disclose actual contributions |

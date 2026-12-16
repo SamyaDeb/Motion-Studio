@@ -1,3 +1,4 @@
+import { extensionFromMimeOrFilename } from '../../src/mcp/import-assets.ts';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
@@ -288,4 +289,10 @@ describe('Creative brief — who can reach it', () => {
     assert.deepEqual([again.status, again.body.projectId], [202, body.projectId]);
     assert.equal(f.pgClient.rows('projects').length, 2);
   });
+});
+
+it('a file keeps its own extension only when that does not turn a known type into a page', () => {
+  assert.equal(extensionFromMimeOrFilename('logo.html', 'image/png'), 'png');
+  assert.equal(extensionFromMimeOrFilename('photo.jpeg', 'image/jpeg'), 'jpeg');
+  assert.equal(extensionFromMimeOrFilename('../../index.js', 'image/webp'), 'webp');
 });

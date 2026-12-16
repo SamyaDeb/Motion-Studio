@@ -173,7 +173,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
         <div className="om-field">
           {fact.kind === 'color' && /^#[0-9a-f]{6}$/i.test(fact.text) && <span className="om-brief-swatch" style={{ background: fact.text }} aria-hidden="true" />}
           <input value={fact.text} maxLength={BRIEF_LIMITS.fact} aria-label={t('Fact')} placeholder={t('Type a fact')} onChange={event => set({ websiteFacts: value.websiteFacts.map(item => item.id === fact.id ? { ...item, text: event.target.value } : item) })} /></div>
-        <span className="om-muted">{fact.provenance.source === 'user' ? t('Typed by you') : t(fact.provenance.edited || fact.provenance.original !== fact.text ? 'From {site}, changed by you' : 'From {site}', { site: new URL(fact.provenance.url ?? 'https://website').hostname })}</span>
+        <span className="om-muted">{fact.kind === 'font' && `${t('Font')} · `}{fact.provenance.source === 'user' ? t('Typed by you') : t(fact.provenance.edited || fact.provenance.original !== fact.text ? 'From {site}, changed by you' : 'From {site}', { site: new URL(fact.provenance.url ?? 'https://website').hostname })}</span>
         <IconButton type="button" size="sm" className="motion-icon-button" icon={<RemixIcon name="close-line" size={18} />} aria-label={t('Remove {name}', { name: fact.text || t('Fact') })} onClick={() => set({ websiteFacts: value.websiteFacts.filter(item => item.id !== fact.id) })} />
       </li>)}</ul>}
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={value.websiteFacts.length >= BRIEF_LIMITS.facts}
@@ -198,7 +198,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
         </li>;
       })}</ul>
     </section>}
-    <details><summary className="om-text-link">{t('Optional details')}</summary><div className="om-brief-options">
+    <details><summary className="om-nav-item">{t('Optional details')}</summary><div className="om-brief-options">
       <Field label="What should the film achieve?" value={value.objective} max={BRIEF_LIMITS.short} onChange={objective => set({ objective })} />
       <Field label="Who is it for?" value={value.audience} max={BRIEF_LIMITS.short} onChange={audience => set({ audience })} />
       <Field label="Length in seconds" type="number" value={value.durationSec === null ? '' : String(value.durationSec)} max={4}

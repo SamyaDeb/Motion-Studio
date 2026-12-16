@@ -264,7 +264,7 @@ function sanitizeFilename(raw: string): string {
 
 const FONT_EXTENSIONS: ReadonlySet<string> = new Set(['.woff2', '.woff', '.ttf', '.otf', '.ttc']);
 
-function extensionFromMimeOrFilename(filename: string, mimeType: string): string {
+export function extensionFromMimeOrFilename(filename: string, mimeType: string): string {
   const fromFile = path.posix.extname(filename).toLowerCase().replace(/^\./, '');
   const map: Record<string, string> = {
     'image/png': 'png',
