@@ -89,13 +89,13 @@ describe('Agent runs — outcomes', () => {
     });
   }
 
-  it('accepts a playable film whose only finding is layout advice', async t => {
-    const f = await agentFixture(t, 'save-nested');
+  for (const [scenario, code] of [['save-nested', 'nested_structure_needs_subcomposition'], ['save-letter-spacing', 'gsap_non_transform_motion']]) it(`accepts a playable film whose only finding is ${code}`, async t => {
+    const f = await agentFixture(t, scenario);
     const run = await f.start();
     await f.decide(run.id, 'allow');
     assert.equal((await f.settled(run.id)).state, 'succeeded');
     const lint = await f.api('GET', `/api/projects/${run.projectId}/lint`);
-    assert.match(JSON.stringify(lint.body), /nested_structure_needs_subcomposition/, 'the fixture must trigger the advice');
+    assert.match(JSON.stringify(lint.body), new RegExp(code), 'the fixture must trigger the advice');
   });
 
   it('restores the last good version when a run is cancelled after saving', async t => {
