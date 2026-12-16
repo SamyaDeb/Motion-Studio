@@ -65,6 +65,11 @@ const fontPath = (id: string, name: string) => {
   return `fonts/brief-${stem}-${id.slice(0, 8)}${name.slice(dot).toLowerCase()}`;
 };
 
+const projectGone = (error: unknown) => {
+  const { status, code } = error as { status?: number; code?: string };
+  return status === 404 || code === 'PROJECT_TRASHED';
+};
+
 export const checkImageUrl = (projectId: string, checkId: string, name: string) =>
   `/motion-api/projects/${encodeURIComponent(projectId)}/brief/checks/${encodeURIComponent(checkId)}/images/${encodeURIComponent(name)}`;
 
@@ -111,23 +116,25 @@ export function useBrief() {
   const send = <T,>(path: string, body: unknown, method = 'POST') =>
     motionApi<T>(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
+  /** The project is gone or in the trash. Keep what was typed for a new one; its fonts, website and video checks went with it. */
+  const detach = useCallback(() => {
+    const { brief } = now.current;
+    put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.filter(input => input.role !== 'font').map(({ analysisId: _, ...input }) => input),
+      websiteFacts: brief.websiteFacts.filter(fact => fact.provenance.source === 'user'), referenceObservations: [] } });
+    setChecks([]); setApproved(null);
+  }, [put]);
+
   const refresh = useCallback(async () => {
     const { projectId } = now.current;
     if (!projectId) return;
     try { receive(await motionApi<BriefView>(url())); } catch (error) {
-      const { status, code } = error as { status?: number; code?: string };
-      if ((status !== 404 && code !== 'PROJECT_TRASHED') || now.current.projectId !== projectId) return;
-      // The project is gone or in the trash. Keep what was typed and start a new one; its fonts, website and video checks went with it.
-      const { brief } = now.current;
-      put({ ...fresh(), dirty: true, brief: { ...brief, inputs: brief.inputs.filter(input => input.role !== 'font').map(({ analysisId: _, ...input }) => input),
-        websiteFacts: brief.websiteFacts.filter(fact => fact.provenance.source === 'user'), referenceObservations: [] } });
-      setChecks([]); setApproved(null);
+      if (projectGone(error) && now.current.projectId === projectId) detach();
     }
-  }, [put, receive]);
+  }, [detach, receive]);
 
   /** Saves run one after another, so two quick edits cannot conflict with each other. */
   const save = useCallback((): Promise<void> => {
-    const work = async () => {
+    const work = async (retry = true): Promise<void> => {
       if (!now.current.projectId) {
         const title = now.current.brief.prompt.replace(/\s+/g, ' ').trim().slice(0, 60) || 'New film';
         const project = await send<{ projectId: string; versionId: string }>('/projects', { title, projectType: 'natural_language', requestId: `brief-${now.current.requestId}` });
@@ -142,15 +149,16 @@ export function useBrief() {
         receive(view);
         setSaveFailed(false);
       } catch (error) {
+        if (retry && projectGone(error)) { detach(); return work(false); }
         if ((error as { code?: string }).code === 'VERSION_CONFLICT') setOther(await motionApi<BriefView>(url()));
         else setSaveFailed(true);
         throw error;
       }
     };
-    const run = queue.current.catch(() => {}).then(work);
+    const run = queue.current.catch(() => {}).then(() => work());
     queue.current = run;
     return run;
-  }, [put, receive]);
+  }, [detach, put, receive]);
 
   useEffect(() => { void refresh(); }, [refresh]);
   useEffect(() => {
@@ -224,9 +232,11 @@ export function useBrief() {
   }, [putUploads, update]);
 
   const approve = useCallback(async (): Promise<{ projectId: string; approved: ApprovedBrief }> => {
+    const before = now.current.projectId;
     await save();
     const { projectId, revision } = now.current;
-    const view = approved?.revision === revision ? null : await send<BriefView>(url('/approve'), { revision });
+    // Saving may have moved the request to a new project, where nothing is approved yet.
+    const view = projectId === before && approved?.revision === revision ? null : await send<BriefView>(url('/approve'), { revision });
     if (view) receive(view);
     return { projectId: projectId!, approved: view?.approved ?? approved! };
   }, [approved, receive, save]);

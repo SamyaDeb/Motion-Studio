@@ -336,6 +336,18 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).toContain('Unfinished requests (1)');
   });
 
+  it('saves what was typed as a new project when this one was trashed elsewhere', async () => {
+    await mount();
+    await type('Typed');
+    await click('Review');
+    server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
+    await type('Typed more');
+    failNext = { status: 400, code: 'PROJECT_TRASHED', on: '/brief' };
+    await click('Approve and create film');
+    expect(requests.filter(item => item.url.endsWith('/projects'))).toHaveLength(2);
+    expect(server.approved!.brief.prompt).toBe('Typed more');
+  });
+
   it('takes two text files, shows their words for review and refuses anything else', async () => {
     await mount();
     await type('A film');
