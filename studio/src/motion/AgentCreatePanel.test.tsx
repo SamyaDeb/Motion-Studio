@@ -375,6 +375,8 @@ describe('AgentCreatePanel', () => {
     await emit({ type: 'memory', status: 'unavailable' });
     expect(host.textContent).not.toContain('Connection lost');
     expect(host.textContent).toContain('Memory did not respond');
+    await emit({ type: 'memory', status: 'saved_copy' });
+    expect(host.textContent).toContain('Geniffy did not answer, so all the sentences saved on this computer were used.');
   });
 
   it('gives Claude Code a request without offering progress or cancelling, then finds the saved version', async () => {

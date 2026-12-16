@@ -201,6 +201,14 @@ describe('Memory service', () => {
     assert.deepEqual(await memory.forAgent(USER), ['No bouncy text.']);
     for (const answer of [async () => { throw new Error(KEY); }, () => new Promise<never>(() => {}), async () => ({}) as never]) {
       hosted.client.recall = answer;
+      assert.deepEqual(await recall(), { status: 'saved_copy', recalled: [{ preferenceId: mine.id, text: 'No bouncy text.' }] }, 'the sentences saved here are used instead');
+      assert.deepEqual(await recall('x', other), { status: 'empty', recalled: [] });
+    }
+    // Forgotten, or turned off, while the service was not answering.
+    for (const stop of [() => memory.forget(USER, mine.id), () => memory.setEnabled(USER, false, false)]) {
+      await memory.setEnabled(USER, true, true);
+      if (!(await memory.forAgent(USER)).length) await save('Calm colors.');
+      hosted.client.recall = async () => { await stop(); throw new Error(KEY); };
       assert.deepEqual(await recall(), { status: 'unavailable', recalled: [] });
     }
     await memory.setEnabled(USER, false, false);
@@ -239,7 +247,6 @@ describe('Memory in agent runs', () => {
     for (const [status, prepare, memory] of [
       ['off', async () => {}, false], ['off', async () => {}, true],
       ['empty', async ({ call }) => { await call('PUT', '/settings', turnOn); }, true],
-      ['unavailable', async ({ call, remember, hosted }) => { await call('PUT', '/settings', turnOn); await remember('No bouncy text.'); hosted.fail = new Error(KEY); }, true],
       ['not_ready', async ({ call, hosted, projectId }) => { await call('PUT', '/settings', turnOn); hosted.hold = new Promise(() => {}); await call('POST', '/preferences', { projectId, text: 'Calm' }); }, true],
     ] as [string, (kit: Awaited<ReturnType<typeof filmWithMemory>>) => Promise<void>, boolean][]) {
       const kit = await filmWithMemory(t);
@@ -253,6 +260,19 @@ describe('Memory in agent runs', () => {
     }
     const { make } = await filmWithMemory(t, { memory: undefined });
     assert.equal((await make()).row.memoryStatus, 'no_key');
+  });
+
+  it('gives a film the sentences saved here when the service does not answer, and forgets them too', async t => {
+    const { f, call, remember, hosted, make } = await filmWithMemory(t);
+    await call('PUT', '/settings', turnOn);
+    await remember('No bouncy text.');
+    hosted.fail = new Error(KEY);
+    const { run, row, record } = await make({ memory: true });
+    assert.deepEqual([row.state, row.memoryStatus, row.recalled!.map(item => item.text)], ['succeeded', 'saved_copy', ['No bouncy text.']]);
+    assert.match(record.input!.at(-1)!.text, /remembered_preferences[\s\S]*No bouncy text\./);
+    assert.ok(!JSON.stringify([f.store.events.get(run.id), row, record]).includes(KEY));
+    await call('DELETE', `/preferences/${row.recalled![0].preferenceId}`);
+    assert.deepEqual(f.store.rows.get(run.id)!.recalled, []);
   });
 
   it('gives recalled text to the run last, as quoted data, and shows exactly that text', async t => {

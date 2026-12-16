@@ -43,6 +43,7 @@ Live checks against `geniffy@0.8.0` in throwaway spaces changed the design:
 
 - **The local list decides.** A sentence that is forgotten, corrected or turned off is never used again, even if Geniffy still holds it.
 - **Forget everything** starts a new space and erases the old one, so a late write to the old space cannot return.
+- **When Geniffy does not answer** a lookup, the run gets all learned sentences from the local list, in the person's own words, and the page says so. They are not chosen to fit the film. Sentences that were never learned are not used. Decided by the user on 16 December 2026.
 - **Limits:** a lookup may take 4 seconds. A run waits up to 10 seconds for a sentence that is still being learned, then continues and records that memory was not ready. Up to 50 sentences and 30 decisions per film, 300 characters each.
 - **Agents:** outside agents read the sentences as `rememberedPreferences` from `openmotion_get_project`. Saving, correcting and forgetting are browser-only.
 - **Not built:** offering to forget a film's sentences when the film is deleted. The sentence stays and is shown as coming from a deleted film.

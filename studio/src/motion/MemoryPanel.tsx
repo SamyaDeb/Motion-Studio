@@ -20,6 +20,7 @@ const GIVEN: Record<AgentMemoryStatus, string | null> = {
   unavailable: 'Memory did not respond, so it was not used.',
   not_ready: 'Your saved preferences were still being learned, so they were not used.',
   partial: 'Some saved preferences were used. Others were still being learned.',
+  saved_copy: 'Geniffy did not answer, so all the sentences saved on this computer were used.',
   used: 'Your saved preferences were used.',
 };
 type Run = (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
@@ -29,7 +30,7 @@ export function GivenFromMemory({ status, recalled, loaded = true }: { status: A
   const { t } = useI18n();
   const text = GIVEN[status];
   if (!text) return null;
-  const used = status === 'used' || status === 'partial';
+  const used = status === 'used' || status === 'partial' || status === 'saved_copy';
   return <div className="om-memory-given">
     <p className="om-muted">{t(text)}</p>
     {recalled.length > 0 && <><p className="om-muted">{t('Exactly this was given to the agent:')}</p>

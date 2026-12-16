@@ -82,7 +82,7 @@ const sentence = (value: unknown): string => {
 /**
  * What the person asked to have remembered. The local rows decide what is remembered: the hosted service finds what
  * fits a new film, but only facts that came from a row still here are used. Its other text, and anything it still
- * repeats after a correction or deletion, is ignored.
+ * repeats after a correction or deletion, is ignored. When it does not answer, a film gets the local sentences instead.
  */
 export function createMemoryService(options: MemoryOptions): MemoryService {
   const { store } = options;
@@ -167,6 +167,14 @@ export function createMemoryService(options: MemoryOptions): MemoryService {
   const usable = (rows: MemoryPreferenceRow[]) => new Map(rows.flatMap(row => row.status === 'learned' && row.sourceId ? [[row.sourceId, row.id] as const] : []));
   const isPending = (row: MemoryPreferenceRow) => row.status === 'saving' || row.status === 'learning';
 
+  /** For when the service does not answer: the person's own words, without choosing the ones that fit. The newest go first if they do not all fit. */
+  const savedCopy = async (userId: string): Promise<RecalledPreference[]> => {
+    if (!(await store.settings(userId))?.enabled) return [];
+    let length = 0;
+    return (await store.preferences(userId)).filter(row => row.status === 'learned').reverse()
+      .filter(row => (length += row.text.length) <= MAX_RECALLED_LENGTH).map(row => ({ preferenceId: row.id, text: row.text }));
+  };
+
   return {
     available: client !== null,
     async recall({ userId, cue, signal }) {
@@ -194,7 +202,8 @@ export function createMemoryService(options: MemoryOptions): MemoryService {
         }
         return { status: recalled.length ? missing ? 'partial' : 'used' : missing ? 'not_ready' : 'empty', recalled };
       } catch {
-        return { status: 'unavailable', recalled: [] };
+        const recalled = await savedCopy(userId).catch(() => []);
+        return { status: recalled.length ? 'saved_copy' : 'unavailable', recalled };
       } finally {
         clearTimeout(late);
       }

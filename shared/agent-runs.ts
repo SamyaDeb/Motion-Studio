@@ -28,8 +28,9 @@ export const AGENT_RUN_ERRORS = [
 export type AgentRunError = (typeof AGENT_RUN_ERRORS)[number];
 
 /** `off` is the user's choice; every other value except `used` explains why memory did not contribute. */
-/** `partial`: some sentences were still being learned when the run started. `not_ready`: all of them were. */
-export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavailable' | 'not_ready' | 'partial' | 'used';
+/** `partial`: some sentences were still being learned when the run started. `not_ready`: all of them were.
+ * `saved_copy`: the hosted service did not answer, so the learned sentences in the local store were given as they are. */
+export type AgentMemoryStatus = 'pending' | 'off' | 'no_key' | 'empty' | 'unavailable' | 'not_ready' | 'partial' | 'saved_copy' | 'used';
 /** Text a run was given from memory, and the saved sentence it came from. */
 export interface RecalledPreference { preferenceId: string; text: string }
 /** What happened to the project after a run that did not succeed. */
