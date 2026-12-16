@@ -681,6 +681,17 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).toContain('A few frames cannot show every fault.');
   });
 
+  it('says when the usage limit kept Codex from looking at a film that was saved', async () => {
+    await mount();
+    await type('A film');
+    latest = { ...run, state: 'succeeded', resultVersionId: 'v2', check: { status: 'not_run', reason: 'usage_limit', frames: [], repair: null, after: [] } };
+    await create();
+    await emit({ type: 'state', state: 'running' }, { type: 'state', state: 'validating' }, { type: 'state', state: 'succeeded' });
+    expect(host.textContent).toContain('Your film is ready');
+    expect(host.textContent).toContain('Codex reached its usage limit right after this film was saved');
+    expect(host.textContent).not.toContain('no frames could be rendered');
+  });
+
   it('says plainly when nobody looked at the film', async () => {
     await mount();
     await type('A film');

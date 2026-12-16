@@ -75,7 +75,9 @@ function Frames({ runId, frames, label }: { runId: string; frames: FilmFrame[]; 
 
 function CheckedFrames({ runId, check, active }: { runId: string; check: FilmCheck; active: boolean }) {
   const { t } = useI18n();
-  if (check.status === 'not_run') return <p className="om-muted">{t('The visual check did not run, because no frames could be rendered. Watch the film before you use it.')}</p>;
+  if (check.status === 'not_run') return <p className="om-muted">{t(check.reason === 'usage_limit'
+    ? 'Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.'
+    : 'The visual check did not run, because no frames could be rendered. Watch the film before you use it.')}</p>;
   return <section className="om-memory-given" aria-label={t('Checked frames')}>
     <p>{t(check.repair ? REPAIRS[check.repair] : active ? 'Codex is looking at these frames.' : 'There was no time left for Codex to look at these frames.')}</p>
     {check.after.length > 0 && <h4 className="om-subtitle">{t('Before the repair')}</h4>}

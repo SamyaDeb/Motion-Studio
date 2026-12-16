@@ -286,7 +286,8 @@
     "Film opening": "开头",
     "Film ending": "结尾",
     "Between scenes": "中间",
-    "Film text": "文字"
+    "Film text": "文字",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "影片刚保存后，Codex 就达到了用量上限，因此未进行画面检查。使用前请先观看影片。"
   },
   "ja": {
     "Check again": "再確認",
@@ -575,7 +576,8 @@
     "Film opening": "冒頭",
     "Film ending": "終わり",
     "Between scenes": "途中",
-    "Film text": "テキスト"
+    "Film text": "テキスト",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "フィルムの保存直後に Codex の利用上限に達したため、画面の確認は行われませんでした。使う前にフィルムを見てください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -864,7 +866,8 @@
     "Film opening": "시작",
     "Film ending": "끝",
     "Between scenes": "중간",
-    "Film text": "텍스트"
+    "Film text": "텍스트",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "영상을 저장한 직후 Codex 사용 한도에 도달해 화면 확인을 하지 않았습니다. 사용하기 전에 영상을 확인하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -1153,7 +1156,8 @@
     "Film opening": "Anfang",
     "Film ending": "Ende",
     "Between scenes": "Dazwischen",
-    "Film text": "Text"
+    "Film text": "Text",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex hat direkt nach dem Speichern dieses Films sein Nutzungslimit erreicht, daher fand die Sichtprüfung nicht statt. Sieh dir den Film an, bevor du ihn verwendest."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -1442,7 +1446,8 @@
     "Film opening": "Ouverture",
     "Film ending": "Fin",
     "Between scenes": "Entre-deux",
-    "Film text": "Texte"
+    "Film text": "Texte",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex a atteint sa limite d’utilisation juste après l’enregistrement de ce film ; la vérification visuelle n’a donc pas eu lieu. Regardez le film avant de l’utiliser."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -1731,7 +1736,8 @@
     "Film opening": "Начало",
     "Film ending": "Конец",
     "Between scenes": "Между ними",
-    "Film text": "Текст"
+    "Film text": "Текст",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex достиг лимита использования сразу после сохранения фильма, поэтому визуальная проверка не выполнена. Посмотрите фильм перед использованием."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -2020,7 +2026,8 @@
     "Film opening": "Inicio",
     "Film ending": "Final",
     "Between scenes": "Intermedio",
-    "Film text": "Texto"
+    "Film text": "Texto",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex alcanzó su límite de uso justo después de guardar este vídeo, así que la revisión visual no se hizo. Mira el vídeo antes de usarlo."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -2309,7 +2316,8 @@
     "Film opening": "Abertura",
     "Film ending": "Final",
     "Between scenes": "Entre eles",
-    "Film text": "Texto"
+    "Film text": "Texto",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "O Codex atingiu o limite de uso logo após salvar este filme, por isso a verificação visual não foi feita. Assista ao filme antes de usá-lo."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -2598,7 +2606,8 @@
     "Film opening": "Apertura",
     "Film ending": "Finale",
     "Between scenes": "Intermezzo",
-    "Film text": "Testo"
+    "Film text": "Testo",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex ha raggiunto il limite di utilizzo subito dopo il salvataggio di questo filmato, quindi il controllo visivo non è stato eseguito. Guarda il filmato prima di usarlo."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -2887,6 +2896,7 @@
     "Film opening": "Açılış",
     "Film ending": "Kapanış",
     "Between scenes": "Arada",
-    "Film text": "Metin"
+    "Film text": "Metin",
+    "Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.": "Codex, bu film kaydedildikten hemen sonra kullanım sınırına ulaştığı için görsel denetim yapılmadı. Kullanmadan önce filmi izleyin."
   }
 }

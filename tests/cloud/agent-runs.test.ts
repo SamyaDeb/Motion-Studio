@@ -75,7 +75,7 @@ describe('Agent runs — outcomes', () => {
     assert.deepEqual([row.state, row.errorCode, row.resultVersionId], ['failed', 'NO_CHANGES', null]);
   });
 
-  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-missing-script', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-then-fail', 'USAGE_LIMIT']] as const) {
+  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-missing-script', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-invalid-then-limit', 'USAGE_LIMIT']] as const) {
     it(`restores the last good version after ${scenario}`, async t => {
       const f = await agentFixture(t, scenario);
       const run = await f.start();
@@ -88,6 +88,25 @@ describe('Agent runs — outcomes', () => {
       assert.doesNotMatch(JSON.stringify(f.store.events.get(run.id)), /private detail/);
     });
   }
+
+  it('keeps a new film that was allowed and saved before the usage limit, and says nobody looked at it', async t => {
+    const f = await agentFixture(t, 'save-then-fail');
+    const run = await f.start();
+    await f.decide(run.id, 'allow');
+    const row = await f.settled(run.id);
+    assert.deepEqual([row.state, row.errorCode, row.rollback], ['succeeded', null, null]);
+    assert.match(await f.file(run.projectId), /HELLO/);
+    assert.equal(row.resultVersionId, (await f.project(run.projectId)).currentVersionId);
+    const view = (await f.api('GET', `/motion-api/agent-runs/${run.id}`)).body as unknown as AgentRunView;
+    assert.deepEqual(view.check, { status: 'not_run', reason: 'usage_limit', frames: [], repair: null, after: [] });
+    assert.doesNotMatch(JSON.stringify(f.store.events.get(run.id)), /private detail/);
+  });
+
+  it('still fails on the usage limit when nothing was saved', async t => {
+    const f = await agentFixture(t, 'limit');
+    const row = await f.settled((await f.start()).id);
+    assert.deepEqual([row.state, row.errorCode, row.rollback], ['failed', 'USAGE_LIMIT', 'not_needed']);
+  });
 
   for (const [scenario, code] of [['save-nested', 'nested_structure_needs_subcomposition'], ['save-letter-spacing', 'gsap_non_transform_motion']]) it(`accepts a playable film whose only finding is ${code}`, async t => {
     const f = await agentFixture(t, scenario);
@@ -213,8 +232,18 @@ describe('Agent runs — changing a finished film', () => {
     assert.match(await f.file(run.projectId), /HELLO/);
   });
 
+  it('keeps a changed film that was allowed and saved before the usage limit, and can still go back', async t => {
+    const { f, first, made, change } = await finished(t, 'save-change-then-fail');
+    const { id } = (await change('Make it blue')).body as unknown as AgentRunView;
+    await f.decide(id, 'allow');
+    const row = await f.settled(id);
+    assert.deepEqual([row.state, row.errorCode, row.rollback], ['succeeded', null, null]);
+    assert.match(await f.file(first.projectId), /CHANGED/);
+    assert.equal(row.baseVersionId, made.resultVersionId, 'the page offers this version to go back to');
+  });
+
   it('puts back the version before the change, not the empty film, when the change does not finish', async t => {
-    for (const [scenario, answer, state] of [['save-change-then-fail', 'allow', 'failed'], ['save-change', 'deny', 'failed'], ['save-change-then-wait', 'allow', 'cancelled']] as const) {
+    for (const [scenario, answer, state] of [['save-change-then-crash', 'allow', 'failed'], ['save-change', 'deny', 'failed'], ['save-change-then-wait', 'allow', 'cancelled']] as const) {
       const { f, first, made, change } = await finished(t, scenario);
       const { id } = (await change('Make it blue')).body as unknown as AgentRunView;
       await f.decide(id, answer);

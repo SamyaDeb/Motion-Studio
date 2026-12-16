@@ -475,7 +475,11 @@ export class AgentRunService {
     await withOpened(row.guides, opened).then(guides => this.deps.store.setGuides(row.id, guides))
       .catch(error => { this.deps.logger.warn('The guides a run opened could not be stored', { runId: row.id, error }); });
     if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
-    if (outcome.status === 'failed') return this.finish(run, 'failed', outcome.error);
+    if (outcome.status === 'failed') {
+      if (outcome.error !== 'USAGE_LIMIT' || !await this.savedPlayableFilm(run)) return this.finish(run, 'failed', outcome.error);
+      await this.setCheck(run, { status: 'not_run', reason: 'usage_limit' }).catch(error => { this.deps.logger.error('The visual check could not be stored', { runId: row.id, error }); });
+      return this.settleCompleted(run, false);
+    }
     if (outcome.status === 'interrupted') return this.finish(run, 'failed', 'AGENT_STOPPED');
     await this.settleCompleted(run, outcome.review === 'completed');
   }
@@ -536,6 +540,19 @@ export class AgentRunService {
   /** Faults this run is responsible for. A template's own are not, but a run may not add any. */
   private async newFaults(run: LiveRun): Promise<string[]> {
     return (await this.deps.projects.faults(run.auth, run.row.projectId)).filter(fault => !run.knownFaults.includes(fault));
+  }
+
+  /** The plan can run out between an approved save and Codex's last words. The person allowed that film, so it is kept if it plays. */
+  private async savedPlayableFilm(run: LiveRun): Promise<boolean> {
+    try {
+      const { mine } = await this.deps.store.versions(run.row);
+      if (!mine || mine.revision === run.row.baseRevision) return false;
+      const head = await this.deps.projects.current(run.auth, run.row.projectId);
+      return head.versionId === mine.versionId && (await this.newFaults(run)).length === 0;
+    } catch (error) {
+      this.deps.logger.error('A film saved before the usage limit could not be checked', { runId: run.row.id, error });
+      return false;
+    }
   }
 
   private async settleCompleted(run: LiveRun, reviewed: boolean): Promise<void> {

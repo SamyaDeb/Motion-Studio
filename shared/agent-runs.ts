@@ -63,8 +63,10 @@ export interface FilmFrame {
 /** `worse`: the repaired film would not play or export. After `denied`, `failed` and `worse` the first film is kept. */
 export type FilmRepair = 'not_needed' | 'saved' | 'denied' | 'failed' | 'worse';
 export interface FilmCheck {
-  /** `partial`: some frames could not be rendered. `not_run`: none could, so nobody looked. */
+  /** `partial`: some frames could not be rendered. `not_run`: nobody looked. */
   status: 'checked' | 'partial' | 'not_run';
+  /** Why the check did not run, unless frames could not be rendered. */
+  reason?: 'usage_limit';
   frames: FilmFrame[];
   /** Null until it is known, or when Codex was not shown the frames. */
   repair: FilmRepair | null;
