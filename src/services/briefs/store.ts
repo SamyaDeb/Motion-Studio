@@ -9,7 +9,7 @@ import { isUniqueViolation } from '../agent-runs/store.ts';
 export type BriefRow = Pick<typeof projectBriefs.$inferSelect, 'projectId' | 'workspaceId' | 'revision' | 'draft'>;
 export type BriefVersionRow = typeof projectBriefVersions.$inferSelect;
 export type BriefAnalysisRow = typeof briefAnalyses.$inferSelect;
-export type NewBriefAnalysis = Pick<BriefAnalysisRow, 'projectId' | 'workspaceId' | 'inputId' | 'kind' | 'assetId' | 'versionId' | 'url'>;
+export type NewBriefAnalysis = Pick<BriefAnalysisRow, 'projectId' | 'workspaceId' | 'inputId' | 'kind' | 'assetId' | 'versionId' | 'url' | 'part'>;
 export interface ProjectKey { readonly workspaceId: string; readonly projectId: string }
 
 export interface FilmDecisionRow { id: string; text: string; projectId: string; title: string }
@@ -36,7 +36,7 @@ export interface BriefStore {
   startAnalysis(input: NewBriefAnalysis): Promise<BriefAnalysisRow | null>;
   getAnalysis(id: string): Promise<BriefAnalysisRow | null>;
   /** Applies only while the check is still running, so a cancelled one can never become ready. */
-  finishAnalysis(id: string, end: { status: 'ready'; result: BriefAnalysisResult } | { status: 'failed'; errorCode: BriefAnalysisError } | { status: 'cancelled' }): Promise<boolean>;
+  finishAnalysis(id: string, end: { status: 'ready'; result: BriefAnalysisResult } | { status: 'failed'; errorCode: BriefAnalysisError; result?: BriefAnalysisResult } | { status: 'cancelled' }): Promise<boolean>;
 }
 
 export function createBriefStore(db: Database): BriefStore {

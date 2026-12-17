@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar } from 'drizzle-orm/pg-core';
+import type { VideoPart } from '../../../shared/video-link.ts';
 import type { BriefAnalysisError, BriefAnalysisResult, BriefAnalysisStatus, CreativeBrief } from '../../../shared/creative-brief.ts';
 import { workspaces } from './auth.ts';
 import { projects } from './projects.ts';
@@ -43,6 +44,8 @@ export const briefAnalyses = pgTable(
     assetId: uuid('asset_id'),
     versionId: uuid('version_id'),
     url: text('url'),
+    /** Which part of a linked video to read. */
+    part: jsonb('part').$type<VideoPart>(),
     status: varchar('status', { length: 16 }).$type<BriefAnalysisStatus>().notNull().default('processing'),
     errorCode: varchar('error_code', { length: 32 }).$type<BriefAnalysisError>(),
     result: jsonb('result').$type<BriefAnalysisResult>(),
@@ -53,7 +56,7 @@ export const briefAnalyses = pgTable(
     index('idx_brief_analyses_project').on(t.projectId, t.createdAt.desc()),
     uniqueIndex('uq_brief_analyses_active_input').on(t.projectId, t.inputId).where(sql`${t.status} = 'processing'`),
     uniqueIndex('uq_brief_analyses_one_website').on(t.kind).where(sql`${t.status} = 'processing' AND ${t.kind} = 'website'`),
-    check('chk_brief_analyses_kind', sql`(${t.kind} = 'reference' AND ${t.assetId} IS NOT NULL AND ${t.versionId} IS NOT NULL) OR (${t.kind} = 'website' AND ${t.url} IS NOT NULL)`),
+    check('chk_brief_analyses_kind', sql`(${t.kind} = 'reference' AND ((${t.assetId} IS NOT NULL AND ${t.versionId} IS NOT NULL) OR ${t.url} IS NOT NULL)) OR (${t.kind} = 'website' AND ${t.url} IS NOT NULL)`),
     check('chk_brief_analyses_status', sql`${t.status} IN ('processing', 'ready', 'failed', 'cancelled')`),
     check('chk_brief_analyses_ready', sql`${t.status} <> 'ready' OR ${t.result} IS NOT NULL`),
   ],

@@ -31,6 +31,7 @@ import {
   STUDIO_MANUAL_EDITS_PATH,
   STUDIO_MOTION_PATH,
   assertRenderSubprocessEnvClean,
+  SYSTEM_CERTIFICATES,
   buildRenderSubprocessEnv,
   injectStudioRenderParityScripts,
 } from '../../src/workers/render-env.ts';
@@ -315,6 +316,10 @@ describe('worker-render Security Boundary: buildRenderSubprocessEnv & Isolated S
       () => assertRenderSubprocessEnvClean({ ...env, UNEXPECTED_VAR: '1' }),
       /RENDER_ENV_SECURITY_VIOLATION/,
     );
+    // The one certificate list is for the video downloader. A render never gets it, not even from its parent.
+    assert.equal('SSL_CERT_FILE' in buildRenderSubprocessEnv({ ephemeralHomeDir: '/tmp/h', ephemeralTmpDir: '/tmp/t', sourceEnv: { SSL_CERT_FILE: SYSTEM_CERTIFICATES } }), false);
+    assert.doesNotThrow(() => assertRenderSubprocessEnvClean({ SSL_CERT_FILE: SYSTEM_CERTIFICATES }));
+    assert.throws(() => assertRenderSubprocessEnvClean({ SSL_CERT_FILE: '/tmp/other.pem' }), /another certificate list/);
   });
 
   it('spawns real subprocess via executeIsolated with zero inherited parent secrets', async () => {

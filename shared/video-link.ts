@@ -1,12 +1,10 @@
-/** A reference video from a link: a direct file, or a page such as YouTube. */
+/** A reference video from a link: the page, the server and the worker agree on these shapes and limits. */
 export const MAX_VIDEO_PART_SECONDS = 60;
 
+/** Seconds from the start of the original video. */
 export interface VideoPart { startSec: number; endSec: number }
-/** The video is longer than a reference may be. `durationSec` is null when the site does not say how long it is. */
-export interface VideoPartNeeded { title: string; durationSec: number | null; startSec: number }
-
-export const VIDEO_LINK_PROBLEMS = ['blocked', 'unreachable', 'not_video', 'private', 'sign_in', 'protected', 'live', 'too_slow', 'wrong_part', 'failed'] as const;
-export type VideoLinkProblem = (typeof VIDEO_LINK_PROBLEMS)[number];
+/** What a link leads to. `startSec` is where the link itself starts, such as ?t=90. The length is null when the site does not tell it. */
+export interface LinkedVideoInfo { title: string; durationSec: number | null; startSec: number }
 
 export const isVideoPart = ({ startSec, endSec }: VideoPart): boolean => Number.isFinite(startSec) && Number.isFinite(endSec)
   && startSec >= 0 && endSec - startSec >= 1 && endSec - startSec <= MAX_VIDEO_PART_SECONDS;

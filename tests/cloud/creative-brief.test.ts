@@ -10,6 +10,7 @@ import { phase1Tools } from '../../shared/phase1-tools.ts';
 import type { AuthContext } from '../../src/contracts/auth.ts';
 import { CloudError } from '../../src/contracts/errors.ts';
 import { BriefService, type BriefAsset, type BriefProjects } from '../../src/services/briefs/service.ts';
+import { briefAnalysisKey } from '../../src/infra/storage.ts';
 import { agentChildEnv } from '../../src/services/agent-runs/codex-runner.ts';
 import { agentFixture, memoryBriefStore } from './agent-run-fixture.ts';
 
@@ -28,6 +29,8 @@ const referenceResult: BriefAnalysisResult = { contentHash: 'b'.repeat(64), capt
   media: { durationSec: 12, fps: 30, width: 640, height: 360, hasAudio: true },
   observations: [{ id: 'o1', trait: 'pacing', text: 'About 4 s per shot', frames: [0, 4, 8], certainty: 'measured' }],
   images: [{ name: 'frame-00.jpg', kind: 'frame', timeSec: 0, width: 640, height: 360, mimeType: 'image/jpeg' }] };
+
+const linked = (extra: Partial<BriefInput> = {}): BriefInput => ({ id: 'reference', role: 'reference', name: 'youtube.com', notes: '', url: 'https://example.com/watch?v=1', rightsConfirmed: true, ...extra });
 
 function service(options: { template?: { id: string; title: string }; file?: { mimeType: string; sizeBytes: number } | null; asset?: BriefAsset | null; capture?: boolean; enqueue?: () => Promise<void> } = {}) {
   const store = memoryBriefStore();
@@ -89,6 +92,8 @@ describe('Creative brief — draft and approval', () => {
       { ...good, durationSec: -1 }, { ...good, inputs: [input('logo'), input('logo')] }, { ...good, inputs: [input('website', { url: undefined })] },
       { ...good, inputs: [input('logo', { url: 'https://example.com' })] }, { ...good, inputs: [input('logo', { assetId: '../../etc' })] },
       { ...good, inputs: [input('reference'), input('reference', { id: 'two' })] },
+      { ...good, inputs: [input('reference', { url: 'https://example.com/v' })] }, { ...good, inputs: [input('reference', { part: { startSec: 0, endSec: 9 } })] },
+      { ...good, inputs: [linked({ part: { startSec: 0, endSec: 61 } })] }, { ...good, inputs: [input('website', { part: { startSec: 0, endSec: 9 } })] },
       { ...good, inputs: ['a', 'b', 'c', 'd'].map(id => input('website', { id })) }]) {
       await assert.rejects(save(bad as CreativeBrief, 0), { code: 'INVALID_ARGUMENT' }, JSON.stringify(bad)?.slice(0, 80));
     }
@@ -131,6 +136,50 @@ describe('Creative brief — draft and approval', () => {
     view = await save({ ...removeInput(view.draft, 'reference'), prompt: 'y' }, view.revision);
     assert.deepEqual([view.draft.inputs, view.draft.referenceObservations], [[], []]);
     await briefs.approve(auth, projectId, view.revision);
+  });
+
+  it('reads a linked video only after the person says they may use it, and needs no file afterwards', async () => {
+    const { briefs, save, store } = service({ asset: null });
+    let view = await save({ ...emptyBrief('x'), inputs: [linked({ rightsConfirmed: undefined })] }, 0);
+    await assert.rejects(briefs.analyze(auth, projectId, 'reference', view.revision), { code: 'INVALID_ARGUMENT' });
+    assert.equal(store.checks.length, 0);
+    view = await save({ ...view.draft, inputs: [linked()] }, view.revision);
+    await briefs.analyze(auth, projectId, 'reference', view.revision);
+    assert.deepEqual([store.checks[0].url, store.checks[0].part, store.checks[0].assetId], ['https://example.com/watch?v=1', null, null]);
+    const info = { title: 'A long film', durationSec: 635, startSec: 30 };
+    await store.finishAnalysis(store.checks[0].id, { status: 'failed', errorCode: 'PART_NEEDED', result: { contentHash: '', capturedAt: '', facts: [], observations: [], images: [], linked: info } });
+    view = await briefs.view(auth, projectId);
+    assert.deepEqual([view.analyses[0].error, view.analyses[0].result!.linked], ['PART_NEEDED', info]);
+    await assert.rejects(briefs.approve(auth, projectId, view.revision), error => problem(error) === 'INPUT_FAILED');
+
+    view = await save({ ...view.draft, inputs: [linked({ part: { startSec: 60, endSec: 70 } })] }, view.revision);
+    await briefs.analyze(auth, projectId, 'reference', view.revision);
+    assert.deepEqual(store.checks[1].part, { startSec: 60, endSec: 70 });
+    store.checks[1].createdAt = new Date(Date.now() - 8 * 60_000);
+    assert.equal((await briefs.view(auth, projectId)).analyses[0].status, 'processing', 'a download may take longer than a file');
+    await store.finishAnalysis(store.checks[1].id, { status: 'ready', result: { ...referenceResult, linked: info, images: [...referenceResult.images, { name: 'change-00.jpg', kind: 'change', timeSec: 4, width: 1940, height: 180, mimeType: 'image/jpeg' }] } });
+    view = await briefs.view(auth, projectId);
+    view = await save(mergeAnalysis(view.draft, view.analyses[0]), view.revision);
+    assert.equal(view.draft.inputs[0].name, 'A long film');
+    await briefs.approve(auth, projectId, view.revision);
+    await briefs.forRun(auth, projectId, view.revision);
+    const items = await briefs.agentInput(auth, projectId, view.revision);
+    assert.equal(items.filter(item => item.type === 'image').length, 2);
+    assert.match(JSON.stringify(items), /six moments from left to right around the change at 4s/);
+    assert.match(claudeCodeBrief(projectId, view.approved ?? (await briefs.view(auth, projectId)).approved), /referenceVideo: \{"frames":\[0\]\}/);
+
+    const pictures = await briefs.referencePictures(auth, projectId, { frames: [0, 3], changes: [9] });
+    assert.deepEqual([pictures.frameTimes, pictures.changeTimes, pictures.images.map(image => [image.kind, image.timeSec])], [[0], [4], [['frame', 0], ['change', 4]]]);
+    await assert.rejects(briefs.referencePictures({ ...auth, workspaceId: randomUUID() }, projectId, { frames: [0] }), { code: 'PROJECT_NOT_FOUND' });
+    view = await save({ ...view.draft, inputs: [linked({ rightsConfirmed: false, analysisId: view.analyses[0].id })] }, view.revision);
+    await assert.rejects(briefs.approve(auth, projectId, view.revision), error => problem(error) === 'INPUT_INVALID');
+  });
+
+  it('says what a measured value means, and gives a beat only when it was picked', () => {
+    const observation = (trait: 'beat' | 'motion', follow: boolean) => ({ id: trait, trait, text: trait === 'beat' ? '120 BPM · 0.3 s' : '0–2 s: 0 %', frames: [], certainty: 'estimated' as const, follow, provenance: { source: 'user' as const } });
+    const text = briefText(briefSections({ revision: 1, brief: { ...emptyBrief('x'), inputs: [linked()], referenceObservations: [observation('beat', false), observation('motion', true)] } })).join('\n');
+    assert.match(text, /0 % stands still/);
+    assert.doesNotMatch(text, /BPM|Tempo/);
   });
 
   it('cancels a check when its input is removed, and frees one that lost its worker', async () => {
@@ -309,6 +358,8 @@ describe('Creative brief — who can reach it', { skip: process.platform === 'wi
     assert.match(read, /APPROVED PROMPT/);
     assert.doesNotMatch(read, /OTHER PROJECT SECRET/);
 
+    assert.match(await tool('openmotion_get_project', { projectId: id, referenceVideo: { frames: [0] } }), /no reference video/);
+
     // The free-text requirements field is open to MCP edits. It must not touch the brief.
     const head = await f.project(id);
     const edited = await tool('openmotion_edit_project', { projectId: id, requestId: 'r1', expectedRevision: head.revision, expectedVersionId: head.currentVersionId, requirements: 'HIJACKED',
@@ -322,6 +373,28 @@ describe('Creative brief — who can reach it', { skip: process.platform === 'wi
       assert.doesNotMatch(item.name, /brief|approv/i);
       assert.doesNotMatch(JSON.stringify((item as { inputSchema?: unknown }).inputSchema ?? {}), /"(?:approvedBrief|briefRevision|approveBrief)"/);
     }
+  });
+
+  it('shows an agent the saved pictures of a linked reference video', async t => {
+    const f = await agentFixture(t, 'save');
+    const { projectId: id } = await f.newProject();
+    const url = `/motion-api/projects/${id}/brief`;
+    await f.api('PUT', url, { baseRevision: 0, brief: { ...emptyBrief('x'), inputs: [linked()] } });
+    await f.api('POST', `${url}/inputs/reference/check`, { revision: 1 });
+    const [check] = ((await f.api('GET', url)).body as unknown as BriefView).analyses;
+    const row = (await f.briefStore.getAnalysis(check.id))!;
+    await f.briefStore.finishAnalysis(check.id, { status: 'ready', result: { ...referenceResult, linked: { title: 'Film', durationSec: 12, startSec: 0 } } });
+    await f.storage.putObject(briefAnalysisKey(row.workspaceId, id, check.id, 'frame-00.jpg'), Buffer.from('picture'), 'image/jpeg');
+    const { draft, revision, analyses } = (await f.api('GET', url)).body as unknown as BriefView;
+    await f.api('PUT', url, { baseRevision: revision, brief: mergeAnalysis(draft, analyses[0]) });
+    assert.equal((await f.api('POST', `${url}/approve`, { revision: revision + 1 })).status, 200);
+    const res = await fetch(`${f.origin}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${f.config.DEV_PAT}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'openmotion_get_project', arguments: { projectId: id, referenceVideo: { frames: [3] } } } }) });
+    const raw = await res.text();
+    const { result } = JSON.parse(/^data: (.*)$/m.exec(raw)?.[1] ?? raw) as { result: { content: { type: string; data?: string }[]; structuredContent: Record<string, unknown> } };
+    assert.deepEqual(result.content.map(item => item.type), ['text', 'image']);
+    assert.equal(Buffer.from(result.content[1].data!, 'base64').toString(), 'picture');
+    assert.deepEqual(result.structuredContent, { projectId: id, frameTimes: [0], changeTimes: [], shown: [{ kind: 'frame', timeSec: 0 }] });
   });
 
   it('is edited and approved only from this page', async t => {

@@ -16,10 +16,10 @@ Have ready: a public website, a short video you may use as a reference, a logo (
 | Do | You should see |
 | --- | --- |
 | Describe a 6-second film. Press **Add website** and give your address | "Ready" after some seconds |
-| Press **Reference video**, paste a link, tick **I may use this video** and press **Add**, or press **Choose a file**. Add the logo with **Assets** | "Ready" for each |
-| Remove it and add a link to a longer video, for example on YouTube. Set **Part starts at** and **Part ends at**, press **Use this part** | Title and length of the video, then frames of only that part. This can take a minute |
+| Press **Reference video**, paste a link, tick **I may use this video** and press **Add**. **Use a file instead** is there too. Add the logo with **Assets** | "Ready" for each |
+| Remove it and add a link to a longer video, for example on YouTube. Set **Part starts at** and **Part ends at**, press **Use this part** | Title and length of the video, then "Ready, from … to …". This can take a minute. **Workspace assets** does not show the video: only pictures and values are kept |
 | Press **Review** | A picture of the site large enough to judge, its logo, texts and colors. If something could not be read, the page says so and offers an upload |
-| Look at the reference video, tick **Follow: Pace** | Without a tick: "Nothing is selected yet, so this video does not guide the film." |
+| Look at the reference video: frames, close looks at each change of shot, and values such as the length of each shot and the amount of movement. Tick **Follow: Pace** | Without a tick: "Nothing is selected yet, so this video does not guide the film." |
 | Press **Approve and create film** | The steps Codex is at |
 | Turn on **Notify me when Codex has a question**, then use another tab | A notification, and a question in the tab title |
 | Come back and reload the page before you answer | The question is still there, with the time left, about 60 minutes |

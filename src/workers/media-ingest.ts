@@ -19,11 +19,10 @@ import { and, eq, gt, sql } from 'drizzle-orm';
 import sharp, { type OverlayOptions } from 'sharp';
 import { resolveBrandAddresses } from '../../gateway/brand-network.ts';
 import { handleBriefCheckJob } from './brief-checks.ts';
-import { linkedVideo, localDownloader, VideoLinkFailure, type Downloader } from './video-link.ts';
+import type { Downloader } from './video-link.ts';
 import { execute, pluginRoot } from '../../hyperframes.ts';
 import { verificationBinaries } from '../../scripts/verify-export.ts';
 import { MAX_ASSET_BYTES } from '../../shared/asset-limits.ts';
-import { BRIEF_ROLE_RULES } from '../../shared/creative-brief.ts';
 import type { AssetReadResult } from '../../shared/asset-library.ts';
 import { computeProjectRevision, isTextProjectPath, isUuid, projectPath } from '../../shared/project-validation.ts';
 import { CloudError, isCloudError } from '../contracts/errors.ts';
@@ -706,7 +705,7 @@ export async function defaultGenerateThumbnailBuffer(
   }
 }
 
-async function resolvePublicAddressesStrict(
+export async function resolvePublicAddressesStrict(
   hostname: string,
   signal: AbortSignal,
   allowDohFakeIpFallback: boolean,
@@ -1876,31 +1875,6 @@ export async function handleUploadCommitJob(
   }
 }
 
-/** Longest wait for one linked video. The page in the browser waits a little longer. */
-const LINKED_VIDEO_TIMEOUT_MS = 330_000;
-
-/** Get a linked reference video, or record the question which part of it to use. Returns null in that case. */
-async function fetchLinkedVideo(deps: MediaIngestDeps, payload: MediaIngestPayloadMap['url_fetch'], url: string, workDir: string) {
-  const signal = AbortSignal.timeout(LINKED_VIDEO_TIMEOUT_MS);
-  const run = deps.runFfmpegCommand ?? defaultRunFfmpegCommand;
-  const found = await linkedVideo(url, workDir, payload.name, payload.video!.part, {
-    fetchFile: to => (deps.fetchPublicUrlToFile ?? safePublicHttpsFetchToFile)(url, to, { signal, maxBytes: BRIEF_ROLE_RULES.reference.maxBytes, maxRedirects: 5, idleTimeoutMs: 15_000, totalTimeoutMs: 240_000, allowDohFakeIpFallback: deps.allowDohFakeIpFallback ?? false }),
-    downloader: deps.videoDownloader === undefined ? localDownloader() : deps.videoDownloader,
-    tools: {
-      resolve: (hostname, abort) => resolvePublicAddressesStrict(hostname, abort, deps.allowDohFakeIpFallback ?? false),
-      probe: deps.probeMedia ?? (file => probeMediaFile(file, run)),
-      ffmpeg: (args, folder, abort) => run('ffmpeg', args, folder, 120_000, abort),
-    },
-  }, signal).catch(error => { throw signal.aborted ? new VideoLinkFailure('too_slow') : error; });
-  if ('file' in found) return found;
-  const now = new Date(), resultJson = { partNeeded: found };
-  await deps.db.update(jobs).set(asUpdate(jobs, { state: 'completed', stage: 'completed', progress: 100, resultJson, terminalAt: now, updatedAt: now }))
-    .where(and(eq(jobs.id, payload.jobId), eq(jobs.workspaceId, payload.workspaceId)));
-  await deps.eventBus.publish(jobChannel(payload.jobId), { jobId: payload.jobId, workspaceId: payload.workspaceId, projectId: null, kind: 'media_ingest',
-    state: 'completed', stage: 'completed', progress: 100, resultJson, ts: Date.now() } satisfies JobProgressEvent);
-  return null;
-}
-
 /** Process `url_fetch` job with hardened SSRF validation + DNS pinning + CAS promotion. */
 export async function handleUrlFetchJob(
   deps: MediaIngestDeps,
@@ -1929,14 +1903,6 @@ export async function handleUrlFetchJob(
         }),
       )
       .where(and(eq(jobs.id, payload.jobId), eq(jobs.workspaceId, payload.workspaceId)));
-
-    if (payload.video) {
-      const linked = await fetchLinkedVideo(deps, payload, validatedUrl, workDir);
-      return linked ? await promoteFileToLibraryOrProject(deps, {
-        jobId: payload.jobId, workspaceId: payload.workspaceId, filePath: linked.file, name: linked.title || payload.name, purpose: 'library_asset',
-        requestId: payload.requestId, expectedModality: 'video', ingestSource: 'web_upload',
-      }) : { partNeeded: true };
-    }
 
     const fetchedPath = path.join(workDir, 'fetched.bin');
     const fetched = await fetchToFile(validatedUrl, fetchedPath, {
@@ -1994,7 +1960,7 @@ export async function handleUrlFetchJob(
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'URL import failed';
-    const errorCode = isCloudError(error) || error instanceof VideoLinkFailure ? error.code : 'URL_FETCH_FAILED';
+    const errorCode = isCloudError(error) ? error.code : 'URL_FETCH_FAILED';
     const now = new Date();
     await Promise.allSettled([
       deps.db

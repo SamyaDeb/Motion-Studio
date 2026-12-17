@@ -33,6 +33,8 @@ export interface BriefProjects {
   analysisImage(workspaceId: string, projectId: string, analysisId: string, name: string): Promise<{ bytes: Uint8Array; mimeType: string } | null>;
 }
 
+export interface ReferencePictures { frameTimes: number[]; changeTimes: number[]; images: { kind: 'frame' | 'change'; timeSec: number; mimeType: string; data: string }[] }
+
 export interface BriefServiceDeps {
   readonly store: BriefStore;
   readonly projects: BriefProjects;
@@ -45,7 +47,7 @@ export interface BriefServiceDeps {
 }
 
 /** Longer than any check can run. A check still marked as running after this lost its worker. */
-const STALE_ANALYSIS_MS = { reference: 5 * 60_000, website: 90_000 };
+const STALE_ANALYSIS_MS = { link: 10 * 60_000, reference: 5 * 60_000, website: 90_000 };
 
 const key = (auth: AuthContext, projectId: string): ProjectKey => ({ workspaceId: auth.workspaceId, projectId });
 const approvedView = (row: BriefVersionRow): ApprovedBrief => ({ revision: row.revision, approvedAt: row.approvedAt.toISOString(), brief: row.brief });
@@ -67,7 +69,7 @@ export class BriefService {
   private async analyses(project: ProjectKey): Promise<BriefAnalysisView[]> {
     const rows = await this.deps.store.analyses(project);
     for (const row of rows) {
-      if (row.status !== 'processing' || Date.now() - row.createdAt.getTime() < STALE_ANALYSIS_MS[row.kind]) continue;
+      if (row.status !== 'processing' || Date.now() - row.createdAt.getTime() < STALE_ANALYSIS_MS[row.kind === 'reference' && row.url ? 'link' : row.kind]) continue;
       if (await this.deps.store.finishAnalysis(row.id, { status: 'failed', errorCode: 'TIMED_OUT' })) Object.assign(row, { status: 'failed', errorCode: 'TIMED_OUT' });
     }
     return rows.map(row => ({ id: row.id, inputId: row.inputId, kind: row.kind, status: row.status, error: row.errorCode,
@@ -204,6 +206,11 @@ export class BriefService {
         inputs.push({ ...input, mimeType: font.mimeType });
         continue;
       }
+      if (input.role === 'reference' && input.url) {
+        if (!input.rightsConfirmed) throw notReady('INPUT_INVALID', input.id);
+        inputs.push(input); // Nothing of the video is kept but the frames and findings of its check.
+        continue;
+      }
       if (input.role === 'website' || input.role === 'document') { inputs.push(input); continue; }
       const asset = await this.deps.projects.asset(auth, input.assetId!, input.versionId!);
       if (!asset) throw notReady('INPUT_MISSING', input.id);
@@ -264,14 +271,35 @@ export class BriefService {
       const analysis = await this.deps.store.getAnalysis(reference.analysisId);
       const frames = analysis?.workspaceId === auth.workspaceId ? analysis.result?.images.filter(image => image.kind === 'frame') ?? [] : [];
       if (frames.length === 0) throw new Error('The reference frames are missing');
-      for (const frame of frames) {
+      for (const frame of [...frames, ...analysis!.result!.images.filter(image => image.kind === 'change')]) {
         const image = await this.deps.projects.analysisImage(auth.workspaceId, projectId, reference.analysisId, frame.name);
         if (!image) throw new Error('A reference frame is missing');
-        items.push({ type: 'text', text: `Reference video frame at ${frame.timeSec}s${frame.sceneChange ? ' (a new shot starts here)' : ''}:` },
+        items.push({ type: 'text', text: frame.kind === 'change' ? `Reference video, six moments from left to right around the change at ${frame.timeSec}s:`
+          : `Reference video frame at ${frame.timeSec}s${frame.sceneChange ? ' (a new shot starts here)' : ''}:` },
           { type: 'image', url: `data:${image.mimeType};base64,${Buffer.from(image.bytes).toString('base64')}` });
       }
     }
     return items;
+  }
+
+  /** Saved pictures of the approved reference video, for an agent outside the app. The video itself may be gone. */
+  async referencePictures(auth: AuthContext, projectId: string, wanted: { frames?: readonly number[]; changes?: readonly number[] }): Promise<ReferencePictures> {
+    await this.deps.projects.assertAccess(auth, projectId);
+    const approved = await this.deps.store.approved(key(auth, projectId));
+    const reference = approved?.brief.inputs.find(input => input.role === 'reference' && input.analysisId);
+    const analysis = reference && await this.deps.store.getAnalysis(reference.analysisId!);
+    if (!analysis?.result || analysis.workspaceId !== auth.workspaceId || analysis.projectId !== projectId) {
+      throw new CloudError('NOT_FOUND', 'The approved brief has no reference video.', { status: 404, applied: false });
+    }
+    const of = (kind: 'frame' | 'change') => analysis.result!.images.filter(image => image.kind === kind);
+    const nearest = (kind: 'frame' | 'change', times: readonly number[] = []) => times.flatMap(time =>
+      of(kind).sort((a, b) => Math.abs(a.timeSec! - time) - Math.abs(b.timeSec! - time)).slice(0, 1));
+    const images: ReferencePictures['images'] = [];
+    for (const image of new Set([...nearest('frame', wanted.frames), ...nearest('change', wanted.changes)])) {
+      const stored = await this.deps.projects.analysisImage(auth.workspaceId, projectId, analysis.id, image.name);
+      if (stored) images.push({ kind: image.kind as 'frame' | 'change', timeSec: image.timeSec!, mimeType: stored.mimeType, data: Buffer.from(stored.bytes).toString('base64') });
+    }
+    return { frameTimes: of('frame').map(image => image.timeSec!), changeTimes: of('change').map(image => image.timeSec!), images };
   }
 
   /** Start or retry a check of one saved reference or website input. */
@@ -282,16 +310,19 @@ export class BriefService {
       throw new CloudError('NOT_FOUND', 'This input has nothing to check.', { status: 404, applied: false });
     }
     let url: string | null = null;
-    if (input.role === 'website') {
-      if (!this.deps.websiteCapture) throw new CloudError('FEATURE_DISABLED', 'This server does not read websites.', { status: 422, applied: false });
+    if (input.role === 'website' && !this.deps.websiteCapture) throw new CloudError('FEATURE_DISABLED', 'This server does not read websites.', { status: 422, applied: false });
+    if (input.role === 'reference' && input.url && !input.rightsConfirmed) {
+      throw new CloudError('INVALID_ARGUMENT', 'Say that you may use this video first.', { status: 400, applied: false });
+    }
+    if (input.role === 'website' || input.url) {
       try { url = this.deps.normalizeUrl(input.url ?? ''); } catch {
-        throw new CloudError('SSRF_BLOCKED', 'Enter a public https:// website.', { status: 400, applied: false });
+        throw new CloudError('SSRF_BLOCKED', 'Enter a public https:// address.', { status: 400, applied: false });
       }
     }
     const project = key(auth, projectId);
     await this.analyses(project); // Lets go of a check that lost its worker.
     const row = await this.deps.store.startAnalysis({ ...project, inputId, kind: input.role, url,
-      assetId: input.assetId ?? null, versionId: input.versionId ?? null });
+      assetId: input.assetId ?? null, versionId: input.versionId ?? null, part: input.part ?? null });
     if (!row) throw new CloudError('ANALYSIS_BUSY', 'Another check is still running.', { status: 409, applied: false });
     try {
       await this.deps.enqueue(row.kind, { jobId: row.id, workspaceId: row.workspaceId });

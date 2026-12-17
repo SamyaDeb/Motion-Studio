@@ -34,17 +34,21 @@ it('keeps briefs, approvals and checks consistent when requests arrive together'
     assert.equal((await store.approved(key))!.revision, 2);
     assert.equal(await store.approved(key, 3), null);
 
-    const website = (project: string, inputId: string) => store.startAnalysis({ workspaceId, projectId: project, inputId, kind: 'website', assetId: null, versionId: null, url: 'https://example.com/' });
+    const website = (project: string, inputId: string) => store.startAnalysis({ workspaceId, projectId: project, inputId, kind: 'website', assetId: null, versionId: null, url: 'https://example.com/', part: null });
     const started = (await Promise.all([website(projectId, 'a'), website(projectId, 'b'), website(other, 'a')])).filter(row => row !== null);
     assert.equal(started.length, 1, 'one website at a time');
-    const reference = { workspaceId, projectId, inputId: 'r', kind: 'reference' as const, assetId: randomUUID(), versionId: randomUUID(), url: null };
+    const reference = { workspaceId, projectId, inputId: 'r', kind: 'reference' as const, assetId: randomUUID(), versionId: randomUUID(), url: null, part: null };
     const [check] = (await Promise.all([store.startAnalysis(reference), store.startAnalysis(reference)])).filter(row => row !== null);
     assert.equal(await store.startAnalysis(reference), null);
+    const linked = await store.startAnalysis({ ...reference, inputId: 'linked', assetId: null, versionId: null, url: 'https://example.com/v', part: { startSec: 5, endSec: 20 } });
+    assert.deepEqual((await store.getAnalysis(linked!.id))!.part, { startSec: 5, endSec: 20 });
+    await store.finishAnalysis(linked!.id, { status: 'cancelled' });
+    await assert.rejects(store.startAnalysis({ ...reference, inputId: 'empty', assetId: null, versionId: null }), 'a reference needs a file or a link');
     assert.equal(await store.finishAnalysis(check.id, { status: 'cancelled' }), true);
     assert.equal(await store.finishAnalysis(check.id, { status: 'ready', result: { contentHash: '', capturedAt: '', facts: [], observations: [], images: [] } }), false);
     assert.equal((await store.getAnalysis(check.id))!.status, 'cancelled');
     assert.ok(await store.startAnalysis(reference), 'a stopped check can be tried again');
-    assert.equal((await store.analyses(key)).filter(row => row.kind === 'reference').length, 2);
+    assert.equal((await store.analyses(key)).filter(row => row.kind === 'reference').length, 3);
 
     // Unfinished requests: untouched film, not in the trash, no run in progress, own workspace.
     const open = async () => (await store.open(workspaceId, 20)).map(row => row.projectId);

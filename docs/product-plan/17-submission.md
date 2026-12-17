@@ -14,7 +14,7 @@ What we can claim, each with evidence in [16-status](16-status.md):
 
 - Making, changing and repairing films with the person's own Codex plan, with an approval before every save.
 - A brief from a prompt, website, reference video, logo, pictures, fonts, sound and text files.
-- A reference video from a link: the person says that they may use it and picks a part of up to 60 seconds. Only that part is kept.
+- A reference video from a link: the person says that they may use it and picks a part of up to 60 seconds. The app reads that part and deletes it; only pictures and measured values stay.
 - Memory of confirmed sentences: look up, show, use, forget. Works without it.
 - The same film continued in Claude Code through MCP.
 - Rendering in a closed-off Chrome on the same computer.

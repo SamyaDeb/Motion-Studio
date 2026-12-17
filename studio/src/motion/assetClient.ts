@@ -3,7 +3,6 @@ import { gatewayRequest } from './gatewayClient';
 import type { LibraryAsset } from '../../../shared/asset-library';
 import { MAX_ASSET_BYTES } from '../../../shared/asset-limits';
 import { AssetUploadError, uploadResponseError } from './assetUploadError';
-import { VIDEO_LINK_PROBLEMS, type VideoLinkProblem, type VideoPart, type VideoPartNeeded } from '../../../shared/video-link';
 
 const READ_ONLY_ASSET_ACTIONS = new Set(['list', 'get', 'jobs']);
 
@@ -260,70 +259,4 @@ export async function uploadLibraryAsset(
     if (error instanceof AssetUploadError) throw error;
     throw new AssetUploadError('unknown');
   }
-}
-
-export class VideoLinkError extends Error {
-  constructor(public readonly reason: VideoLinkProblem) { super(reason); }
-}
-
-interface ImportProgress { state?: string; result?: { assetId?: string; partNeeded?: VideoPartNeeded } | null; error?: string | null; code?: string | null }
-
-/** Longer than the server may take to download a file. */
-const LINK_TIMEOUT_MS = 6 * 60_000;
-/** The stream starts with the current state, so opening it again finds an end that was missed in between. */
-const LINK_REOPEN_MS = 10_000;
-
-async function importEnd(jobId: string, signal: AbortSignal): Promise<ImportProgress | null> {
-  const deadline = Date.now() + LINK_TIMEOUT_MS;
-  while (Date.now() < deadline) {
-    const end = await new Promise<ImportProgress | null>(resolve => {
-      const source = new EventSource(`/api/media-jobs/${encodeURIComponent(jobId)}/progress`);
-      const finish = (value: ImportProgress | null) => {
-        clearTimeout(timer);
-        signal.removeEventListener('abort', stop);
-        source.close();
-        resolve(value);
-      };
-      const stop = () => finish(null);
-      const timer = setTimeout(stop, LINK_REOPEN_MS);
-      signal.addEventListener('abort', stop, { once: true });
-      source.addEventListener('progress', event => {
-        const progress = JSON.parse((event as MessageEvent<string>).data) as ImportProgress;
-        if (progress.state === 'completed' || progress.state === 'failed' || progress.state === 'cancelled') finish(progress);
-      });
-    });
-    signal.throwIfAborted();
-    if (end) return end;
-  }
-  return null;
-}
-
-/**
- * The server gets the video, with its own limits, and adds it to the library like an upload. The person has said that
- * they may use it. A long video comes back as a question: which part?
- */
-export async function importVideoLink(url: string, name: string, part?: VideoPart): Promise<LibraryAsset | VideoPartNeeded> {
-  const signal = getPrivateCacheSignal();
-  const response = await fetch('/motion-api/assets/import-url', {
-    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, name, requestId: crypto.randomUUID(), expectedModality: 'video', video: { mayUse: true, ...(part && { part }) } }),
-  });
-  const started = await response.json() as { jobId?: string; code?: string };
-  if (!response.ok || !started.jobId) throw new VideoLinkError(started.code === 'SSRF_BLOCKED' ? 'blocked' : 'unreachable');
-  const end = await importEnd(started.jobId, signal);
-  if (!end) throw new VideoLinkError('too_slow');
-  if (end.state === 'completed' && end.result?.partNeeded) return end.result.partNeeded;
-  const assetId = end.state === 'completed' && end.result?.assetId;
-  if (!assetId) {
-    if (end.code === 'SSRF_BLOCKED') throw new VideoLinkError('blocked');
-    const known = VIDEO_LINK_PROBLEMS.find(problem => problem === end.code);
-    if (known) throw new VideoLinkError(known);
-    if (end.error?.startsWith('Remote asset exceeds')) throw new AssetUploadError('rejected', 'size');
-    const { reason } = uploadResponseError(400, { error: end.error ?? undefined });
-    throw new VideoLinkError(reason || end.error?.startsWith('Uploaded media modality') ? 'not_video' : 'unreachable');
-  }
-  const found = await fetch(`/motion-api/assets/${encodeURIComponent(assetId)}`, { signal });
-  const { asset } = await found.json() as { asset?: LibraryAsset };
-  if (!found.ok || !isValidLibraryAsset(asset, 'video')) throw new VideoLinkError('unreachable');
-  return asset;
 }

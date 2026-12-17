@@ -1543,6 +1543,11 @@ function createMcpDomainPorts(deps: {
           });
         }
 
+        if (args.referenceVideo) {
+          const { images, ...times } = await deps.briefs.referencePictures(auth, projectId, args.referenceVideo as { frames?: number[]; changes?: number[] });
+          return { projectId, ...times, shown: images.map(({ kind, timeSec }) => ({ kind, timeSec })), content: images.map(({ mimeType, data }) => ({ type: 'image', mimeType, data })) };
+        }
+
         if (args.inspect) {
           const query = args.inspect as { compositionPath: string; offset?: number; limit?: number };
           const path = normalizeSafeProjectPath(query.compositionPath);

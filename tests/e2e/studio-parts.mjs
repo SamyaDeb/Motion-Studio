@@ -272,6 +272,8 @@ export const parts = {
 
   async videoLink(context) {
     const { studio, check } = context, page = await open(context, '/motion', { height: 1300 });
+    const videos = async () => (await studio.api('GET', '/motion-api/assets')).assets.filter(item => item.modality === 'video').map(item => item.id).sort();
+    const before = await videos();
     await fresh(page);
     const add = async link => {
       await page.press('Reference video', { within: CREATE });
@@ -282,7 +284,7 @@ export const parts = {
     };
     await describe(page, 'A calm film of flowers.');
     await page.press('Reference video', { within: CREATE });
-    check('it offers a link and a file', await page.has('Video link', { within: CREATE }) && await page.has('Choose a file', { within: CREATE }), await page.text(CREATE));
+    check('it offers a link and a file', await page.has('Video link', { within: CREATE }) && await page.has('Use a file instead', { within: CREATE }), await page.text(CREATE));
     await page.shot('11b-video-link');
     await page.press('Reference video', { within: CREATE });
     for (const [what, link, name, said] of [['a web page', SITE, new URL(SITE).hostname, 'No video was found behind this link'], ['a private address', 'https://127.0.0.1.nip.io/clip.mp4', 'clip.mp4', 'Enter a public https:// address.']]) {
@@ -309,14 +311,25 @@ export const parts = {
     check('a part of more than 60 seconds is refused', (await page.text(CREATE)).includes('Enter times such as 1:05'), await page.text(CREATE));
     await page.type('Part ends at', '1:10', { within: CREATE });
     await page.press('Use this part', { within: CREATE });
-    await page.until('Big Buck Bunny', { within: CREATE });
-    const said = await ready(page, 'Big Buck Bunny', 240_000);
-    check('the chosen part of a video page is ready', /Ready/.test(said), said);
+    const said = await ready(page, 'Big Buck Bunny', 300_000);
+    check('the chosen part of a video page is ready', /Ready, from 1:00 to 1:10/.test(said), said);
     await sleep(1500);
-    const checks = (await studio.api('GET', `/motion-api/projects/${(await studio.api('GET', '/motion-api/briefs')).briefs[0].projectId}/brief`)).analyses;
-    const seen = checks.find(item => item.kind === 'reference' && item.status === 'ready')?.result?.media;
-    check('only that part was kept, without sound', Math.abs(seen?.durationSec - 10) < 0.3 && seen.hasAudio === false, seen);
+    const { projectId } = (await studio.api('GET', '/motion-api/briefs')).briefs[0];
+    const result = (await studio.api('GET', `/motion-api/projects/${projectId}/brief`)).analyses.find(item => item.kind === 'reference' && item.status === 'ready')?.result;
+    check('only that part was read', Math.abs(result?.media.durationSec - 10) < 0.3, result?.media);
+    check('cuts, movement and close looks at each change were found', ['pacing', 'cuts', 'motion', 'color'].every(trait => result.observations.some(item => item.trait === trait && item.text)) && result.images.some(item => item.kind === 'change'), result?.observations);
+    check('the review shows the close looks', await page.page.$$eval('.om-brief-changes img', all => all.length > 0 && all.every(item => item.naturalWidth > 0)), 'none');
+    const after = await videos();
+    check('no linked video is in the library', after.join() === before.join(), { before, after });
+    for (const trait of ['Pace', 'Amount of movement']) await page.press(`Follow: ${trait}`, { within: CREATE });
     await (await page.page.$(CREATE)).screenshot({ path: path.join(context.out, '11f-part-ready.png') });
+    await studio.plan({ film: { title: 'Meadow', line: 'Slow down' } });
+    const done = await run(page, 'Approve and create film');
+    check('a film was made with it', done.state === 'succeeded' && done.route === 'reference', done);
+    const given = (await studio.lastRun()).inputs[0], told = given.text.join('\n');
+    check('the agent got every picture, the ticked values and how to read them', given.images >= result.images.length && told.includes('six moments from left to right') && told.includes('0 % stands still') && told.includes(result.observations.find(item => item.trait === 'motion').text), told.slice(0, 3000));
+    check('the agent did not get what was not ticked', !/"trait": "(?:beat|color|cuts)"/.test(told), told.slice(0, 3000));
+    await writeFile(path.join(context.out, 'agent-context.txt'), told);
     await fresh(page);
   },
 

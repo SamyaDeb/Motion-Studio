@@ -601,7 +601,6 @@ export function createStudioMediaRoutes(deps: DisklessStudioDeps): Hono<{ Variab
           progress: Number(job.progress ?? 0),
           result: job.resultJson ?? null,
           error: job.errorMessage ?? null,
-          code: job.errorCode ?? null,
         }),
       });
 
@@ -634,7 +633,6 @@ export function createStudioMediaRoutes(deps: DisklessStudioDeps): Hono<{ Variab
               progress: evt.progress ?? 0,
               result: evt.resultJson ?? null,
               error: evt.errorMessage ?? null,
-              code: evt.errorCode ?? null,
             }),
           })
           .catch(() => {});

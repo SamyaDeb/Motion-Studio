@@ -4,6 +4,7 @@ import {
   MAX_BRIEF_INPUTS, MAX_BRIEF_WEBSITES, isPlainText, type BriefAnalysisView, type BriefProvenance, type CreativeBrief,
 } from '../../../shared/creative-brief.ts';
 import { FILM_STYLES } from '../../../shared/film-styles.ts';
+import { isVideoPart } from '../../../shared/video-link.ts';
 import { CloudError } from '../../contracts/errors.ts';
 
 const L = BRIEF_LIMITS;
@@ -38,6 +39,7 @@ const schema = z.strictObject({
     url: string(2_048).optional(),
     text: string(BRIEF_DOCUMENTS.maxBytes).optional(),
     path: string(240).optional(),
+    part: z.strictObject({ startSec: z.number(), endSec: z.number() }).refine(isVideoPart, 'must be 1 to 60 seconds long').optional(),
     rightsConfirmed: z.boolean().optional(),
     analysisId: uuid.optional(),
   })).max(MAX_BRIEF_INPUTS),
@@ -72,10 +74,12 @@ export function parseBrief(value: unknown, analyses: readonly BriefAnalysisView[
     const matches = role === 'website' ? url && text === undefined && !assetId && !versionId
       : role === 'document' ? text !== undefined && !url && !assetId && !versionId && !input.analysisId
         : role === 'font' ? input.path && BRIEF_FONT_PATH.test(input.path) && text === undefined && !url && !assetId && !versionId && !input.analysisId
-          : assetId && versionId && !url && text === undefined;
-    if (!matches) throw invalid(`Input ${input.id} does not match its role.`);
+          : role === 'reference' && url ? text === undefined && !assetId && !versionId
+            : assetId && versionId && !url && text === undefined;
+    if (!matches || (input.part && !(role === 'reference' && url))) throw invalid(`Input ${input.id} does not match its role.`);
     // Other paths are set by the server when it copies the file.
-    if (role !== 'font') { delete input.path; delete input.rightsConfirmed; }
+    if (role !== 'font') delete input.path;
+    if (role !== 'font' && !(role === 'reference' && url)) delete input.rightsConfirmed;
   }
   const fonts = brief.inputs.filter(input => input.role === 'font');
   if (fonts.length > BRIEF_FONTS.maxCount || new Set(fonts.map(input => input.path)).size !== fonts.length) throw invalid(`Use at most ${BRIEF_FONTS.maxCount} different fonts.`);

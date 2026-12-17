@@ -16,7 +16,8 @@ These are new product adapter contracts, not claimed upstream endpoints. Map to 
 | DELETE /memory | Forget everything for this user, after confirmation |
 | POST /projects/:id/assets | Import local assets via validated upload |
 | POST /projects/:id/ingestions | Start website/reference job |
-| POST /motion-api/assets/import-url with `video: { mayUse: true, part? }` | Reference video from a link. Browser only. Ends with an `assetId`, or with `partNeeded` when the person must choose a part |
+| POST …/brief/inputs/:id/check on a reference input with `url`, `rightsConfirmed: true` and optional `part` | Reads a linked video. Browser only. Ends `ready` with pictures and values, or `failed` with `PART_NEEDED` and `result.linked` (title, length) when the person must choose a part. No file is kept |
+| MCP `openmotion_get_project` with `referenceVideo: { frames?, changes? }` | Saved pictures of the approved reference video. Read only |
 | GET /catalog | Actual indexed guides/templates with availability |
 | POST /projects/:id/runs | Start generate/revise/review or return external handoff |
 | GET /runs/:id | Run snapshot and current stage |

@@ -10,7 +10,7 @@ import { Checkbox } from '../components/ui/Checkbox';
 import { Select } from '../components/ui/Select';
 import { useI18n } from '../i18n/I18n';
 import { RemixIcon } from '../icons/RemixIcons';
-import { isVideoPart, MAX_VIDEO_PART_SECONDS, readTime, showTime, type VideoLinkProblem } from '../../../shared/video-link';
+import { isVideoPart, MAX_VIDEO_PART_SECONDS, readTime, showTime, type LinkedVideoInfo, type VideoPart } from '../../../shared/video-link';
 import type { AssetUploadReason } from './assetUploadError';
 import { checkImageUrl, type BriefController, type FileRole, type Upload } from './useBrief';
 
@@ -20,22 +20,18 @@ const ICONS: Record<BriefInput['role'], string> = { logo: 'image-line', image: '
 const UPLOAD_ERRORS: Record<AssetUploadReason, string> = {
   size: 'This file is too large.', unreadable: 'This file could not be read. It may be damaged.', unsupported: 'This file type cannot be used here.',
 };
-const LINK_ERRORS: Record<VideoLinkProblem, string> = {
-  blocked: 'Enter a public https:// address.', unreachable: 'This link could not be opened. If you may use the video, download it and choose the file.',
-  not_video: 'No video was found behind this link. Choose a file instead.',
-  private: 'This video is private or no longer there.', sign_in: 'This site shows the video only after a sign-in, which is not supported. Choose a file instead.',
-  protected: 'This video is copy-protected and cannot be used.', live: 'Live videos cannot be used. Try again when it has ended.',
-  too_slow: 'This took too long and was stopped.', wrong_part: 'The video ends before this part starts.',
-  failed: 'This site did not give out the video. Choose a file instead.',
-};
-const PROBLEMS = { ...UPLOAD_ERRORS, ...LINK_ERRORS };
 const CHECK_ERRORS: Record<BriefAnalysisError, string> = {
   UNREADABLE: UPLOAD_ERRORS.unreadable, UNSUPPORTED_TYPE: UPLOAD_ERRORS.unsupported, TOO_LARGE: 'This is too large to read.',
   TOO_LONG: 'Use a video of 60 seconds or less.', BLOCKED: 'This address is not allowed. Use a public website.', UNREACHABLE: 'This website could not be opened.',
   TIMED_OUT: 'This took too long and was stopped.', BUSY: 'Another check is still running.', SERVER_ERROR: 'Something went wrong while reading this.',
+  PART_NEEDED: 'Choose the part to use.', WRONG_PART: 'The video ends before this part starts.', NOT_VIDEO: 'No video was found behind this link. Use a file instead.',
+  PRIVATE: 'This video is private or no longer there.', SIGN_IN: 'This site shows the video only after a sign-in, which is not supported. Use a file instead.',
+  PROTECTED: 'This video is copy-protected and cannot be used.', LIVE: 'Live videos cannot be used. Try again when it has ended.', SITE_REFUSED: 'This site did not give out the video. Use a file instead.',
 };
+/** The same reasons, said about a video. */
+const LINK_ERRORS: Partial<Record<BriefAnalysisError, string>> = { BLOCKED: 'Enter a public https:// address.', UNREACHABLE: 'This link could not be opened.' };
 const TRAITS: Record<BriefTrait, string> = {
-  pacing: 'Pace', cuts: 'Cuts', color: 'Colors', transitions: 'Transitions', typography: 'Type style', composition: 'Layout',
+  pacing: 'Pace', cuts: 'Cuts', color: 'Colors', transitions: 'Transitions', typography: 'Type style', composition: 'Layout', motion: 'Amount of movement', beat: 'Beat of the music',
 };
 const CERTAINTY = { measured: 'Measured', estimated: 'Estimated', not_measured: 'Not measured. Codex judges it from the frames.' } as const;
 const PACES: Record<CreativeBrief['pace'], string> = { auto: 'Any', calm: 'Calm', steady: 'Steady', fast: 'Fast' };
@@ -61,11 +57,11 @@ function Row({ icon, name, role, status, failed, children }: { icon: string; nam
 }
 
 /** Which part of a long video to follow. The times are the ones the site's own player shows. */
-function PartPicker({ name, startSec, durationSec, onChoose }: { name: string; startSec: number; durationSec: number | null; onChoose: (part: { startSec: number; endSec: number }) => void }) {
+function PartPicker({ name, video: { startSec, durationSec }, current, onChoose }: { name: string; video: LinkedVideoInfo; current?: VideoPart; onChoose: (part: VideoPart) => void }) {
   const { t } = useI18n();
   const from = durationSec !== null && startSec >= durationSec ? 0 : startSec;
-  const [start, setStart] = useState(showTime(from));
-  const [end, setEnd] = useState(showTime(Math.min(from + MAX_VIDEO_PART_SECONDS, durationSec ?? Infinity)));
+  const [start, setStart] = useState(showTime(current?.startSec ?? from));
+  const [end, setEnd] = useState(showTime(current?.endSec ?? Math.min(from + MAX_VIDEO_PART_SECONDS, durationSec ?? Infinity)));
   const [wrong, setWrong] = useState(false);
   const note = useId();
   const use = () => {
@@ -84,19 +80,28 @@ function PartPicker({ name, startSec, durationSec, onChoose }: { name: string; s
 
 function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unknown) => void }) {
   const { t } = useI18n();
+  const [another, setAnother] = useState<string | null>(null);
   const attempt = (work: Promise<unknown>) => void work.catch(onFail);
+  const choosePart = (id: string, part: VideoPart) => {
+    setAnother(null);
+    brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === id ? { ...item, part } : item) }));
+    attempt(brief.check(id));
+  };
   const removeButton = (id: string, name: string) =>
     <IconButton type="button" size="sm" className="motion-icon-button" icon={<RemixIcon name="close-line" size={18} />} aria-label={t('Remove {name}', { name })} onClick={() => brief.remove(id)} />;
   if (brief.brief.inputs.length + brief.uploads.length === 0) return null;
   return <ul className="om-brief-list" aria-label={t('Files and links')}>
     {brief.brief.inputs.map(input => {
       const check = needsCheck(input) ? latestCheck(brief.checks, input.id) : undefined;
-      const failed = check?.status === 'failed';
+      const video = input.role === 'reference' && input.url ? check?.result?.linked : undefined;
+      const asks = check?.status === 'failed' && check.error === 'PART_NEEDED' && video;
+      const failed = check?.status === 'failed' && !asks;
       const status = !needsCheck(input) || check?.status === 'ready' ? 'Ready' : !check ? 'Not checked yet' : check.status === 'cancelled' ? 'Stopped'
-        : failed ? CHECK_ERRORS[check.error ?? 'SERVER_ERROR'] : input.role === 'website' ? 'Reading the website…' : 'Looking at the video…';
+        : failed ? (input.role === 'reference' && LINK_ERRORS[check.error!]) || CHECK_ERRORS[check.error ?? 'SERVER_ERROR'] : input.role === 'website' ? 'Reading the website…' : input.url ? 'Getting the video and looking at it. This can take a minute…' : 'Looking at the video…';
       const limited = check?.status === 'ready' && check.result?.limited;
-      return <Row key={input.id} icon={ICONS[input.role]} name={input.name} failed={failed}
-        status={t(limited ? 'Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.' : status)}
+      return <Fragment key={input.id}><Row icon={ICONS[input.role]} name={asks && asks.title || input.name} failed={failed}
+        status={asks ? asks.durationSec === null ? t('How long this video is could not be read. Choose the part to use, at most 60 seconds.') : t('This video is {length} long. Choose the part to use, at most 60 seconds.', { length: showTime(asks.durationSec) })
+          : check?.status === 'ready' && input.part ? t('Ready, from {start} to {end}', { start: showTime(input.part.startSec), end: showTime(input.part.endSec) }) : t(limited ? 'Ready, but little text was found. Add a screenshot with Assets, and type the facts you need.' : status)}
         role={input.role in IMAGE_ROLES
           ? <Select className="om-brief-role" label={t('Use {name} as', { name: input.name })} value={input.role} options={Object.entries(IMAGE_ROLES).map(([value, label]) => ({ value, label: t(label) }))}
               onCommit={role => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, role: role as BriefInput['role'] } : item) }))} />
@@ -104,18 +109,18 @@ function Inputs({ brief, onFail }: { brief: BriefController; onFail: (error: unk
               onCheckedChange={rightsConfirmed => brief.update(value => ({ ...value, inputs: value.inputs.map(item => item.id === input.id ? { ...item, rightsConfirmed } : item) }))} /><span>{t('I may use this font')}</span></label>
           : <span className="om-muted">{t(ROLE_LABELS[input.role])}</span>}>
         {check?.status === 'processing' && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.cancelCheck(check.id))}>{t('Cancel')}</Button>}
-        {needsCheck(input) && check?.status !== 'processing' && check?.status !== 'ready' &&
+        {check?.status === 'ready' && input.part && <Button type="button" variant="ghost" className="om-button h-auto" aria-expanded={another === input.id} onClick={() => setAnother(another === input.id ? null : input.id)}>{t('Change part')}</Button>}
+        {needsCheck(input) && !asks && check?.status !== 'processing' && check?.status !== 'ready' &&
           <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.check(input.id))}>{t('Try again')}</Button>}
-        {removeButton(input.id, input.name)}
-      </Row>;
+        {removeButton(input.id, asks && asks.title || input.name)}
+      </Row>
+      {video && (asks || another === input.id) && <PartPicker name={video.title || input.name} video={video} current={input.part} onChoose={part => choosePart(input.id, part)} />}</Fragment>;
     })}
-    {brief.uploads.map((upload: Upload) => <Fragment key={upload.id}><Row icon={ICONS[upload.role]} name={upload.name} failed={upload.status === 'failed'}
-      status={upload.status === 'choose' && upload.long ? upload.long.durationSec === null ? t('How long this video is could not be read. Choose the part to use, at most 60 seconds.') : t('This video is {length} long. Choose the part to use, at most 60 seconds.', { length: showTime(upload.long.durationSec) }) : t(upload.status === 'uploading' ? upload.link === undefined ? 'Uploading…' : 'Getting the video…' : upload.reason ? PROBLEMS[upload.reason] : 'The upload did not finish.')} role={<span className="om-muted">{t(ROLE_LABELS[upload.role])}</span>}>
+    {brief.uploads.map((upload: Upload) => <Row key={upload.id} icon={ICONS[upload.role]} name={upload.name} failed={upload.status === 'failed'}
+      status={t(upload.status === 'uploading' ? 'Uploading…' : upload.reason ? UPLOAD_ERRORS[upload.reason] : 'The upload did not finish.')} role={<span className="om-muted">{t(ROLE_LABELS[upload.role])}</span>}>
       {upload.status === 'failed' && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => attempt(brief.upload(upload))}>{t('Try again')}</Button>}
       {removeButton(upload.id, upload.name)}
-    </Row>
-    {upload.status === 'choose' && upload.link !== undefined && upload.long && <PartPicker name={upload.name} startSec={upload.long.startSec} durationSec={upload.long.durationSec}
-      onChoose={part => attempt(brief.upload({ ...upload, part }))} />}</Fragment>)}
+    </Row>)}
   </ul>;
 }
 
@@ -145,6 +150,7 @@ function linkName(url: URL): string {
   try { return ((/\.\w{2,5}$/.test(last) && decodeURIComponent(last).trim()) || url.hostname).slice(0, 200); } catch { return url.hostname; }
 }
 
+/** Asks for a public address. Children come last: another way to add the same thing. */
 function AddressForm({ label, hint, confirm, busy = false, refused = false, onAdd, onClose, children }: { label: string; hint: string; /** Must be ticked before anything is sent. */ confirm?: string; busy?: boolean; refused?: boolean; onAdd: (url: URL) => void; onClose: () => void; children?: ReactNode }) {
   const { t } = useI18n();
   const [address, setAddress] = useState('');
@@ -162,9 +168,10 @@ function AddressForm({ label, hint, confirm, busy = false, refused = false, onAd
     <div className="om-field"><input autoFocus type="text" inputMode="url" value={address} placeholder="https://" aria-label={label} aria-invalid={invalid} aria-describedby={note} disabled={busy}
       onChange={event => { setWrong(false); setAddress(event.target.value); }}
       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); if (ready) add(); } else if (event.key === 'Escape') onClose(); }} /></div>
-    <div className="om-agent-actions"><Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || !ready} onClick={add}>{t('Add')}</Button>{children}</div>
+    <div className="om-agent-actions"><Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || !ready} onClick={add}>{t('Add')}</Button></div>
     {confirm && <label className="om-brief-check"><Checkbox checked={confirmed} aria-label={confirm} onCheckedChange={setConfirmed} /><span>{confirm}</span></label>}
     <p id={note} className={invalid ? 'om-field-error' : 'om-muted'} role={invalid ? 'alert' : undefined}>{invalid ? t('Enter a public https:// address.') : hint}</p>
+    {children}
   </div>;
 }
 
@@ -190,17 +197,13 @@ export function Sources({ brief, websiteCapture, videoPages, onFail }: { brief: 
     }
   };
   const show = (next: typeof form) => { setRefused(false); setForm(form === next ? null : next); };
-  const addVideoLink = (url: URL) => {
-    setForm(null);
-    void brief.upload({ id: newId(), name: linkName(url), role: 'reference', link: url.href, status: 'uploading' }).catch(onFail);
-  };
-  const addWebsite = async (url: URL) => {
-    const id = newId();
+  /** A website or a linked video: saved with the request, then read once by the server. */
+  const addLink = async (input: BriefInput) => {
     setRefused(false);
     setAdding(true);
-    brief.update(value => ({ ...value, inputs: [...value.inputs, { id, role: 'website', name: url.hostname, notes: '', url: url.href }] }));
-    try { await brief.check(id); setForm(null); } catch (failure) {
-      if ((failure as { code?: string }).code === 'SSRF_BLOCKED') { brief.remove(id); setRefused(true); } else { setForm(null); onFail(failure); }
+    brief.update(value => ({ ...value, inputs: [...value.inputs, input] }));
+    try { await brief.check(input.id); setForm(null); } catch (failure) {
+      if ((failure as { code?: string }).code === 'SSRF_BLOCKED') { brief.remove(input.id); setRefused(true); } else { setForm(null); onFail(failure); }
     } finally { setAdding(false); }
   };
   return <>
@@ -213,11 +216,12 @@ export function Sources({ brief, websiteCapture, videoPages, onFail }: { brief: 
       <input ref={files} hidden multiple type="file" accept=".txt,.md,.ttf,.otf,.woff2,.svg,image/png,image/jpeg,image/webp,image/svg+xml,video/mp4,video/webm,audio/wav,audio/mpeg" aria-label={t('Assets')} onChange={event => { add(event.target.files); event.target.value = ''; }} />
     </div>
     {form === 'website' && (websiteCapture
-      ? <AddressForm key="website" label={t('Website address')} hint={t('Reads the visible page once. You choose what to use.')} busy={adding} refused={refused} onAdd={url => void addWebsite(url)} onClose={() => setForm(null)} />
+      ? <AddressForm key="website" label={t('Website address')} hint={t('Reads the visible page once. You choose what to use.')} busy={adding} refused={refused} onAdd={url => void addLink({ id: newId(), role: 'website', name: url.hostname, notes: '', url: url.href })} onClose={() => setForm(null)} />
       : <p className="om-muted" role="status">{t('This server does not read websites. Add a screenshot with Assets, and type the facts you need when you check the brief.')}</p>)}
-    {form === 'reference' && !full && !hasReference && <AddressForm key="reference" label={t('Video link')} confirm={t('I may use this video')}
-      hint={t(videoPages ? 'Paste a link to a video or its page, or choose a file. Of a long video you use a part of up to 60 seconds. Not every site works.' : 'Paste a link to a video file, or choose a file. Links to video pages do not work on this server.')} onAdd={addVideoLink} onClose={() => setForm(null)}>
-      <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => video.current?.click()}><RemixIcon name="upload-2-line" size={16} />{t('Choose a file')}</Button>
+    {form === 'reference' && (adding || !full && !hasReference) && <AddressForm key="reference" label={t('Video link')} confirm={t('I may use this video')} busy={adding} refused={refused}
+      hint={t(videoPages ? 'Paste a link to a video or its page. Of a long video you use a part of up to 60 seconds. The app keeps pictures and measurements of it, not the video. Not every site works.' : 'Paste a link to a video file. The app keeps pictures and measurements of it, not the video. Links to video pages do not work on this server.')}
+      onAdd={url => void addLink({ id: newId(), role: 'reference', name: linkName(url), notes: '', url: url.href, rightsConfirmed: true })} onClose={() => setForm(null)}>
+      <div className="om-brief-instead"><Button type="button" variant="ghost" className="om-button h-auto" disabled={adding} onClick={() => video.current?.click()}>{t('Use a file instead')}</Button></div>
     </AddressForm>}
     <Inputs brief={brief} onFail={onFail} />
   </>;
@@ -261,7 +265,9 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
   const value = brief.brief;
   const set = (change: Partial<CreativeBrief>) => brief.update(current => ({ ...current, ...change }));
   const reference = value.inputs.find(input => input.role === 'reference');
-  const frames = reference && latestCheck(brief.checks, reference.id)?.result?.images.filter(image => image.kind === 'frame');
+  const pictures = reference && latestCheck(brief.checks, reference.id)?.result?.images;
+  const frames = pictures?.filter(image => image.kind === 'frame');
+  const changes = pictures?.filter(image => image.kind === 'change') ?? [];
   const found = value.inputs.filter(input => input.role === 'website').flatMap(input => {
     const check = latestCheck(brief.checks, input.id);
     return (check?.result?.images ?? []).map(image => ({ ...image, checkId: check!.id, host: input.name }));
@@ -313,6 +319,11 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
       <ul className="om-brief-frames" tabIndex={0} aria-label={t('Video frames')}>{frames.map(image => <li key={image.name}>
         <img src={checkImageUrl(brief.projectId!, reference.analysisId!, image.name)} alt={t('Frame at {time} s', { time: image.timeSec ?? 0 })} loading="lazy" />
         <span className="om-muted">{image.timeSec} s</span></li>)}</ul>
+      {changes.length > 0 && <>
+        <p className="om-muted">{t('Close looks at each change of shot, from left to right:')}</p>
+        <ul className="om-brief-changes" tabIndex={0} aria-label={t('Changes of shot')}>{changes.map(image => <li key={image.name}>
+          <img src={checkImageUrl(brief.projectId!, reference.analysisId!, image.name)} alt={t('Change at {time} s', { time: image.timeSec ?? 0 })} loading="lazy" />
+          <span className="om-muted">{image.timeSec} s</span></li>)}</ul></>}
       <ul className="om-brief-list">{value.referenceObservations.map(item => {
         const change = (next: Partial<typeof item>) => set({ referenceObservations: value.referenceObservations.map(other => other.id === item.id ? { ...other, ...next } : other) });
         return <li key={item.id} className="om-brief-trait">

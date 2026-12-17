@@ -506,6 +506,11 @@ export class McpToolDispatcher {
         emitToolFinished('success', { replayed });
         return assetReadToolResult(result as unknown as AssetReadResult) as McpToolCallResponse;
       }
+      if (name === 'openmotion_get_project' && argsObj.referenceVideo && Array.isArray(result.content)) {
+        emitToolFinished('success', { replayed });
+        const { content, ...about } = result;
+        return { content: [{ type: 'text', text: JSON.stringify(about) }, ...content as McpToolCallResponse['content']], structuredContent: about };
+      }
 
       const normalized = publicToolResult(result) as Record<string, unknown>;
       emitToolFinished('success', { replayed });

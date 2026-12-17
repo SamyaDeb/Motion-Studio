@@ -39,8 +39,6 @@ let requests: { url: string; method: string; body: Record<string, unknown> | nul
 let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
 let memoryDown = false;
-/** What the server found at the link. */
-let videoFile = { mimeType: 'video/mp4', bytes: 1_000 };
 /** A small stand-in for the brief API: same revision rules, no checks of its own. */
 let server: { revision: number; draft: CreativeBrief; approved: BriefView['approved']; analyses: BriefAnalysisView[] };
 const view = (): BriefView => ({ projectId: 'project-2', ...server });
@@ -72,7 +70,7 @@ const website = (status: BriefAnalysisView['status'], inputId: string, extra: Pa
 beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
-  seq = 0; status = ready; recent = []; requests = []; failNext = null; memoryDown = false; unfinished = []; version = 'v1'; latest = run; videoFile = { mimeType: 'video/mp4', bytes: 1_000 };
+  seq = 0; status = ready; recent = []; requests = []; failNext = null; memoryDown = false; unfinished = []; version = 'v1'; latest = run;
   memory = { available: true, enabled: false, agreedAt: null, preferences: [], decisions: [], removing: 0 };
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -88,7 +86,7 @@ beforeEach(() => {
       } else if (input.endsWith('/approve')) {
         if (sent!.revision !== server.revision) return reply({ code: 'VERSION_CONFLICT', error: 'x' }, 409);
         server = { ...server, approved: { revision: server.revision, approvedAt: '2026-12-16T00:00:00Z', brief: server.draft } };
-      } else if (input.endsWith('/check')) server = { ...server, analyses: [website('processing', server.draft.inputs[0].id)] };
+      } else if (input.endsWith('/check')) server = { ...server, analyses: [{ ...website('processing', server.draft.inputs[0].id), kind: server.draft.inputs[0].role as 'website' }] };
       else if (input.endsWith('/cancel')) server = { ...server, analyses: server.analyses.map(item => ({ ...item, status: 'cancelled' as const })) };
       return reply(view());
     }
@@ -105,8 +103,6 @@ beforeEach(() => {
       else if (method === 'DELETE') memory = { ...memory, decisions: [] };
       return reply(memory);
     }
-    if (input.endsWith('/assets/import-url')) return reply({ jobId: 'job-1', state: 'queued' }, 202);
-    if (input.endsWith('/assets/asset-1')) return reply({ asset: { id: 'asset-1', name: 'x', modality: 'video', currentVersionId: 'version-1', versions: [{ id: 'version-1', ...videoFile }] } });
     if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, route: 'original', memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
     if (input.endsWith('/briefs/templates')) return reply({ templates: [{ id: 'nyt-graph', title: 'NYT Graph', durationSec: 15, posterUrl: null }] });
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
@@ -600,94 +596,86 @@ describe('AgentCreatePanel', () => {
   });
 
   describe('a reference video from a link', () => {
-    const progress = (body: object) => act(async () => { FakeEventSource.last.emit(body as AgentRunEvent); await settle(); });
     const paste = async (link: string) => {
       await mount();
       await type('A film');
       await click('Reference video');
       await type(link, labelled('Video link'));
       await click('Add');
-      expect(imports()).toEqual([]); // Nothing is sent before the person says that they may use it.
+      expect(checks()).toHaveLength(0); // Nothing is sent before the person says that they may use it.
       await act(async () => host.querySelector<HTMLInputElement>('.om-brief-website input[type="checkbox"]')!.click());
       await click('Add');
     };
-    const imports = () => requests.filter(item => item.url.endsWith('/assets/import-url'));
+    const checks = () => requests.filter(item => item.url.endsWith('/check'));
+    const linked = { title: 'A long film', durationSec: 635, startSec: 30 };
+    const found = { contentHash: '', capturedAt: '', facts: [], observations: [], images: [], linked };
+    /** The server finishes the check, and the page asks for it again. */
+    const end = async (result: Partial<BriefAnalysisView>) => {
+      server = { ...server, analyses: [{ ...server.analyses[0], id: `check-${checks().length}`, ...result }] };
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_600); });
+    };
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'setTimeout', 'clearInterval', 'clearTimeout'] }); });
 
-    it('becomes a normal reference video and is looked at', async () => {
+    it('is read by the server and becomes a reference video', async () => {
       await paste('cdn.example.com/films/My%20clip.mp4?x=1');
-      expect(imports().map(item => item.body)).toMatchObject([{ url: 'https://cdn.example.com/films/My%20clip.mp4?x=1', name: 'My clip.mp4', expectedModality: 'video', video: { mayUse: true } }]);
-      expect(host.textContent).toContain('Getting the video…');
+      expect(server.draft.inputs).toMatchObject([{ role: 'reference', name: 'My clip.mp4', url: 'https://cdn.example.com/films/My%20clip.mp4?x=1', rightsConfirmed: true }]);
+      expect(checks()).toHaveLength(1);
+      expect(host.textContent).toContain('Getting the video and looking at it.');
       expect(labelled('Video link')).toBeNull();
       expect(button('Reference video')!.disabled).toBe(true);
-      await progress({ state: 'running', result: null });
-      expect(FakeEventSource.last.closed).toBe(false);
-      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(FakeEventSource.last.closed).toBe(true);
-      expect(server.draft.inputs).toMatchObject([{ role: 'reference', name: 'x', assetId: 'asset-1', versionId: 'version-1' }]);
-      expect(requests.some(item => item.url.endsWith('/check'))).toBe(true);
+      await end({ status: 'ready', result: { ...found, linked: { ...linked, title: 'My film', durationSec: 12 }, observations: [{ id: 'beat', trait: 'beat', text: '120 BPM · 0.3 s', frames: [], certainty: 'estimated' }],
+        images: [{ name: 'frame-00.jpg', kind: 'frame', timeSec: 0, width: 1, height: 1, mimeType: 'image/jpeg' }, { name: 'change-00.jpg', kind: 'change', timeSec: 4, width: 1, height: 1, mimeType: 'image/jpeg' }] } });
+      expect(host.textContent).toContain('My film');
+      await click('Review');
+      expect([...host.querySelectorAll<HTMLImageElement>('.om-brief-frames img, .om-brief-changes img')].map(image => image.alt)).toEqual(['Frame at 0 s', 'Change at 4 s']);
+      expect(labelled('Follow: Beat of the music').getAttribute('aria-checked')).toBe('false');
+      expect(button('Approve and create film')!.disabled).toBe(false);
     });
 
-    it.each([
-      [{ code: 'SSRF_BLOCKED', error: 'private' }, 'Enter a public https:// address.'],
-      [{ code: 'sign_in', error: 'x' }, 'This site shows the video only after a sign-in'],
-      [{ code: 'private', error: 'x' }, 'This video is private or no longer there.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'File is not readable image, video, or audio media' }, 'No video was found behind this link.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'Uploaded media modality "image" does not match expected "video"' }, 'No video was found behind this link.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'Remote asset exceeds maximum size of 500000000 bytes' }, 'This file is too large.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'Public URL download failed with HTTP 404' }, 'This link could not be opened.'],
-    ])('says why %o did not work, and can be tried again', async (end, message) => {
+    it.each([['BLOCKED', 'Enter a public https:// address.'], ['SIGN_IN', 'This site shows the video only after a sign-in'], ['PRIVATE', 'This video is private or no longer there.'],
+      ['NOT_VIDEO', 'No video was found behind this link.'], ['UNREACHABLE', 'This link could not be opened.'], ['TIMED_OUT', 'This took too long and was stopped.']] as const)('says why %s did not work, and can be tried again', async (error, message) => {
       await paste('https://example.com/watch');
-      await progress({ state: 'failed', result: null, ...end });
+      await end({ status: 'failed', error });
       expect(host.textContent).toContain(message);
-      expect(server.draft.inputs).toEqual([]);
       await click('Try again');
-      expect(imports()).toHaveLength(2);
-      expect(host.textContent).toContain('Getting the video…');
+      expect(checks()).toHaveLength(2);
     });
 
-    it('asks which part of a long video to use, and gets only that part', async () => {
+    it('asks which part of a long video to use, reads only that part, and can change it', async () => {
       await paste('https://video.example.com/watch?v=1&t=30');
-      expect(imports()[0].body).toMatchObject({ name: 'video.example.com' });
-      await progress({ state: 'completed', result: { partNeeded: { title: 'A long film', durationSec: 635, startSec: 30 } } });
+      expect(server.draft.inputs[0].name).toBe('video.example.com');
+      await end({ status: 'failed', error: 'PART_NEEDED', result: found });
       expect(host.textContent).toContain('A long film');
       expect(host.textContent).toContain('This video is 10:35 long.');
-      const [start, end] = [...host.querySelectorAll<HTMLInputElement>('.om-brief-part input')];
-      expect([start.value, end.value]).toEqual(['0:30', '1:30']);
-      await type('3:00', end);
+      expect(button('Try again')).toBeUndefined();
+      const fields = () => [...host.querySelectorAll<HTMLInputElement>('.om-brief-part input')];
+      expect(fields().map(field => field.value)).toEqual(['0:30', '1:30']);
+      await type('3:00', fields()[1]);
       await click('Use this part');
       expect(host.textContent).toContain('Enter times such as 1:05');
-      expect(imports()).toHaveLength(1);
-      await type('2:15', start);
+      expect(checks()).toHaveLength(1);
+      await type('2:15', fields()[0]);
       await click('Use this part');
-      expect(imports()[1].body).toMatchObject({ url: 'https://video.example.com/watch?v=1&t=30', video: { mayUse: true, part: { startSec: 135, endSec: 180 } } });
-      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(server.draft.inputs).toMatchObject([{ role: 'reference', assetId: 'asset-1' }]);
+      expect(server.draft.inputs).toMatchObject([{ part: { startSec: 135, endSec: 180 } }]);
+      expect(checks()).toHaveLength(2);
+      await end({ status: 'ready', error: null, result: found });
+      expect(host.textContent).toContain('Ready, from 2:15 to 3:00');
+      expect(fields()).toHaveLength(0);
+      await click('Change part');
+      expect(fields().map(field => field.value)).toEqual(['2:15', '3:00']);
     });
 
-    it('refuses a kind of video, or a size, that cannot be used here', async () => {
-      videoFile = { mimeType: 'video/quicktime', bytes: 1_000 };
-      await paste('https://example.com/clip.mov');
-      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(host.textContent).toContain('No video was found behind this link.');
-      videoFile = { mimeType: 'video/mp4', bytes: 200_000_001 };
-      await click('Try again');
-      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(host.textContent).toContain('This file is too large.');
-    });
-
-    it('adds nothing when it was removed meanwhile', async () => {
-      await paste('https://example.com/clip.mp4');
-      await act(async () => labelled<HTMLButtonElement>('Remove clip.mp4').click());
-      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(host.textContent).not.toContain('clip.mp4');
-    });
-
-    it('asks for a public address before anything is sent, and still offers a file', async () => {
+    it('asks for a public address again when the server refuses it, and still offers a file', async () => {
       await paste('http://example.com/clip.mp4');
       expect(host.textContent).toContain('Enter a public https:// address.');
-      expect(imports()).toEqual([]);
-      expect(button('Choose a file')).toBeTruthy();
+      failNext = { status: 400, code: 'SSRF_BLOCKED', on: '/check' };
+      await type('https://10.0.0.1.example/clip.mp4', labelled('Video link'));
+      await click('Add');
+      expect(host.textContent).toContain('Enter a public https:// address.');
+      expect(now().inputs).toEqual([]);
+      expect(button('Use a file instead')).toBeTruthy();
     });
+    const now = () => (JSON.parse(localStorage.getItem('om-creative-brief')!) as { brief: CreativeBrief }).brief;
   });
 
   it('continues a request from another browser without losing what is here', async () => {

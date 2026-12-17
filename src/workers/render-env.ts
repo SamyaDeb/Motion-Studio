@@ -47,7 +47,12 @@ export const RENDER_ENV_ALLOWLIST: ReadonlySet<string> = new Set([
   'MOTION_RENDER_MEMORY_MB',
   'TZ',
   'LANG',
+  // Only for the video downloader in its closed box, and only with the value below. Renders never get it.
+  'SSL_CERT_FILE',
 ]);
+
+/** The public certificate list of macOS. */
+export const SYSTEM_CERTIFICATES = '/private/etc/ssl/cert.pem';
 
 /**
  * Sensitive environment prefixes/patterns that MUST NEVER appear in any render subprocess env.
@@ -180,6 +185,7 @@ export function assertRenderSubprocessEnvClean(env: Readonly<Record<string, stri
     if (FORBIDDEN_RENDER_ENV_PATTERNS.some((pattern) => pattern.test(key))) {
       violations.push(`forbidden secret key "${key}"`);
     }
+    if (key === 'SSL_CERT_FILE' && value !== SYSTEM_CERTIFICATES) violations.push('another certificate list');
   }
   if (violations.length > 0) {
     throw new Error(`RENDER_ENV_SECURITY_VIOLATION: Refusing render spawn with ${violations.join(', ')}`);

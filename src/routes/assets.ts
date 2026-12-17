@@ -1,5 +1,4 @@
 import { motionHttpPaths as httpPaths } from '../openapi/paths.ts';
-import { assertFromBrowser } from './browser-only.ts';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { AssetListInput } from '../../shared/asset-library.ts';
@@ -186,9 +185,6 @@ export function createAssetRoutes(deps: AssetRoutesDeps): Hono {
     assertAuthorized(auth, 'assets:write', true);
     const body = await readJsonBody(c);
 
-    const video = body.video as { mayUse?: unknown; part?: { startSec?: unknown; endSec?: unknown } } | undefined;
-    // Only the person can say that a video may be used, so a token cannot ask for this.
-    if (video) assertFromBrowser(c, auth);
     const result = await assetService.importFromPublicUrl(auth, {
       url: body.url as string,
       name: body.name as string,
@@ -198,7 +194,6 @@ export function createAssetRoutes(deps: AssetRoutesDeps): Hono {
       parentVersionId: body.parentVersionId as string | undefined,
       itemId: body.itemId as string | undefined,
       expectedModality: body.expectedModality as AssetModality | undefined,
-      ...(video && { video: { mayUse: video.mayUse === true, ...(video.part && { part: { startSec: Number(video.part.startSec), endSec: Number(video.part.endSec) } }) } }),
     });
     return c.json(result, result.replayed ? 200 : 202);
   });

@@ -520,6 +520,15 @@ Asked for by the person, which changes the decision in [04](04-creative-inputs.m
 - Tried outside the app: details were readable for YouTube Shorts, X, Loom, TED and Dailymotion. Vimeo, Reddit and Facebook wanted a sign-in. TikTok failed. An Instagram post gave no video. Getting around this is not planned.
 - No film was made from a linked video, and no live Codex run was used.
 
+### Changed after that: the video is read and deleted, and more is measured — 18 December 2026
+
+Asked for by the person. A linked video is no longer saved as a library file. Rules and the list of what is measured are in [04](04-creative-inputs.md).
+
+- Test clips with known truth: hard cuts at 2 and 4 s; a dissolve from 2 to 2.8 s and a fade through black from 2.5 to 3.5 s, each found within 0.15 s; a moving square that is not taken for a change; still and moving stretches; made-up beats at 75, 96, 120 and 140 BPM, each within 1 BPM; hiss, silence and uneven hits give no beat. These clips are simple. On real films, soft changes over strong movement can be missed, and a beat can be wrong.
+- Browser test part `videoLink`, real launcher, worker and network, **scripted** agent: 2 of 2 parts pass. Link, part, review, approval, film. The agent got every picture and only the ticked values; the library holds no video. Pictures and the exact text the agent got: `~/motion-studio-evidence/2026-12-18-link/browser/`.
+- Real downloads in the closed box, read to the end: X, Loom, TED, Dailymotion and YouTube. TED and Dailymotion failed first, because FFmpeg had no certificate list for parts of a playlist. One YouTube Short was refused with a request to prove that no bot is asking; the app says that the site did not give out the video. Vimeo wants a sign-in.
+- Not known: whether the added values make live films better. That comparison needs live Codex runs, after the limit resets on 23 December.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
