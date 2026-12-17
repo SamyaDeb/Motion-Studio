@@ -13,7 +13,7 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M6 | BUILT. T13, T14, T22 PASS. T21 PARTIAL | `codex/motion-m6-shared-memory`. With memory on, the remembered logo hold reached film 2; the remembered "no bouncy text" made no measurable difference. See the M6 log. |
 | M7 | PASS | `codex/motion-m7-m8-editor-release`. T12 and T18 pass for the AI panel, and one live change each to a selected text and to a film edited by hand. See the M7 and M8 log. |
 | M8 | BUILT. T15, T16, T17, T19 PASS. T20 PARTIAL | Same branch. Event rules and the GSAP question are left for a person. See the M7 and M8 log. |
-| M9 | NOT STARTED | — |
+| M9 | PARTS 1–4 AND 6 DONE. PART 5 NOT RUN | `codex/motion-m9-e2e-submission`. Late answers, real websites, no dead ends, one browser test of the whole app, submission prepared. The live rehearsal waits for the Codex reset on 23 December 2026, 00:42 IST. Eligibility NOT CHECKED. See the M9 log. |
 
 Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See [the roadmap](13-roadmap.md).
 
@@ -350,7 +350,7 @@ Facts checked: exports, thumbnails, checked frames and filmstrips all started Ch
 Found by testing, and fixed: Chrome ignores the option name commonly given for limiting WebRTC, so packets passed the gate; the editor page itself loaded a picture address named by the film.
 
 Known limits:
-- Chrome does not yet honour `webrtc 'block'` in a content policy. The preview removes WebRTC from the film's page, but a film that builds its own inner frame could get it back and send small packets. Exports are not affected.
+- Chrome does not yet honour `webrtc 'block'` in a content policy and only logged an error for it, so M9 removed the directive. The protection is the same as before: the preview removes WebRTC from the film's page, but a film that builds its own inner frame could get it back and send small packets. Exports are not affected.
 - The preview and exports no longer download fonts by name from Google. A font must be in the project or come with the engine.
 - Library items that load three.js or clipper from a public address do not work locally: `vfx-liquid-background`, `vfx-liquid-glass`, `vfx-portal`, and five examples in `openmotion-design-remix`. The built-in templates are not affected.
 - Found later while testing the launcher, and fixed: the first file rules stopped films that name a font of this Mac, and films with a video clip. Both are tests now.
@@ -415,6 +415,98 @@ The template route and the film with Geniffy unreachable ran live at the end of 
 - Final checks: `npm run check`, the three typechecks and `git diff --check` clean; `tests/cloud` with PostgreSQL 781 pass, 1 skipped; full Studio suite 11,935 pass, run alone; probe, MCP onboarding and route tests pass; Studio build passes. The M3 security, M4 brief, M5 visual check and M6 memory tests are part of these. No MCP tool changed, so the handbook stays as it is.
 - Next: M9.
 
+## M9 log — 17 December 2026
+
+- Milestone / date / engineer: M9 end to end and submission / 17 December 2026 / Claude Code. Branch `codex/motion-m9-e2e-submission` from `eda9802f9`. Local commits only.
+- **No live Codex run was made.** Weekly use was 91 % on 17 December. "Scripted" means a stand-in for the agent. "Real Codex program" means the installed Codex with a local stand-in for the model, so it proves the waiting, not a film.
+- Evidence: `~/motion-studio-evidence/2026-12-17-m9/`.
+
+### Part 1: never lose a finished film
+
+| Check | Result | Evidence |
+|---|---|---|
+| 60 minutes to answer, not counted as Codex's working time | PASS | Every limit in the chain now waits: the turn clock, the run token and Codex's own tool timeout. Real Codex program 0.178.0-alpha.5: it waited 33 minutes for the answer, then saved (its own clock says 1,982 s). A second copy that I started by mistake at the same time failed at its start, because Codex did not answer its status check; both wrote into one log |
+| Reload or closed page does not answer | PASS, scripted | Browser test: reload and a 12 s wait, longer than the old limit |
+| Time ran out, Codex died, app stopped: the film is kept, then saved or discarded | PASS, scripted | Browser test with the real launcher stopped at the open question; `tests/cloud/unsaved-film.test.ts` for late answer, changed project, explicit no, double click and the repair save |
+| Different words for no, time out and lost connection | PASS | `AgentCreatePanel.test.tsx` |
+| Time left, tab title, notification the person turns on | PASS | Browser test for the first two, page tests for the notification. A real notification on the desktop was not looked at |
+
+### Part 2: websites
+
+`studio1hq.com`, `linear.app`, `framer.com`, `notion.com` and `stripe.com` were read and the pictures looked at: all show the real page and the real logo (`websites/`). Page scripts stay off. 20 tests with local fixtures: loading screen, hidden content, cookie banner, SVG logo, no logo.
+
+### Part 3: no dead ends
+
+All the points in the request are fixed. Also found:
+
+| Found | What was done |
+|---|---|
+| After an **Undo** in the editor every Codex save was refused, and undoing a failed run could bring back what had been undone | Fixed, with tests in `agent-runs.test.ts` and `agent-run-store.test.ts` |
+| A reference video without a ticked trait did nothing, silently | The review says so |
+| "Use Claude Code instead" did not say how to connect | Link to the connection page |
+| `/skills` was a page without use here | Leads to the Motion page |
+| A template project of a peer branch shows 0:48 in the editor while its film has 24 s | Not on this branch. Open, cause unknown |
+| `seriesNotes` in `BrandStories.tsx` is Chinese only | That page is not reachable in this profile. Open for the hosted product |
+| The "not found" page says "Back to Explore" | Leads to the Motion page. Wording left |
+| Library cards have no moving preview | Their previews are on the internet. The cards work |
+| The strip of a shape in the timeline can be mostly black | It shows the moment before the shape has grown. Cosmetic |
+
+### Part 4: browser test
+
+`npm run test:motion`: real launcher, database, storage, renderer and Chrome, scripted agent, local stand-in for memory.
+
+| Run | Result |
+|---|---|
+| New, empty folder with its own downloads, visible browser | 10 of 11 parts passed. Two checks in `failures` failed, both mistakes in the test: other words for a refused address, and a sign-in state that is remembered for 20 s |
+| `failures` again after correcting the test | 14 of 14 checks passed |
+
+- Exports: 1920x1080 with sound, 1080x1920 with sound, 1280x720; all 6 s by `ffprobe`, frames looked at.
+- 1280, 1440 and 1920 px in light and dark: no page is too wide, no page errors, no failed requests. A film was made with the keyboard only.
+- The pictures were looked at. The films are those of a script, so they say nothing about quality.
+- A 720p export needs a film made in 1280x720. There is no setting for it.
+
+### Gates
+
+| ID | Result | Evidence |
+|---|---|---|
+| T01 startup, edit, save, reopen, export | PASS | Browser test, 17 December |
+| T02 branding and routes | PASS | Browser test and route tests. Hosted text unchanged |
+| T03 native agent probe | PASS | M2; Codex and Claude Code connected again with the local instructions |
+| T04 Codex real generation | PASS, live in M3, M5, M8 | Not repeated in M9 |
+| T05 Claude real generation | PASS, live in M2 | M9: real Claude Code connects; the edit itself was scripted |
+| T06 failure, approval, cancel | PASS | Browser test, `agent-runs.test.ts`, `unsaved-film.test.ts` |
+| T07 mixed inputs | PASS | Live in M4; scripted in the browser test |
+| T08 website failure and private addresses | PASS | Browser test: address of this computer, private address, public name that leads here |
+| T09 media import | PASS | Browser test and M4 |
+| T10 skill library | PASS | M5 |
+| T11 two genres | PASS, live in M5 | Not repeated |
+| T12 editor regression | PASS | Browser test: text, color, time, layers, undo, redo, reload, versions |
+| T13 context switching | PASS | M6; browser test with an MCP client |
+| T14 conflict and crash | PASS | Browser test: killed agent, killed worker, stopped app |
+| T15 export formats | PASS | Browser test |
+| T16 local API security | PASS | `local-request-security.test.ts` |
+| T17 preview and render isolation | PASS, one limit | M8A; the WebRTC limit remains |
+| T18 accessibility | PASS | Browser test: keyboard, focus, widths, themes. No screen reader was used |
+| T19 clean setup | PASS | New clone of the local commits, only the commands of the guide: install, build, first start, status, stop, backup, restore; then film, change and three exports in the browser (`clean/`). On the same Mac and user, not on a new one |
+| T20 attribution and submission | PARTIAL | [Submission package](17-submission.md) prepared. Event rules NOT CHECKED, GSAP question open |
+| T21 memory changes the result | PARTIAL | M5 and M6 as before: logo hold 2.0–2.4 s with memory, 1.1–1.3 s without; "no bouncy text" no difference. The new comparison is NOT RUN |
+| T22 memory limits | PASS | Browser test: off, agree, use, forget, off. M3 and M6 for no key and unavailable |
+
+### Final checks
+
+- `npm run check`, the three typechecks, the Studio build and `git diff --check`: clean.
+- `tests/cloud` with PostgreSQL: 807 pass, 1 skipped (the optional live smoke test).
+- Full Studio suite, alone: 11,938 pass, 7 failed. One was real, a stylesheet missing from a test's list, and is fixed. Six in `WorkspacePageNavigation.test.tsx` ran out of their 5 seconds. Both files pass alone with the normal limits (137 of 137). The whole suite was not repeated after that.
+
+Secrets, counts only: Geniffy key 0 in commits, build, browser pictures, logs and evidence. Two texts in the commits and three in older evidence look like a token; all are the public default of the upstream repository, which this app refuses.
+
+Every copy of the app with the same Geniffy key uses the same memory. Tests therefore never use the real key (`GENIFFY_BASE_URL` with a stand-in).
+
+### Left to do
+
+- Part 5, the live rehearsal, after 23 December 2026, 00:42 IST, if weekly use is below 80 %. It needs a site, a permitted reference and own assets from the person.
+- The answers in [17](17-submission.md#open-questions).
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -427,6 +519,7 @@ The template route and the film with Geniffy unreachable ran live at the end of 
 | M5 routes, styles, templates, visual check | Director, production, recreate and template guides, library skills, built-in templates and clone service, `render_thumbnail` job, timeline reader, M3 approvals | Route from the brief, guide record, style choice, start from a template, frames shown to the agent and the person, one approved repair, two demo films | `codex/motion-m5-skills-demos`; M5 log above | Eligibility not checked; M9 gate |
 | M7 AI panel in the editor | Dock, timeline, selection snapshot, pending-edit queue, change events, version history, M3 to M6 runs | One panel, strict selection field read by the server, saves tied to the run's version, read-only state during a run | `codex/motion-m7-m8-editor-release`; M7 log above | Eligibility not checked; M9 gate |
 | M8 safe rendering, launcher, release checks | HyperFrames engine, exporter, Chrome, FFmpeg, GSAP, migrations, template sync, runtime lock | Render guard and gate, local GSAP, launcher, storage proof, local guide, generated notices | `codex/motion-m7-m8-editor-release`; M8 log above | Eligibility not checked; M9 gate |
+| M9 end to end and submission | M3 to M8, website capture, MCP page and setup texts, launcher | Kept films and late answers, reading behind loading screens, local agent page, undo fix, browser test with scripted agent and memory, checklist, submission package | `codex/motion-m9-e2e-submission`; M9 log above | Eligibility not checked |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |

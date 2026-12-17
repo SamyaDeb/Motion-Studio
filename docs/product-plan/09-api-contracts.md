@@ -22,6 +22,7 @@ These are new product adapter contracts, not claimed upstream endpoints. Map to 
 | GET /runs/:id/events | SSE with sequence, resume and heartbeat |
 | POST /runs/:id/cancel | Cancel owned embedded run; external mode unsupported |
 | POST /runs/:id/approvals/:approvalId | Allow once / deny, validated run scope |
+| POST /runs/:id/unsaved | As built in M9: save or discard a finished film nobody answered about. 409 when the project moved on |
 | POST /projects/:id/revisions/:rev/restore | Restore through upstream revision mechanism |
 | POST /projects/:id/exports | Start render of immutable revision |
 | GET /exports/:id | Actual render status and metadata |
@@ -30,7 +31,7 @@ These are new product adapter contracts, not claimed upstream endpoints. Map to 
 
 ## Types
 ```ts
-type RunState = 'queued'|'running'|'awaiting_approval'|'validating'|
+type RunState = 'queued'|'running'|'awaiting_approval'|'validating'|'unsaved'|
   'succeeded'|'failed'|'cancelled'|'interrupted'|'external_handoff';
 type RunEvent = {
   runId: string; seq: number; at: string;
