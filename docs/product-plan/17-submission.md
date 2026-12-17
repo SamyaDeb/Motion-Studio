@@ -14,11 +14,12 @@ What we can claim, each with evidence in [16-status](16-status.md):
 
 - Making, changing and repairing films with the person's own Codex plan, with an approval before every save.
 - A brief from a prompt, website, reference video, logo, pictures, fonts, sound and text files.
+- A reference video from a link: the person says that they may use it and picks a part of up to 60 seconds. Only that part is kept.
 - Memory of confirmed sentences: look up, show, use, forget. Works without it.
 - The same film continued in Claude Code through MCP.
 - Rendering in a closed-off Chrome on the same computer.
 
-What we must not claim: "offline", "free", "learns by itself", "always follows every rule", or anything about films of other products. In the M6 comparison the logo hold changed (2.0 to 2.4 s with memory, 1.1 to 1.3 s without), and "no bouncy text" made no difference.
+What we must not claim: "any video site works", "offline", "free", "learns by itself", "always follows every rule", or anything about films of other products. In the M6 comparison the logo hold changed (2.0 to 2.4 s with memory, 1.1 to 1.3 s without), and "no bouncy text" made no difference.
 
 ## Demo script, 2 min 40 s
 
@@ -27,7 +28,7 @@ Shown on screen the whole time when true: "Time cut" for a shortened wait, "Prep
 | Time | Picture | Words |
 | --- | --- | --- |
 | 0:00–0:15 | Second film, full screen. Label: Prepared | "This film was made from one short sentence. The studio already knew how I like my logo." |
-| 0:15–0:45 | Motion page: prompt, website, reference video, logo. Review with the read website | "For my first film I give it a site, a video whose pace I like, and my logo. I see exactly what it read, and approve." |
+| 0:15–0:45 | Motion page: prompt, website, logo, then a video link: the tick, the part, its frames. Review. Label: Time cut | "For my first film I give it a site, my logo, and a link to a video whose pace I like. I may use it, and I pick ten seconds. I see exactly what it read, and approve." |
 | 0:45–1:05 | Codex steps, the question, **Allow once**, checked frames. Label: Time cut | "My own Codex plan does the work. It cannot save without my answer. If I am away, the film waits for me." |
 | 1:05–1:30 | Editor, AI panel: "No bouncy text. Hold the logo for 2 seconds." Then **For all future films** and the notice. Label: Time cut | "Two things I do not like. I say so once, and choose to remember it. This is all that is sent." |
 | 1:30–1:55 | New, short prompt. The given sentences, then the film. Label: Time cut | "New film, one sentence, neither rule repeated. Here is what memory gave the agent, and here is the film." |
@@ -42,19 +43,20 @@ Shown on screen the whole time when true: "Time cut" for a shortened wait, "Prep
 | --- | --- | --- | --- |
 | 1 | Film 2, full screen | Live film 2 | After 23 December |
 | 2 | Brief and review | Own site, permitted reference, own logo | Waits for the person's material |
+| 2b | Video link, tick, part, frames | App only. Use Big Buck Bunny (© Blender Foundation, CC BY 3.0) or an own video | Can be recorded now |
 | 3 | Approval and checked frames | Live film 1 | After 23 December |
 | 4 | Correction and consent | Live change | After 23 December |
 | 5 | Film 2 with the given sentences | Live | After 23 December |
 | 6 | Comparison with memory on and off | At least two runs each | After 23 December, if the limit allows |
 | 7 | Forget | App only | Can be recorded now |
 | 8 | Edit and export | App only | Can be recorded now |
-| 9 | Credits card | Text above | Can be made now |
+| 9 | Credits card | Text above, and the credit of the reference video | Can be made now |
 
 The pictures in the evidence folder `2026-12-17-m9` come from the **scripted** agent. They show the app, not the quality of Codex films, and may only be used with that label.
 
 ## Contribution ledger
 
-Base: OpenMotion `e71c2b6c21e99085bcd6e338b6f3af7a5b37a18c` (11 December 2026). Everything after it, 16 and 17 December 2026, is ours.
+Base: OpenMotion `e71c2b6c21e99085bcd6e338b6f3af7a5b37a18c` (11 December 2026). Everything after it, 16 to 18 December 2026, is ours.
 
 | Milestone | Commits | Range | Lines added / removed |
 | --- | --- | --- | --- |
@@ -65,7 +67,7 @@ Base: OpenMotion `e71c2b6c21e99085bcd6e338b6f3af7a5b37a18c` (11 December 2026). 
 | M5 routes, styles, templates, visual check | 7 | `5dfdf3b22`..`02300a422` | 1,927 / 118 |
 | M7 AI panel in the editor | 2 | `02300a422`..`fecb5fef5` | 1,673 / 335 |
 | M8 closed-off rendering, launcher | 5 | `fecb5fef5`..`eda9802f9` | 1,817 / 99 |
-| M9 late answers, real websites, no dead ends, browser test | see `git log` | `eda9802f9`.. | see `git diff --shortstat` |
+| M9 late answers, real websites, no dead ends, browser test, video links | see `git log` | `eda9802f9`.. | see `git diff --shortstat` |
 
 Check it: `git diff --shortstat e71c2b6c..HEAD` and `git log --oneline e71c2b6c..HEAD`. The lines include tests, documents and translations into ten languages; program code is less than half of them.
 
@@ -96,6 +98,7 @@ If the rules do not allow forks, stop and decide again. Copying the code without
 
 | Question | Why |
 | --- | --- |
+| The reference video in the demo | It must be an own video or one with an open licence, with its credit shown. The site it is on may also forbid downloads, YouTube for example, so an own file or link is safest |
 | Official rules, dates and judging criteria | Nothing here has been checked against them |
 | Are forks and code from before the event allowed? | Most of the product is upstream code |
 | Is Geniffy required, and how must it be used? | It is optional in the app, off until the person agrees |

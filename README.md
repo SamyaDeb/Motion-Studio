@@ -116,7 +116,7 @@ Open the actual `studioUrl` or `previewUrl` printed at startup, then choose **Te
 
 Motion Studio turns one approved brief into a film you can edit. Films, media and exports stay on your own computer, and your own Codex plan does the creative work.
 
-- **Brief:** a prompt, a public website, a reference video, your logo, pictures, fonts and sound. You see what was read and approve it before anything starts.
+- **Brief:** a prompt, a public website, a reference video (a file, or a link and the part to use), your logo, pictures, fonts and sound. You see what was read and approve it before anything starts.
 - **Make:** Codex works on this one film only and asks before every save. A finished film is kept when you answer late. Claude Code can continue the same film.
 - **Correct:** change the whole film or one selected text from inside the editor, then keep it or go back.
 - **Remember:** confirm a correction as a sentence, and later films get it. You see exactly what was used and can forget it. This needs a Geniffy key and is off until you agree.
@@ -132,7 +132,7 @@ npm run motion:start
 
 `npm run motion:status` shows what is running and `npm run motion:stop` stops it. [Setup, editing, export, backup and recovery](docs/motion-studio-local.md) · [Try everything in 20 minutes](docs/motion-studio-test-checklist.md)
 
-Limits: macOS only, with Homebrew and Node.js 26.11.1. Making films needs Codex with a ChatGPT plan and uses that plan's limits. Codex, website reading and memory use the internet. Codex looks at a few frames, so watch a film before you use it.
+Limits: macOS only, with Homebrew and Node.js 26.11.1. Making films needs Codex with a ChatGPT plan and uses that plan's limits. Codex, website reading, video links and memory use the internet. Video links do not work for every site, and you need the right to use the video. Codex looks at a few frames, so watch a film before you use it.
 
 ### Start from an existing project
 

@@ -13,7 +13,7 @@ A professional, browser-based creative workspace that turns a brief, website, mo
 | R04 | Native Claude Code connection | P0 | Same; embedded only if verified permitted and supported |
 | R05 | Unified multi-input creative brief | P0 | Prompt, URLs, references and assets coexist and persist |
 | R06 | Website context extraction | P0 | Real website screenshots, source URL, editable facts and palette |
-| R07 | Reference analysis | P0 | Timestamped frames and motion observations guide an original result |
+| R07 | Reference analysis | P0 | Timestamped frames and motion observations guide an original result. A file, or a link to a video or its page ([rules](04-creative-inputs.md)) |
 | R08 | OpenMotion motion workflows and skills | P0 | Catalog searchable; agent receives relevant actual guides |
 | R09 | Editable composition | P0 | Generated source opens in existing runtime; supported elements editable |
 | R10 | Editor | P0 | Play, seek, timeline, selection, text/transform edit and save |
@@ -25,12 +25,12 @@ A professional, browser-based creative workspace that turns a brief, website, mo
 | R15 | Reusable brand kits and animated style discovery | P1 | Saved assets and genuine previews |
 | R16 | Local launcher | P0 command, P1 installer | One documented command starts and stops everything, including PostgreSQL, Redis and S3 storage; installers optional |
 
-P0 is mandatory for release, except embedded provider connection may be a documented fallback rather than falsely advertised. P1 only after P0 end-to-end works. P2/deferred: cloud hosting, collaboration, pricing, generative image/video/voice services, advanced 3D authoring, long-form nonlinear video editor, arbitrary video URL downloads, marketplace, mobile editing, model fine-tuning.
+P0 is mandatory for release, except embedded provider connection may be a documented fallback rather than falsely advertised. P1 only after P0 end-to-end works. P2/deferred: cloud hosting, collaboration, pricing, generative image/video/voice services, advanced 3D authoring, long-form nonlinear video editor, marketplace, mobile editing, model fine-tuning.
 
 ## Workflows
 1. First run: local readiness check -> choose native agent -> complete native login if needed -> verify connection -> create project. If no agent, browse templates and manually edit; no fabricated generation.
 2. Create: start project from blank/template/brief. Attach multiple kinds of inputs. Review extracted facts/assets, choose optional style and duration (default 15 s, 16:9). Generate -> progress/cancel -> preview -> edit -> export. Optional storyboard review; skip for quick mode.
-3. Reference: upload permitted MP4 -> contact sheet -> mark desired traits -> combine with own brand materials -> original composition, not copied logos/music.
+3. Reference: permitted MP4, or a link and the part to use -> contact sheet -> mark desired traits -> combine with own brand materials -> original composition, not copied logos/music.
 4. Revise: select scene/element -> instruction -> review diff/preview -> accept or revert. If agent changes arbitrary code, inspect supported properties rather than implying all elements have visual controls.
 5. Resume: reopen from project list, continue with either provider using project context; history remains intact.
 
