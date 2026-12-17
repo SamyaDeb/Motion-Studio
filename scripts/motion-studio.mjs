@@ -260,6 +260,8 @@ async function step(place, title, name, args, env, say) {
 
 /** The memory key is read at each start and handed to the app only. It is not stored anywhere else. */
 async function memoryKey() {
+  // Tests use a stand-in for the memory service. It never gets the person's own key.
+  if (process.env.GENIFFY_BASE_URL) return process.env.GENIFFY_API_KEY;
   const text = await readFile(path.join(repo, '.env'), 'utf8').catch(() => '');
   return /^GENIFFY_API_KEY=["']?([^"'\s]+)["']?\s*$/m.exec(text)?.[1];
 }
@@ -317,7 +319,7 @@ async function start(place, say) {
         else if (service.role === 'api') {
           const memory = await memoryKey();
           // The settings above meet every rule the app checks before it lets a page start Codex.
-          own = { ...env, AGENT_BRIDGE: 'codex', WEBSITE_CAPTURE: 'true', PATH: `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`, ...(process.env.CODEX_BIN && { CODEX_BIN: process.env.CODEX_BIN }), ...(memory && { GENIFFY_API_KEY: memory }) };
+          own = { ...env, AGENT_BRIDGE: 'codex', WEBSITE_CAPTURE: 'true', PATH: `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`, ...(process.env.CODEX_BIN && { CODEX_BIN: process.env.CODEX_BIN }), ...(memory && { GENIFFY_API_KEY: memory }), ...(process.env.GENIFFY_BASE_URL && { GENIFFY_BASE_URL: process.env.GENIFFY_BASE_URL }) };
         } else own = { ...env, WORKER_ROLE: service.role };
         started.push(service);
         await launch(place, state, service, own);

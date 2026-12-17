@@ -251,6 +251,7 @@ export function ClaudeCodeView({ project, inEditor = false, onClose, onCopied, c
       {saved && !inEditor && <OpenFilm projectId={project.projectId} />}
       <Button type="button" variant="ghost" className="om-button h-auto" data-primary={saved ? undefined : true} onClick={() => void copyTextToClipboard(brief).then(onCopied)}>{t('Copy request')}</Button>
       <Button type="button" variant="ghost" className="om-button h-auto" onClick={onClose}>{t(project.change === null ? 'Back to your request' : 'Back to your film')}</Button>
+      {!saved && <a className="om-text-link" href="/mcp-setup" target="_blank" rel="noopener">{t('Connection help')}</a>}
     </div>
   </>;
 }

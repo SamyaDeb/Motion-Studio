@@ -243,6 +243,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
     {reference && frames && <section className="om-brief-section" aria-label={t('Reference video')}>
       <h4 className="om-subtitle">{t('What to follow from the reference video')}</h4>
       <p className="om-muted">{t('Codex sees these frames. It follows only what you select, and does not copy the words, brand or sound.')}</p>
+      {!value.referenceObservations.some(item => item.follow) && <p role="status">{t('Nothing is selected yet, so this video does not guide the film.')}</p>}
       <ul className="om-brief-frames" tabIndex={0} aria-label={t('Video frames')}>{frames.map(image => <li key={image.name}>
         <img src={checkImageUrl(brief.projectId!, reference.analysisId!, image.name)} alt={t('Frame at {time} s', { time: image.timeSec ?? 0 })} loading="lazy" />
         <span className="om-muted">{image.timeSec} s</span></li>)}</ul>

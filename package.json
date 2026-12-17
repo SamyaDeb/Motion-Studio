@@ -18,6 +18,7 @@
     "worker:render": "WORKER_ROLE=render node --experimental-strip-types src/entrypoints/worker.ts",
     "catalog:sync": "node --experimental-strip-types scripts/sync-catalog-cas.ts",
     "test": "node --experimental-strip-types --test tests/cloud/*.test.ts",
+    "test:motion": "node tests/e2e/motion-studio.mjs",
     "test:cloud": "node --experimental-strip-types --test tests/cloud/*.test.ts",
     "check": "node --experimental-strip-types scripts/check.ts",
     "build:studio": "npm run build:inline && npm run build:template-cards && vite build --config studio/vite.config.ts && node scripts/build-browser-export.mjs && node scripts/build-template-guide.mjs && node scripts/build-local-edit.mjs",

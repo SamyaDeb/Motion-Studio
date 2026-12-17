@@ -378,7 +378,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "请使用 {url} 上的 Motion Studio 工具。如果你没有这些工具，请停下来让我为你连接：步骤见 {page}。不要安装任何东西，也不要让我把令牌粘贴到对话中。",
     "Wait for my request before you create or change a project.": "在创建或修改项目之前，请等待我的要求。",
     "Where things are": "数据位置",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "你的影片、上传文件和设置都在这台电脑的一个数据文件夹中。运行 npm run motion:status 可查看其位置。"
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "你的影片、上传文件和设置都在这台电脑的一个数据文件夹中。运行 npm run motion:status 可查看其位置。",
+    "Nothing is selected yet, so this video does not guide the film.": "尚未选择任何内容，因此该视频不会影响影片。"
   },
   "ja": {
     "Check again": "再確認",
@@ -759,7 +760,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "{url} の Motion Studio ツールを使ってください。ツールがない場合は作業を止め、私に接続を依頼してください。手順は {page} にあります。何もインストールせず、このチャットにトークンを貼り付けるよう求めないでください。",
     "Wait for my request before you create or change a project.": "プロジェクトを作成または変更する前に、私の依頼を待ってください。",
     "Where things are": "データの場所",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "動画、アップロード、設定はこのコンピューターの 1 つのデータフォルダーにあります。場所は npm run motion:status で確認できます。"
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "動画、アップロード、設定はこのコンピューターの 1 つのデータフォルダーにあります。場所は npm run motion:status で確認できます。",
+    "Nothing is selected yet, so this video does not guide the film.": "まだ何も選択されていないため、この動画は作品の参考にされません。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -1140,7 +1142,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "{url}의 Motion Studio 도구를 사용하세요. 도구가 없으면 멈추고 저에게 연결을 요청하세요. 방법은 {page}에 있습니다. 아무것도 설치하지 말고, 이 채팅에 토큰을 붙여 넣으라고 하지 마세요.",
     "Wait for my request before you create or change a project.": "프로젝트를 만들거나 변경하기 전에 제 요청을 기다리세요.",
     "Where things are": "데이터 위치",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "영상, 업로드, 설정은 이 컴퓨터의 데이터 폴더 하나에 있습니다. 위치를 보려면 npm run motion:status를 실행하세요."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "영상, 업로드, 설정은 이 컴퓨터의 데이터 폴더 하나에 있습니다. 위치를 보려면 npm run motion:status를 실행하세요.",
+    "Nothing is selected yet, so this video does not guide the film.": "아직 선택한 항목이 없어 이 영상은 결과물에 반영되지 않습니다."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -1521,7 +1524,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Nutze die Motion-Studio-Werkzeuge unter {url}. Wenn du sie nicht hast, halte an und bitte mich, dich zu verbinden: Die Schritte stehen unter {page}. Installiere nichts und bitte mich nicht, einen Token in diesen Chat einzufügen.",
     "Wait for my request before you create or change a project.": "Warte auf meinen Wunsch, bevor du ein Projekt erstellst oder änderst.",
     "Where things are": "Wo alles liegt",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Deine Filme, Uploads und Einstellungen liegen in einem Datenordner auf diesem Computer. Wo er ist, zeigt npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Deine Filme, Uploads und Einstellungen liegen in einem Datenordner auf diesem Computer. Wo er ist, zeigt npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Noch ist nichts ausgewählt, daher dient dieses Video nicht als Vorlage für den Film."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -1902,7 +1906,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Utilisez les outils Motion Studio à l’adresse {url}. Si vous ne les avez pas, arrêtez-vous et demandez-moi de vous connecter : les étapes sont sur {page}. N’installez rien et ne me demandez pas de coller un jeton dans cette discussion.",
     "Wait for my request before you create or change a project.": "Attendez ma demande avant de créer ou de modifier un projet.",
     "Where things are": "Où se trouvent vos données",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Vos films, fichiers importés et réglages sont dans un seul dossier de données sur cet ordinateur. Pour voir où il se trouve, exécutez npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Vos films, fichiers importés et réglages sont dans un seul dossier de données sur cet ordinateur. Pour voir où il se trouve, exécutez npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Rien n’est encore sélectionné, donc cette vidéo ne guide pas le film."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -2283,7 +2288,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Используй инструменты Motion Studio по адресу {url}. Если их нет, остановись и попроси меня подключить тебя: шаги описаны на {page}. Ничего не устанавливай и не проси вставить токен в этот чат.",
     "Wait for my request before you create or change a project.": "Дождись моего запроса, прежде чем создавать или изменять проект.",
     "Where things are": "Где что хранится",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Фильмы, загрузки и настройки хранятся в одной папке данных на этом компьютере. Чтобы узнать, где она, выполните npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Фильмы, загрузки и настройки хранятся в одной папке данных на этом компьютере. Чтобы узнать, где она, выполните npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Пока ничего не выбрано, поэтому это видео не влияет на фильм."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -2664,7 +2670,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Usa las herramientas de Motion Studio en {url}. Si no las tienes, detente y pídeme que te conecte: los pasos están en {page}. No instales nada ni me pidas que pegue un token en este chat.",
     "Wait for my request before you create or change a project.": "Espera mi solicitud antes de crear o cambiar un proyecto.",
     "Where things are": "Dónde está todo",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Tus vídeos, archivos subidos y ajustes están en una carpeta de datos de este ordenador. Para ver dónde está, ejecuta npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Tus vídeos, archivos subidos y ajustes están en una carpeta de datos de este ordenador. Para ver dónde está, ejecuta npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Aún no hay nada seleccionado, así que este vídeo no guía el resultado."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -3045,7 +3052,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Use as ferramentas do Motion Studio em {url}. Se não as tiver, pare e peça que eu conecte você: as etapas estão em {page}. Não instale nada e não peça que eu cole um token nesta conversa.",
     "Wait for my request before you create or change a project.": "Aguarde meu pedido antes de criar ou alterar um projeto.",
     "Where things are": "Onde as coisas ficam",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Seus filmes, envios e configurações ficam em uma pasta de dados neste computador. Para ver onde ela está, execute npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Seus filmes, envios e configurações ficam em uma pasta de dados neste computador. Para ver onde ela está, execute npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Nada foi selecionado ainda, então este vídeo não orienta o filme."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -3426,7 +3434,8 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "Usa gli strumenti di Motion Studio su {url}. Se non li hai, fermati e chiedimi di collegarti: i passaggi sono su {page}. Non installare nulla e non chiedermi di incollare un token in questa chat.",
     "Wait for my request before you create or change a project.": "Attendi la mia richiesta prima di creare o modificare un progetto.",
     "Where things are": "Dove si trovano i dati",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmati, file caricati e impostazioni sono in un’unica cartella dati su questo computer. Per vedere dove si trova, esegui npm run motion:status."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmati, file caricati e impostazioni sono in un’unica cartella dati su questo computer. Per vedere dove si trova, esegui npm run motion:status.",
+    "Nothing is selected yet, so this video does not guide the film.": "Non è ancora selezionato nulla, quindi questo video non guida il filmato."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -3807,6 +3816,7 @@
     "Use the Motion Studio tools at {url}. If you do not have them, stop and ask me to connect you: the steps are at {page}. Do not install anything, and do not ask me to paste a token into this chat.": "{url} adresindeki Motion Studio araçlarını kullan. Araçlar yoksa dur ve seni bağlamamı iste: adımlar {page} adresinde. Hiçbir şey kurma ve bu sohbete belirteç yapıştırmamı isteme.",
     "Wait for my request before you create or change a project.": "Bir proje oluşturmadan veya değiştirmeden önce isteğimi bekle.",
     "Where things are": "Veriler nerede",
-    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmleriniz, yüklemeleriniz ve ayarlarınız bu bilgisayardaki tek bir veri klasöründedir. Yerini görmek için npm run motion:status komutunu çalıştırın."
+    "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmleriniz, yüklemeleriniz ve ayarlarınız bu bilgisayardaki tek bir veri klasöründedir. Yerini görmek için npm run motion:status komutunu çalıştırın.",
+    "Nothing is selected yet, so this video does not guide the film.": "Henüz bir şey seçilmedi, bu yüzden bu video filme yön vermiyor."
   }
 }

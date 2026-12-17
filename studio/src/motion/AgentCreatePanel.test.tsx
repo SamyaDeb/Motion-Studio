@@ -516,6 +516,7 @@ describe('AgentCreatePanel', () => {
     expect(host.querySelector('textarea')!.value).toBe('HANDOFF {"projectId":"project-2","briefRevision":1,"memory":false}');
     expect(host.textContent).toContain('The user wants calm.');
     expect(starts()).toHaveLength(0);
+    expect(host.querySelector('a[href="/mcp-setup"]')!.textContent).toBe('Connection help');
     expect(button('Cancel')).toBeUndefined();
     await act(async () => { await vi.advanceTimersByTimeAsync(4_100); });
     expect(host.textContent).not.toContain('A new version was saved');
