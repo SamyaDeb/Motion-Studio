@@ -114,7 +114,15 @@ Open the actual `studioUrl` or `previewUrl` printed at startup, then choose **Te
 
 ### Run Motion Studio privately on a Mac
 
-Keep films, media and exports on your own computer. One command starts the app with its database, storage and video renderer:
+Motion Studio turns one approved brief into a film you can edit. Films, media and exports stay on your own computer, and your own Codex plan does the creative work.
+
+- **Brief:** a prompt, a public website, a reference video, your logo, pictures, fonts and sound. You see what was read and approve it before anything starts.
+- **Make:** Codex works on this one film only and asks before every save. A finished film is kept when you answer late. Claude Code can continue the same film.
+- **Correct:** change the whole film or one selected text from inside the editor, then keep it or go back.
+- **Remember:** confirm a correction as a sentence, and later films get it. You see exactly what was used and can forget it. This needs a Geniffy key and is off until you agree.
+- **Finish:** edit text, color, timing and layers by hand, then export an MP4.
+
+One command starts the app with its database, storage and video renderer:
 
 ```sh
 brew install postgresql@16 redis minio
@@ -122,7 +130,9 @@ npm ci && NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio
 npm run motion:start
 ```
 
-`npm run motion:status` shows what is running and `npm run motion:stop` stops it. [Setup, editing, export, backup and recovery](docs/motion-studio-local.md).
+`npm run motion:status` shows what is running and `npm run motion:stop` stops it. [Setup, editing, export, backup and recovery](docs/motion-studio-local.md) · [Try everything in 20 minutes](docs/motion-studio-test-checklist.md)
+
+Limits: macOS only, with Homebrew and Node.js 26.11.1. Making films needs Codex with a ChatGPT plan and uses that plan's limits. Codex, website reading and memory use the internet. Codex looks at a few frames, so watch a film before you use it.
 
 ### Start from an existing project
 
@@ -801,6 +811,7 @@ OpenMotion is licensed under [Apache-2.0](LICENSE). Third-party code, templates,
 | --- | --- |
 | [OpenDesign](https://github.com/nexu-io/open-design) | Develops OpenMotion and provides its UI foundations, resource structure, brand direction and Apache-2.0 HTML design templates, design systems, Skills, craft guides and scenario task profiles; [design system](docs/design-system.md), [design library notices](library/design/NOTICE.md) and [Motion showcase](https://open-design.ai/motion/) |
 | [Hyperframes](https://github.com/heygen-com/hyperframes) | HTML-to-video composition, Studio and rendering foundations, pinned to 0.9.7; creator references, external adaptation demonstrations and component source; [engine notes](docs/hyperframes.md), [template notices](template-library/NOTICE.md) and [catalog provenance](docs/template-catalog.md) |
+| Geniffy | Hosted memory service behind the optional memory of the local Motion Studio, through its official SDK; its licence is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 | [MotionGit](https://motiongit.com/) / adunext | Kinetic Tech source packaged as Presenter Tech; [license and attribution](library/templates/presenter-tech/NOTICE.md) |
 | [Hypit](https://github.com/hypit-ai/hypit) | Inspiration for agent-led viral-video cloning and editable variants; no runtime imported here |
 | [rea-video](https://github.com/JuneYaooo/rea-video) | Reference analysis and case studies for [live-action unboxing](https://github.com/JuneYaooo/rea-video/blob/main/docs/cases/unboxing/report_en.md) and [characters, code and screen footage](https://github.com/JuneYaooo/rea-video/blob/main/docs/cases/dual_role/report_en.md); [showcase attribution](docs/readme/brand-showcase/README.md), no runtime imported here |

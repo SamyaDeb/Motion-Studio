@@ -30,13 +30,18 @@ Open <http://127.0.0.1:4173/motion>.
 ## Make, edit and export
 
 1. **Make a film.** On the Motion page, describe it, optionally add a website, a reference video or your own files, choose **Review** and approve what Codex will work from. Codex asks before every save.
+   - You have 60 minutes to answer. You can reload or close the page: the question stays open. Turn on the notification if you want to be called.
+   - If nobody answers in time, or Codex or the app stops, the finished film is kept. The page offers **Save this film** and **Discard**. Saving works only while the project is still on the version Codex started from. Your own "Do not allow" discards it.
+   - A reference video guides the film only in what you tick under it.
 2. **Change it.** In the editor, open the **AI** panel, select a text or shape, and say what should change. While Codex works you can watch and play, but not edit. Then keep the change or go back to the version before.
 3. **Edit by hand.** Text, colors, timing and layers work as usual, with undo and versions.
-4. **Export.** Choose **Export** and MP4. The film keeps its own size, for example 1920×1080, 1280×720 or 1080×1920. Edits during an export do not change its result.
+4. **Export.** Choose **Export** and MP4. The film keeps its own size, so for 720p ask for 1280x720 in your request. For a vertical film choose 9:16 above the preview. Edits during an export do not change its result.
 
 ### Connect another agent
 
-The app accepts MCP clients on this computer with its own token. For Claude Code:
+Open **MCP · Connect Agent** in the app. It creates a token and shows the command for Claude Code and Codex. A token made there ends after 90 days and can be revoked before that.
+
+The app also has one fixed token of its own. With it, in a terminal:
 
 ```sh
 claude mcp add --transport http motion-studio http://127.0.0.1:4173/mcp \
@@ -47,7 +52,7 @@ Claude Code then keeps this token in its own settings. Anyone who has it can rea
 
 ### Memory
 
-With `GENIFFY_API_KEY` in the `.env` file of this repository, films can use what you chose to remember. The key is read at each start and stays in the app. Without it everything else works the same.
+With `GENIFFY_API_KEY` in the `.env` file of this repository, films can use what you chose to remember. The key is read at each start and stays in the app. Without it everything else works the same. Every copy of the app that uses this key shares the same memory, so **Forget everything** in one copy empties it for all.
 
 ## What a film may do
 
@@ -106,5 +111,7 @@ Delete the old folder only after you have seen your films again.
 | Codex is not ready | Open Codex once and sign in, then reload the page |
 
 After an update of this repository run `npm ci`, the build command and `npm run motion:start`. The database is updated at the start, so make a backup first. An older version of the app cannot be used with a newer database.
+
+To try everything once, follow the [test checklist](motion-studio-test-checklist.md).
 
 Licences of everything used: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
