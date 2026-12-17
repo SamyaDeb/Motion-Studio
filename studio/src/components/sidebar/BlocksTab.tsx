@@ -17,6 +17,7 @@ import {
   getCategoryColors,
   type BlockCategory,
 } from "../../utils/blockCategories";
+import { isMotionStudioProfile } from "../../utils/studioProfile";
 import { usePlayerStore } from "../../player";
 import { formatTime } from "../../player/lib/time";
 import { useStudioShellContext } from "../../contexts/StudioContext";
@@ -40,6 +41,8 @@ interface BlocksTabProps {
 export const BlocksTab = memo(function BlocksTab({ onAddBlock, onPreviewBlock }: BlocksTabProps) {
   const { t } = useI18n();
   const mvp = useMvpEditor();
+  // The local app does not load pictures from other sites, so the cards show their own placeholder.
+  const remotePreviews = !isMotionStudioProfile();
   const { loading, error, search, setSearch, category, setCategory, filteredBlocks } =
     useBlockCatalog();
   const [promptModal, setPromptModal] = useState<{ title: string; prompt: string } | null>(null);
@@ -117,8 +120,8 @@ export const BlocksTab = memo(function BlocksTab({ onAddBlock, onPreviewBlock }:
                   duration={dur}
                   category={block.category}
                   tags={block.tags}
-                  posterUrl={block.name === "blur-in" ? blurInPosterUrl : block.preview?.poster}
-                  videoUrl={block.preview?.video}
+                  posterUrl={block.name === "blur-in" ? blurInPosterUrl : remotePreviews ? block.preview?.poster : undefined}
+                  videoUrl={remotePreviews ? block.preview?.video : undefined}
                   onPreview={onPreviewBlock}
                   onShowPrompt={mvp ? undefined : setPromptModal}
                   onAdd={

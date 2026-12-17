@@ -746,11 +746,19 @@ export function AccountSettings({
         <>
           <div className="om-account-identity">
             <span className="om-avatar"><RemixIcon name="user-3-line" size={36} /></span>
-            <h1 className="om-title">{subscription ? t('Subscription & usage') : named ? name : email || t('Your OpenDesign account')}</h1>
-            <p className="om-muted">{(subscription || named) && email ? email : t('Your creative workspace, connected.')}</p>
+            <h1 className="om-title">{focused && isDevMode ? t('This computer') : subscription ? t('Subscription & usage') : named ? name : email || t('Your OpenDesign account')}</h1>
+            <p className="om-muted">{focused && isDevMode ? t('Motion Studio runs only on this computer. There is no account and no sign-in, and there is nothing to pay here.') : (subscription || named) && email ? email : t('Your creative workspace, connected.')}</p>
           </div>
 
-          {isDevMode && (
+          {focused && isDevMode && (
+            <section className="om-card om-card-stack">
+              <h2 className="om-subtitle">{t('Where things are')}</h2>
+              <p className="om-muted">{t('Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.')}</p>
+              <p className="om-muted">{t('Codex and Claude Code use your own plans. Their providers receive what you send with a request.')}</p>
+            </section>
+          )}
+
+          {isDevMode && !focused && (
             <section className="om-card om-card-stack" role="status" data-dev-mode="true">
               <div className="om-settings-row">
                 <h2 className="om-subtitle">{t('Local Dev Mode')}</h2>
@@ -862,7 +870,7 @@ export function AccountSettings({
             </section>
           ) : (
             <>
-              {signedIn && (
+              {signedIn && !(focused && isDevMode) && (
                 <section className="om-card om-account-summary">
                   <div>
                     <h2 className="om-subtitle">{t(isDevMode ? 'Local developer session' : 'Connected to OpenDesign')}</h2>
@@ -939,7 +947,7 @@ export function AccountSettings({
                 </section>
               )}
 
-              {signedIn && (
+              {signedIn && !(focused && !connections?.length) && (
                 <section id="account-connections" className="om-settings-section" aria-label={t('Connected applications')}>
                   <div className="om-settings-row">
                     <div>
@@ -1004,6 +1012,7 @@ function WorkspaceTokens({ switchingWorkspace, showToast }: {
   showToast: ReturnType<typeof useToast>['showToast'];
 }) {
   const { t } = useI18n();
+  const focused = isMotionStudioProfile();
   const mounted = useRef(true);
   const latestRead = useRef(0);
   const [tokens, setTokens] = useState<PersonalAccessTokenRecord[] | null>(null);
@@ -1103,7 +1112,7 @@ function WorkspaceTokens({ switchingWorkspace, showToast }: {
       <div className="om-settings-row">
         <div>
           <h2 className="om-subtitle">{t('Personal access tokens')}</h2>
-          <p className="om-muted">{t('Use a Bearer token to connect external MCP Agents over Streamable HTTP (/mcp) when OAuth 2.1 is unavailable.')}</p>
+          <p className="om-muted">{t(focused ? 'A token lets an agent on this computer read and change your projects. Make one for each agent, and revoke it when you no longer need it.' : 'Use a Bearer token to connect external MCP Agents over Streamable HTTP (/mcp) when OAuth 2.1 is unavailable.')}</p>
         </div>
         <Tooltip label={t('Refresh tokens')} wrap>
           <IconButton
@@ -1147,7 +1156,7 @@ function WorkspaceTokens({ switchingWorkspace, showToast }: {
                 type="text"
                 value={tokenName}
                 onChange={event => setTokenName(event.target.value)}
-                placeholder={t('e.g. Cursor laptop or CI runner')}
+                placeholder={t(focused ? 'For example: Claude Code' : 'e.g. Cursor laptop or CI runner')}
                 aria-label={t('Token name')}
                 maxLength={80}
               />
@@ -1169,7 +1178,7 @@ function WorkspaceTokens({ switchingWorkspace, showToast }: {
           </div>
         </div>
         <div className="om-settings-row">
-          <span className="om-muted">{t('Scopes')}: {DEFAULT_PAT_SCOPES.join(', ')}</span>
+          <span className="om-muted">{focused ? t('The token is shown only once.') : `${t('Scopes')}: ${DEFAULT_PAT_SCOPES.join(', ')}`}</span>
           <Button variant="ghost" className="om-button h-auto" data-primary type="submit" disabled={creatingToken || !tokenName.trim()}>
             <RemixIcon name="lock-line" size={15} />
             {t(creatingToken ? 'Creating token…' : 'Create token')}

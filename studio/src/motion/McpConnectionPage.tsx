@@ -42,11 +42,18 @@ import type { WorkspaceChrome } from './WorkspaceChromeContext';
 import { useAccountSummary } from './AccountSettings';
 import { hasEntitlementModalListeners, openEntitlementModal, useCloudWebMode } from './entitlementModalBus';
 import { isDesktopApp } from '../utils/platformHost';
+import { LocalAgentPage } from './LocalAgentPage';
 import './McpConnectionPage.css';
 
 const DSH_PLUGIN_URL = 'https://github.com/nexu-io/openmotion/tree/main/integrations/dsh';
 
-export function McpConnectionPage({
+type McpConnectionPageProps = Parameters<typeof HostedConnectionPage>[0];
+/** Motion Studio runs on this computer only, so its steps are different from those of the hosted service. */
+export function McpConnectionPage(props: McpConnectionPageProps) {
+  return isMotionStudioProfile() ? <LocalAgentPage inSettings={props.inSettings} breadcrumb={props.breadcrumb} /> : <HostedConnectionPage {...props} />;
+}
+
+function HostedConnectionPage({
   openLibrary: openLibraryRaw,
   openProviders: openProvidersRaw,
   previewsEnabled = true,
@@ -70,7 +77,6 @@ export function McpConnectionPage({
   inSettings?: boolean;
 }) {
   const { t, locale } = useI18n();
-  const focused = isMotionStudioProfile();
   const toast = useToast();
   const community = useCommunityLink();
   const { info, failed, retry } = useIntegrationInfo();
@@ -78,7 +84,7 @@ export function McpConnectionPage({
   const cloudHostedGames = useCloudFeatureEnabled('cloudHostedGames');
   const stage1Cloud = !cloudHostedGames;
   const httpTransport = isStreamableHttpTransport(info?.transport) ? info.transport : null;
-  const primaryClients = focused ? clients.filter(supportsLocalConnection) : stage1Cloud
+  const primaryClients = stage1Cloud
     ? gameMcpClients
     : httpTransport
       ? [...gameMcpClients, ...clients.filter(item => item.host === 'chatgpt')]
@@ -97,10 +103,10 @@ export function McpConnectionPage({
     else setLocalRoute(previous => ({ ...previous, ...patch }));
   };
   const setClientId = (nextClient: McpClient) => changeRoute({ client: nextClient, setup: 'agent' });
-  const client = focused || stage1Cloud
+  const client = stage1Cloud
     ? (primaryClients.find(item => item.id === clientId) ?? primaryClients[0])
     : (clients.find(item => item.id === clientId) ?? clients[0]);
-  useRouteDocumentTitle(inSettings ? null : `${t('Connect Agent')} — ${focused ? brand.motionStudio.name : brand.editorName}`);
+  useRouteDocumentTitle(inSettings ? null : `${t('Connect Agent')} — ${brand.editorName}`);
   const clientKey = client.id as tracking.McpClient;
   const manualOpen = setupMode === 'manual';
   const manualPanelId = useId();
@@ -404,7 +410,7 @@ export function McpConnectionPage({
     >
       {breadcrumb}
 
-      {!focused && !inSettings && !signedIn && (
+      {!inSettings && !signedIn && (
         <div className="om-mcp-entitlement-strip">
           <span className="om-mcp-entitlement-copy">
             <span className="om-mcp-entitlement-dot" aria-hidden="true" />
@@ -451,7 +457,7 @@ export function McpConnectionPage({
                 <span className="om-mcp-h1-agent">{heroClientDisplay}</span>
                 {heroLine1After.trim() ? <span>{heroLine1After.trim()}</span> : null}
               </span>
-              {focused ? <span className="om-mcp-h1-line">{t('Connect Agent')}</span> : <span className="om-mcp-h1-line">
+              <span className="om-mcp-h1-line">
                 {heroLine2Lead ? <span>{heroLine2Lead}</span> : null}
                 <span className="om-mcp-h1-brand-group">
                   {heroLine2BrandPrefix ? <span>{heroLine2BrandPrefix}</span> : null}
@@ -461,7 +467,7 @@ export function McpConnectionPage({
                   <span>OpenDesign</span>
                 </span>
                 {heroLine2After.trim() ? <span>{heroLine2After.trim()}</span> : null}
-              </span>}
+              </span>
             </h1>
 
             {httpTransport && (
@@ -522,7 +528,7 @@ export function McpConnectionPage({
                   )}
                 </div>
 
-                {!focused && <div className="om-mcp-hero-note">
+                <div className="om-mcp-hero-note">
                   <Button
                     variant="plain"
                     className="om-text-link"
@@ -533,7 +539,7 @@ export function McpConnectionPage({
                     <span>{t('Explore 375+ OpenGame templates')}</span>
                     <RemixIcon name="arrow-right-s-line" size={14} aria-hidden="true" />
                   </Button>
-                </div>}
+                </div>
 
                 {httpTransport && isWorkbuddy && (
                   <p className="om-mcp-hero-note" data-testid="mcp-workbuddy-trust-note">
@@ -675,10 +681,10 @@ export function McpConnectionPage({
               <Button
                 variant="plain"
                 className="om-nav-item"
-                onClick={() => changeRoute({ ...(focused ? { motion: true } : { explore: true }), settings: null, mcpExample: null })}
+                onClick={() => changeRoute({ explore: true, settings: null, mcpExample: null })}
               >
                 <RemixIcon name="arrow-left-line" size={15} aria-hidden="true" />
-                {t(focused ? 'Home' : 'Back to Explore')}
+                {t('Back to Explore')}
               </Button>
             </div>
             <h2 className="om-subtitle">{t(matchedExample.title)}</h2>
@@ -707,20 +713,20 @@ export function McpConnectionPage({
         )}
 
         {/* Hero Lower: Left 4-Step Rail + Right Visual Stage + Full-Width Prompt Bar */}
-        {!focused && <McpHeroShowcaseStage
+        <McpHeroShowcaseStage
           enabled={previewsEnabled}
           onCopyPrompt={text => copy(text, { kind: 'starter', capability: 'hero-stage', includesSetup: false })}
-        />}
+        />
 
         {/* 3 Higgsfield-Style Centered Cinematic Feature Carousels */}
-        {!focused && <McpFeatureCarousels
+        <McpFeatureCarousels
           enabled={previewsEnabled}
           brandKitEnabled={brandKitEnabled}
           onCopy={(slideId, text) => copy(text, { kind: 'capability_example', capability: slideId, includesSetup: false })}
-        />}
+        />
 
         {/* 12-Card Scenario Template Gallery */}
-        {!focused && <McpTemplateShowcase
+        <McpTemplateShowcase
           enabled={previewsEnabled}
           brandKitEnabled={brandKitEnabled}
           initialCategory={galleryPosition?.category ?? 'all'}
@@ -729,10 +735,10 @@ export function McpConnectionPage({
           onCategory={value => click('mcp_templates', 'category_select', { option: value })}
           onPreview={id => click('mcp_templates', 'open_detail', { capability: id })}
           onCopy={(id, instruction) => copy(instruction, { kind: 'capability_example', capability: id, includesSetup: false })}
-        />}
+        />
 
         {/* 3 Advantage Pillar Cards */}
-        {!focused && <section className="om-mcp-section" id="why" aria-labelledby="mcp-why-heading">
+        <section className="om-mcp-section" id="why" aria-labelledby="mcp-why-heading">
           <div className="om-mcp-sec-head">
             <h2 id="mcp-why-heading">{t('Why choose OpenDesign MCP')}</h2>
           </div>
@@ -747,7 +753,7 @@ export function McpConnectionPage({
               </McpTiltCard>
             ))}
           </div>
-        </section>}
+        </section>
 
         {/* Standalone 6-Item High-Frequency FAQ Accordion */}
         <section className="om-mcp-section" id="mcp-faq" aria-labelledby="mcp-faq-heading">
@@ -805,14 +811,14 @@ export function McpConnectionPage({
           deepLinkExample={example}
           manualScenario={manualScenario}
           onCopyCapability={copyCapability}
-          onOpenProviders={focused ? undefined : openProviders('mcp_resources')}
+          onOpenProviders={openProviders('mcp_resources')}
           onDocLink={doc => docLink('mcp_resources', doc)()}
           onToggleTools={expanded => click('mcp_capabilities', 'tool_list_open', { expanded })}
           onFaqOpen={faqIndex => click('mcp_faq', 'faq_open', { faq_index: faqIndex })}
         />
       </div>
 
-      {!focused && !inSettings && (
+      {!inSettings && (
         <McpSiteFooter
           community={community}
           onScrollTo={scrollTo}

@@ -3,7 +3,7 @@ import { readWorkspacePage, workspacePageHref, type SettingsSection } from '../m
 import { resolveLegacyQueryRedirect } from './LegacyQueryRedirect';
 
 const localSettings = new Set<SettingsSection>(['account', 'general', 'appearance', 'privacy', 'help', 'about', 'mcp']);
-const localSurfaces = new Set(['motion', 'templates', 'editor', 'settings', 'assets', 'skills', 'mcp-setup']);
+const localSurfaces = new Set(['motion', 'templates', 'editor', 'settings', 'assets', 'mcp-setup']);
 const base = 'http://workspace.local';
 
 export function isMotionStudioSettingsSection(section: SettingsSection): boolean {

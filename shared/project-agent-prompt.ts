@@ -1,3 +1,4 @@
+import { localConnectRule } from './local-agent.ts';
 import { cloudMcpConflictPolicy, cloudMcpConflictPolicyZh } from './cloud-mcp-connection-policy.ts';
 import {
   agentConnectionGuideUrl,
@@ -11,6 +12,7 @@ export type ProjectAgentInfo = Pick<IntegrationInfo, 'previewUrl' | 'dataDirecto
 
 /** A continuation brief identifies saved work; it never carries provider credentials. */
 export function projectAgentContext(info: ProjectAgentInfo, project: { id: string; title: string }, locale = 'en') {
+  if (info.localApp) return [`Project: ${project.title}`, `Project ID: ${project.id}`, localConnectRule(info.previewUrl)].join('\n');
   const origin = new URL(info.previewUrl).origin;
   const projectUrl = `${origin}/#project/${encodeURIComponent(project.id)}`;
   const cloud = isCloudIntegration(info);
@@ -38,6 +40,10 @@ export function projectAgentContext(info: ProjectAgentInfo, project: { id: strin
 
 export function projectAgentPrompt(info: ProjectAgentInfo, project: { id: string; title: string }, locale = 'en') {
   const cloud = isCloudIntegration(info);
+  if (info.localApp) {
+    return [projectAgentContext(info, project, locale), '',
+      'Read the latest version of this project first, then make the changes I ask for. Keep everything else. If I have not said what to change, ask me. When you are done, give me the link to the project.'].join('\n');
+  }
   if (cloud) {
     return projectAgentContext(info, project, locale) + '\n\n' + (locale === 'zh-CN' ? cloudMcpConflictPolicyZh : cloudMcpConflictPolicy) + (locale === 'zh-CN'
       ? '\n\n请继续编辑这个 OpenMotion 项目。如果当前尚未接入上述云端 MCP 端点，或仍连接着旧版 local stdio OpenMotion MCP / 本地插件，请先按接入指引安全接入云端 MCP 并完成 OAuth 授权（保留本地工程文件，不要执行新建模板引导，完成后直接继续本项目）。先读取最新内容，再根据我的要求修改，保留已有内容和编辑历史。如果我还没有说明修改要求，先问我想改什么。完成后打开项目预览，方便我查看和继续调整。'

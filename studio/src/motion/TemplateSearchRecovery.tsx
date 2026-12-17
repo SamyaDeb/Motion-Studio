@@ -23,6 +23,8 @@ type SearchRecovery = {
   query: string; context: ListContext; reason: 'no_results' | 'unsuitable' | 'catalog_empty';
   searchAction?: ReactNode; visible: boolean; expanded: boolean; onExpand: () => void;
   onOpenSkill?: (id: string, trigger: HTMLButtonElement) => void;
+  /** Leads to this app's own form for a film. Without it, the request is written here and copied for an agent. */
+  onMakeFilm?: () => void;
 };
 type HomeReference = { home: true; titleId: string; onClose: () => void };
 
@@ -248,10 +250,10 @@ export function TemplateSearchRecovery(props: RequestCallbacks & (SearchRecovery
         <span aria-hidden="true" className="om-avatar"><MotionIcon name="film" size={18} /></span>
         <div>
           <h3 className="om-title">{t('Start with a reference')}</h3>
-          <p className="om-muted">{t('Use a video link or local video to create an editable project.')}</p>
+          <p className="om-muted">{t(props.onMakeFilm ? 'Describe your film, add a reference video and let Codex make it.' : 'Use a video link or local video to create an editable project.')}</p>
         </div>
         <div className={styles.recoveryPrimary}>
-          <Button variant="ghost" ref={start} className="om-button h-auto" data-primary onClick={() => choose('reference')}>
+          <Button variant="ghost" ref={start} className="om-button h-auto" data-primary onClick={() => props.onMakeFilm ? props.onMakeFilm() : choose('reference')}>
             {t('Make a video from a reference')}<MotionIcon name="arrow-right" size={16} />
           </Button>
         </div>

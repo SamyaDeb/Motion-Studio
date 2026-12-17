@@ -1,3 +1,4 @@
+import { localConnectRule } from './local-agent.ts';
 import { cloudMcpConflictPolicy, cloudMcpConflictPolicyZh } from './cloud-mcp-connection-policy.ts';
 import { projectFileExample, projectFileInstruction } from './project-file-guide.ts';
 import { clipMoveExample, clipMoveInstruction, clipMoveLimits, projectEditExample, projectEditInstruction } from './clip-move-guide.ts';
@@ -58,6 +59,8 @@ export type IntegrationInfo = {
   deployment?: { type: 'docker' | 'cloud'; containerName?: string };
   templateSource?: 'repository' | 'hosted' | 'cms' | 'catalog';
   templateEnvironment?: 'dev' | 'prod';
+  /** Motion Studio on this computer. It is reached like the cloud service, but there is no account and nothing to install. */
+  localApp?: true;
   workspaceId?: string;
   gamePlayOrigin?: string;
   name: string;
@@ -82,6 +85,7 @@ export function buildCloudIntegrationInfo(options: {
   authorizationServerUrl?: string;
   resourceMetadataUrl?: string;
   tools: { name: string; description: string }[];
+  localApp?: boolean;
 }): IntegrationInfo {
   const origin = options.publicOrigin.replace(/\/$/, '');
   const mcpUrl = `${origin}/mcp`;
@@ -89,6 +93,7 @@ export function buildCloudIntegrationInfo(options: {
   return {
     deployment: { type: 'cloud' },
     templateSource: 'catalog',
+    ...(options.localApp ? { localApp: true as const } : {}),
     ...(options.workspaceId ? { workspaceId: options.workspaceId } : {}),
     ...(normalizedGamePlayOrigin ? { gamePlayOrigin: normalizedGamePlayOrigin } : {}),
     name: 'OpenMotion',
@@ -119,7 +124,7 @@ export function isStreamableHttpTransport(
 }
 
 export type PartialIntegrationHint = Partial<
-  Pick<IntegrationInfo, 'previewUrl' | 'dataDirectory' | 'transport' | 'deployment'>
+  Pick<IntegrationInfo, 'previewUrl' | 'dataDirectory' | 'transport' | 'deployment' | 'localApp'>
 >;
 
 export function isCloudIntegration(info: PartialIntegrationHint | null | undefined): boolean {
@@ -403,6 +408,7 @@ export function setupPrompt(
   options?: { waitForBrief?: boolean },
 ) {
   const waitForBrief = options?.waitForBrief ?? true;
+  if (info?.localApp) return [localConnectRule(info.previewUrl, message => translate(message, { url: '{url}', page: '{page}' })), ...(waitForBrief ? [translate('Wait for my request before you create or change a project.', {})] : [])].join('\n');
   if (info && isStreamableHttpTransport(info.transport)) {
     const mcpUrl = info.transport.url;
     const guide = setupGuideUrl(info);

@@ -1,0 +1,11 @@
+/* Layout only. Colors, type and controls come from the shared design system. */
+.om-local-agent { display: grid; align-content: start; justify-items: start; gap: var(--motion-space-20); width: min(100%, 880px); margin-inline: auto; padding: var(--motion-space-24); }
+.om-local-agent :is(p, ul, ol, pre) { margin: 0; }
+.om-local-agent header, .om-local-agent-notes { display: grid; gap: var(--motion-space-8); }
+.om-local-agent .om-choice-tabs .om-nav-item { white-space: nowrap; }
+.om-local-agent-steps { display: grid; gap: var(--motion-space-16); width: 100%; padding: 0; list-style: none; }
+.om-local-agent-steps .om-inset { width: 100%; overflow-x: auto; }
+.om-local-agent-steps pre:focus-visible { outline: 2px solid var(--motion-focus); outline-offset: 2px; }
+.om-local-agent-steps code { overflow-wrap: anywhere; }
+.om-local-agent-steps pre code { white-space: pre-wrap; }
+.om-local-agent-notes ul { display: grid; gap: var(--motion-space-4); padding-inline-start: var(--motion-space-20); list-style: disc; }

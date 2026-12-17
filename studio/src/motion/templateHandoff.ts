@@ -1,5 +1,7 @@
 import { cloudMcpConflictPolicy } from '../../../shared/cloud-mcp-connection-policy.ts';
 import { translate, type Locale } from '../i18n/messages';
+import { isMotionStudioProfile } from '../utils/studioProfile';
+import { localConnectRule } from '../../../shared/local-agent';
 import { getCachedCloudDisklessMode } from '../utils/cloudRuntime';
 import { motionApi, type ProjectCatalog, type WorkspaceStatus } from './useWorkspace';
 import { isEditableTemplate, type GalleryTemplate } from '../../../shared/catalog';
@@ -103,6 +105,13 @@ export async function prepareTemplateProject(template: GalleryTemplate, original
 
 export function templateHandoffPrompt(template: GalleryTemplate, locale: Locale, info?: { previewUrl?: string; transport?: { type?: string } } | null) {
   const editable = isEditableTemplate(template);
+  if (isMotionStudioProfile()) {
+    const say = (message: string) => translate(locale, message);
+    return [localConnectRule(info?.previewUrl || window.location.origin, say), `${say('Template')}: ${template.title} (${template.id})`,
+      say(editable ? 'Make a separate project from this template, then change it to match my request.' : 'Only a reference video and notes exist for this template. Make a new film from my content that follows its style, and do not promise an exact copy.'),
+      say('Leave my other projects as they are. Ask me for names, text or pictures that are missing, and do not invent facts. Give me the link to the project when you are done.'),
+      `${say('My request')}:`].join('\n') + '\n';
+  }
   const isCloud = info?.transport?.type === 'streamable-http' || (!info && getCachedCloudDisklessMode());
   const cloudSetupUrl = isCloud
     ? `${(info?.previewUrl || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '')}/install.md`

@@ -9,7 +9,7 @@ describe('Motion Studio routes', () => {
     pathname => expect(resolveMotionStudioRedirect(pathname, '', '')).toBe('/motion'),
   );
 
-  it.each(['/motion', '/templates', '/assets', '/skills', '/settings/about', '/mcp-setup/codex', '/404', '/api/health', '/something-unknown'])(
+  it.each(['/motion', '/templates', '/assets', '/settings/about', '/mcp-setup/codex', '/404', '/api/health', '/something-unknown'])(
     'leaves %s to the normal router',
     pathname => expect(resolveMotionStudioRedirect(pathname, '', '')).toBeNull(),
   );

@@ -29,8 +29,9 @@ export function MotionTemplateShelf({ root, active }: { root: RefObject<HTMLElem
   const [limit, setLimit] = useState(batchSize);
   const [priority, setPriority] = useState<string | null>(null);
   const { purposes, industries } = useMemo(() => templateCollectionFacets(catalog ?? []), [catalog]);
+  const hasBrands = useMemo(() => groupBrandSeries(catalog ?? []).length > 0, [catalog]);
   const categories: readonly (readonly [TemplateCollection | 'all', string])[] = catalog
-    ? [['all', 'All'], ['top-100-brands', 'TOP 100 brands'], ...purposes.map(purpose => [`purpose:${purpose}`, purpose] as const), ['builtin', 'Editable templates']]
+    ? [['all', 'All'], ...(hasBrands ? [['top-100-brands', 'TOP 100 brands'] as const] : []), ...purposes.map(purpose => [`purpose:${purpose}`, purpose] as const), ['builtin', 'Editable templates']]
     : [['all', 'All']];
   const topBrands = collection === 'top-100-brands';
   // Same ranking as the Explore shelf: one lead work per brand, best-performing brands first.

@@ -101,6 +101,7 @@ import {
 import { PREVIEW_BRIDGE_ASSET_RE, PREVIEW_BRIDGE_PATH } from '../studio/engine/preview-bridge.ts';
 import { BROWSER_EXPORT_VENDOR_PATH } from '../studio/routes/preview.ts';
 import { isAssetLease, renewAssetLease, resolveAssetWorkspace } from '../auth/preview-asset-lease.ts';
+import { localAgentGuide } from '../../shared/local-agent.ts';
 import { hasMinRole, hasScope, requireProgrammaticEdit, type AuthContext } from '../contracts/auth.ts';
 import { CloudError, featureDeferredP2, isCloudError } from '../contracts/errors.ts';
 import type { StoragePort } from '../contracts/storage.ts';
@@ -628,6 +629,8 @@ function createCloudMediaJobsPort(deps: {
   eventBus: Pick<RedisEventBus, 'publish'>;
   assets: AssetLibraryService;
   cloudTracking?: CloudTrackingHandle;
+  /** The local app has no model that makes media. Its stand-in is for development and its output must never end up in a film. */
+  unavailable?: boolean;
 }): MediaJobPort & {
   handleMediaAction(auth: AuthContext, args: Record<string, unknown>): Promise<Record<string, unknown>>;
 } {
@@ -722,6 +725,9 @@ function createCloudMediaJobsPort(deps: {
     auth: AuthContext,
     input: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => {
+    if (deps.unavailable) {
+      throw new CloudError('FEATURE_DISABLED', 'Motion Studio does not generate pictures, video or audio. Use files that the person adds instead.', { status: 409, applied: false });
+    }
     const modality = input.modality;
     if (modality !== 'image' && modality !== 'video' && modality !== 'audio') {
       throw new CloudError('INVALID_ARGUMENT', 'modality must be image, video, or audio', {
@@ -2336,6 +2342,8 @@ export function createApiApp(deps: CreateApiAppDeps): {
 } {
   const { config, db, storage, queues, eventBus } = deps;
   const focusedStudio = config.STUDIO_PROFILE === 'motion';
+  /** The local app is not a cloud service, so it does not serve the cloud setup guide. */
+  const localGuide = (c: Context) => c.body(localAgentGuide(config.APP_PUBLIC_ORIGIN), 200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
   const logger = deps.logger ?? createLogger({ level: config.LOG_LEVEL, bindings: { service: 'api', role: 'api' } });
   const runtimeRoot = deps.runtimeRoot ?? DEFAULT_RUNTIME_ROOT;
   const authStore = deps.authStore ?? createPgAuthStore(db);
@@ -2459,7 +2467,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     eventBus,
     config,
   });
-  const mediaJobs = createCloudMediaJobsPort({ db, queues, eventBus, assets, cloudTracking });
+  const mediaJobs = createCloudMediaJobsPort({ db, queues, eventBus, assets, cloudTracking, unavailable: focusedStudio && config.MODEL_GATEWAY_MODE === 'mock' });
 
   const briefs = new BriefService({
     store: deps.briefStore ?? createBriefStore(db),
@@ -2627,7 +2635,6 @@ export function createApiApp(deps: CreateApiAppDeps): {
           `style-src ${localSources} 'unsafe-inline'`,
           `connect-src ${localSources}`,
           "form-action 'none'",
-          "webrtc 'block'",
         ]
       : []),
   ].join('; ') + ';';
@@ -3084,6 +3091,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
   app.get('/mcp-ui/template-recommendations/*', handleStaticPath);
 
   // Public cloud install guide (`/install.md`) and stateless onboarding endpoints (`/api/onboarding/*`).
+  if (focusedStudio) app.get('/install.md', localGuide);
   app.route('/', createOnboardingRoutes({ config, runtimeRoot }));
 
   // -------------------------------------------------------------------------
@@ -3138,6 +3146,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       authorizationServerUrl: oauth21.issuer,
       resourceMetadataUrl: oauth21.resourceMetadataUrl,
       tools: cloudPhase1Tools(config.APP_PUBLIC_ORIGIN).map(tool => ({ name: tool.name, description: tool.description })),
+      localApp: focusedStudio,
     });
 
   app.get('/motion-api/integration', authWithWelcome, (c) => {
@@ -3187,6 +3196,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
       c.header('Cache-Control', 'no-store');
       return c.redirect(target, 302);
     }
+    if (focusedStudio) return localGuide(c);
     const markdown = await renderCloudInstallGuide({
       runtimeRoot,
       publicOrigin: config.APP_PUBLIC_ORIGIN,

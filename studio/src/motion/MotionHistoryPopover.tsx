@@ -14,13 +14,12 @@ export function MotionHistoryPopover() {
   const triggerRef = useRef<HTMLButtonElement>(null);
   useEffect(() => setOpen(false), [projectId]);
 
-  return <Popover.Root modal open={open} onOpenChange={next => { if (next && !open) trackStudioClick('version_history', 'open_history', projectId); setOpen(next); }}>
+  return <Popover.Root modal={false} open={open} onOpenChange={next => { if (next && !open) trackStudioClick('version_history', 'open_history', projectId); setOpen(next); }}>
     <Tooltip label={t('Version history')}>
       <Popover.Trigger render={<IconButton ref={triggerRef} className="text-text-0" aria-label={t('Version history')}
         icon={<RemixIcon name="history-line" size={16} />} />} />
     </Tooltip>
     <Popover.Portal>
-      <Popover.Backdrop className="fixed inset-0 z-140" />
       <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={12}
         collisionAvoidance={{ side: 'none', align: 'shift' }} positionMethod="fixed" className="z-150">
         <Popover.Popup data-testid="history-popover" finalFocus={triggerRef} aria-describedby={undefined}

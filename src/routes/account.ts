@@ -187,6 +187,7 @@ export function createAccountRoutes(deps: AccountRoutesDeps): Hono<AuthEnv> {
       authorizationServerUrl: oauthCfg.issuer,
       resourceMetadataUrl: oauthCfg.resourceMetadataUrl,
       tools: cloudPhase1Tools(deps.config.APP_PUBLIC_ORIGIN).map(tool => ({ name: tool.name, description: tool.description })),
+      localApp: deps.config.STUDIO_PROFILE === 'motion',
     });
     return c.json(info);
   });
