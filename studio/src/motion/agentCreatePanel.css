@@ -26,7 +26,9 @@
 .om-brief-role { width: 128px; }
 .om-brief-row-actions { display: flex; align-items: center; gap: var(--motion-space-4); }
 .om-brief-website { display: grid; grid-template-columns: minmax(0, 480px) auto; justify-content: start; gap: var(--motion-space-8); }
-.om-brief-website > p { grid-column: 1 / -1; }
+.om-brief-website > :is(p, label) { grid-column: 1 / -1; }
+.om-brief-part { display: grid; grid-template-columns: 112px 112px auto; align-items: end; justify-content: start; gap: var(--motion-space-8); padding-inline-start: calc(18px + var(--motion-space-12)); }
+.om-brief-part > p { grid-column: 1 / -1; }
 .om-brief-section { display: grid; justify-items: start; gap: var(--motion-space-8); padding-block: var(--motion-space-8); }
 .om-brief-section > :is(ul, label) { width: 100%; }
 .om-brief-fact, .om-brief-trait { display: grid; align-items: center; gap: var(--motion-space-8); }

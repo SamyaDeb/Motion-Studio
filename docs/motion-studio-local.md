@@ -17,7 +17,7 @@ NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio
 npm run motion:start
 ```
 
-The first start downloads Chrome for Testing 156 and FFmpeg 9.0.2 (about 250 MB), checks them, and creates an empty database and its passwords. After that a start takes a few seconds and needs no internet.
+The first start downloads Chrome for Testing 156, FFmpeg 9.0.2 and yt-dlp (about 300 MB), checks them, and creates an empty database and its passwords. After that a start takes a few seconds and needs no internet.
 
 Open <http://127.0.0.1:4173/motion>.
 
@@ -32,7 +32,8 @@ Open <http://127.0.0.1:4173/motion>.
 1. **Make a film.** On the Motion page, describe it, optionally add a website, a reference video or your own files, choose **Review** and approve what Codex will work from. Codex asks before every save.
    - You have 60 minutes to answer. You can reload or close the page: the question stays open. Turn on the notification if you want to be called.
    - If nobody answers in time, or Codex or the app stops, the finished film is kept. The page offers **Save this film** and **Discard**. Saving works only while the project is still on the version Codex started from. Your own "Do not allow" discards it.
-   - A reference video can be a file or a public `https://` link that leads straight to an MP4 or WebM file, up to 60 seconds and 200 MB. The app downloads a copy. Links to video pages such as YouTube do not work: if you may use the video, download it and choose the file.
+   - A reference video can be a file (up to 60 seconds and 200 MB) or a public `https://` link to a video or its page. Tick **I may use this video** first. If the video is longer than 60 seconds, choose the part to use. The app keeps only that part, without sound.
+   - Not every site works. Videos that are private, live, copy-protected or shown only after a sign-in do not: the app never uses your browser or your accounts. Choose a file instead. A site may also have its own rules about copies.
    - A reference video guides the film only in what you tick under it.
 2. **Change it.** In the editor, open the **AI** panel, select a text or shape, and say what should change. While Codex works you can watch and play, but not edit. Then keep the change or go back to the version before.
 3. **Edit by hand.** Text, colors, timing and layers work as usual, with undo and versions.
@@ -109,6 +110,7 @@ Delete the old folder only after you have seen your films again.
 | An export says it was lost | The video worker was stopped during it. Start again and export once more |
 | `secrets.json` is missing or damaged | Restore it from a backup. Do not make a new one |
 | The page is not built | Run the build command from **Set up** |
+| A link that worked before fails, such as "This site did not give out the video" | Video sites change often. `npm run motion:update-downloader` moves to the newest yt-dlp. Then stop and start the app |
 | Codex is not ready | Open Codex once and sign in, then reload the page |
 
 After an update of this repository run `npm ci`, the build command and `npm run motion:start`. The database is updated at the start, so make a backup first. An older version of the app cannot be used with a newer database.

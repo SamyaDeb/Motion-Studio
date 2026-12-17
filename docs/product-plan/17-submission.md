@@ -73,7 +73,7 @@ Check it: `git diff --shortstat e71c2b6c..HEAD` and `git log --oneline e71c2b6c.
 | --- | --- |
 | OpenMotion: Studio, editor, timeline, versions, MCP server, asset library, templates, Skills, export | The brief with its approval, and runs that start from it |
 | HyperFrames: film format, player and renderer | The Codex bridge: one run, one project, two tools, approval, rollback, kept films |
-| GSAP, Chrome, FFmpeg, PostgreSQL, Redis, MinIO | Website reading without page scripts, and reference video checks |
+| GSAP, Chrome, FFmpeg, yt-dlp, PostgreSQL, Redis, MinIO | Website reading without page scripts, and reference video checks |
 | Geniffy: storage and search of remembered sentences | Consent, local record, exact display, forgetting, and use in each run |
 | Codex and Claude Code: the creative work | The editor panel, the frame check with one repair, the render guard, the launcher |
 

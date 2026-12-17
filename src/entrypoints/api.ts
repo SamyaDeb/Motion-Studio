@@ -174,6 +174,7 @@ import { WorkspaceService } from '../services/workspace-service.ts';
 import { AgentRunGrants } from '../auth/agent-run-grants.ts';
 import { createAgentRunRoutes } from '../routes/agent-runs.ts';
 import { createBriefRoutes, createOpenBriefRoutes } from '../routes/briefs.ts';
+import { localDownloader } from '../workers/video-link.ts';
 import { acquireBridgeLock } from '../services/agent-runs/bridge-lock.ts';
 import { CodexRunner, type AgentRunner } from '../services/agent-runs/codex-runner.ts';
 import { createFilmFrames, type FilmFrames } from '../services/agent-runs/film-frames.ts';
@@ -3474,7 +3475,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
 
   // Note: In Hono, `/prefix/*` matches both `/prefix` and `/prefix/...`, so register once per prefix.
   app.use('/motion-api/agent-runs/*', authWithWelcome);
-  app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns, config.WEBSITE_CAPTURE));
+  app.route('/motion-api/agent-runs', createAgentRunRoutes(agentRuns, { websiteCapture: config.WEBSITE_CAPTURE, videoPages: localDownloader() !== null }));
   if (agentRuns) {
     app.use('/motion-api/memory/*', authWithWelcome);
     app.route('/motion-api/memory', createMemoryRoutes(memory, briefs));

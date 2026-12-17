@@ -10,12 +10,13 @@ GSAP 3.15.0 (and 3.14.2 in some templates), copyright Webflow. Local previews an
 
 ## Programs used on this computer
 
-Not part of this repository. The launcher downloads the first two from their publishers, checks them against `scripts/runtime-lock.json` and starts them as separate programs. The others are installed with Homebrew.
+Not part of this repository. The launcher downloads the first three from their publishers, checks them against `scripts/runtime-lock.json` and `scripts/video-downloader.json`, and starts them as separate programs. The others are installed with Homebrew.
 
 | Program | Version | Licence |
 | --- | --- | --- |
 | Chrome for Testing | 156.0.8078.47 | [Google Chrome terms](https://www.google.com/chrome/terms/); Chromium parts under [BSD-3-Clause and others](https://source.chromium.org/chromium/chromium/src/+/main:LICENSE) |
 | FFmpeg and FFprobe | 9.0.2 | [GPL-3.0-or-later](https://ffmpeg.org/legal.html) (this build) |
+| yt-dlp | 2026.12.12 | [The Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE); the ready-made program contains parts under [GPL-3.0-or-later and others](https://github.com/yt-dlp/yt-dlp/blob/master/THIRD_PARTY_LICENSES.txt) |
 | PostgreSQL | 16 | [PostgreSQL Licence](https://www.postgresql.org/about/licence/) |
 | Redis | from Homebrew | [RSALv2, SSPLv1 or AGPL-3.0](https://redis.io/legal/licenses/) |
 | MinIO | from Homebrew | [AGPL-3.0](https://github.com/minio/minio/blob/master/LICENSE) |

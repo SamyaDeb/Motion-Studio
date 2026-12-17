@@ -16,7 +16,8 @@ Have ready: a public website, a short video you may use as a reference, a logo (
 | Do | You should see |
 | --- | --- |
 | Describe a 6-second film. Press **Add website** and give your address | "Ready" after some seconds |
-| Press **Reference video**, paste a link to an MP4 file or press **Choose a file**. Add the logo with **Assets** | "Ready" for each |
+| Press **Reference video**, paste a link, tick **I may use this video** and press **Add**, or press **Choose a file**. Add the logo with **Assets** | "Ready" for each |
+| Remove it and add a link to a longer video, for example on YouTube. Set **Part starts at** and **Part ends at**, press **Use this part** | Title and length of the video, then frames of only that part. This can take a minute |
 | Press **Review** | A picture of the site large enough to judge, its logo, texts and colors. If something could not be read, the page says so and offers an upload |
 | Look at the reference video, tick **Follow: Pace** | Without a tick: "Nothing is selected yet, so this video does not guide the film." |
 | Press **Approve and create film** | The steps Codex is at |

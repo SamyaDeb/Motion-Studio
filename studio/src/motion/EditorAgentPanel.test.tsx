@@ -64,7 +64,7 @@ beforeEach(() => {
     const method = init?.method ?? 'GET'; const body = init?.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
     requests.push({ url, method, body });
     const reply = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
-    if (url.endsWith('/agent-runs/status')) return reply({ enabled: true, problem: null, version: '1', memoryAvailable: false, websiteCapture: false });
+    if (url.endsWith('/agent-runs/status')) return reply({ enabled: true, problem: null, version: '1', memoryAvailable: false, websiteCapture: false, videoPages: false });
     if (url.endsWith('/agent-runs') && method === 'POST') {
       order.push('started');
       if (refuse) return reply({ error: 'x', ...refuse }, 409);

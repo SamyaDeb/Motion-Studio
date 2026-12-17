@@ -14,13 +14,13 @@ const OFF = { enabled: false, problem: null, version: null, memoryAvailable: fal
  * Browser-only routes. They are deliberately absent from MCP and refuse every token, so an agent
  * cannot start another agent or answer its own approval.
  */
-export function createAgentRunRoutes(service: AgentRunService | undefined, websiteCapture: boolean): Hono<AuthEnv> {
+export function createAgentRunRoutes(service: AgentRunService | undefined, reads: Pick<AgentBridgeStatus, 'websiteCapture' | 'videoPages'>): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>();
 
   app.use('*', browserOnly);
   app.use('*', bodyLimit({ maxSize: 64 * 1024, onError: c => c.json({ code: 'INVALID_ARGUMENT', error: 'Request is too large.' }, 413) }));
 
-  app.get('/status', async c => c.json<AgentBridgeStatus>({ ...service ? await service.status() : OFF, websiteCapture }));
+  app.get('/status', async c => c.json<AgentBridgeStatus>({ ...service ? await service.status() : OFF, ...reads }));
 
   const required = (): AgentRunService => {
     if (!service) throw new CloudError('NOT_FOUND', 'The local agent bridge is off.', { status: 404, applied: false });

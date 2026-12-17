@@ -4,7 +4,8 @@ import {
   type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief, type OpenBrief, type StartTemplate,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
-import { importVideoLink, uploadLibraryAsset, VideoLinkError, type VideoLinkProblem } from './assetClient';
+import { importVideoLink, uploadLibraryAsset, VideoLinkError } from './assetClient';
+import type { VideoLinkProblem, VideoPart, VideoPartNeeded } from '../../../shared/video-link';
 import { AssetUploadError, type AssetUploadReason } from './assetUploadError';
 import { uploadCloudProjectFile } from '../hooks/cloudProjectUpload';
 import { motionApi } from './useWorkspace';
@@ -24,8 +25,8 @@ interface Local {
   brief: CreativeBrief;
   dirty: boolean;
 }
-export type Upload = { id: string; name: string; status: 'uploading' | 'failed'; reason?: AssetUploadReason | VideoLinkProblem }
-  & ({ role: FileRole; file: File; link?: undefined } | { role: 'reference'; link: string; file?: undefined });
+export type Upload = { id: string; name: string; status: 'uploading' | 'failed' | 'choose'; reason?: AssetUploadReason | VideoLinkProblem }
+  & ({ role: FileRole; file: File; link?: undefined; long?: undefined } | { role: 'reference'; link: string; file?: undefined; part?: VideoPart; long?: VideoPartNeeded });
 
 const fresh = (): Local => ({ requestId: crypto.randomUUID(), projectId: null, templateId: null, versionId: null, revision: 0, brief: emptyBrief(), dirty: false });
 function stored(): Local {
@@ -203,10 +204,16 @@ export function useBrief() {
         added = true;
       };
       if (item.link !== undefined) {
-        const asset = await importVideoLink(item.link, item.name);
+        const asset = await importVideoLink(item.link, item.name, item.part);
+        if ('durationSec' in asset) {
+          const question: Upload = { ...item, name: asset.title || item.name, status: 'choose', long: asset };
+          putUploads(items => items.map(other => other.id === item.id ? question : other));
+          return;
+        }
         const version = assetVersion(asset);
         if (!version || !BRIEF_ROLE_RULES.reference.mimeTypes.includes(version.mimeType)) throw new VideoLinkError('not_video');
         if (version.bytes > BRIEF_ROLE_RULES.reference.maxBytes) throw new AssetUploadError('rejected', 'size');
+        item = { ...item, name: asset.name || item.name };
         finish({ assetId: asset.id, versionId: version.id });
         putUploads(items => items.filter(other => other.id !== item.id));
         if (added) await check(item.id);

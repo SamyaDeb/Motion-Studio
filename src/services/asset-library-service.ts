@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { isIP } from 'node:net';
 import { and, asc, desc, eq, getTableColumns, inArray, sql } from 'drizzle-orm';
+import { isVideoPart, type VideoPart } from '../../shared/video-link.ts';
 import { brandWebsite, publicBrandAddress } from '../../gateway/brand-network.ts';
 import { MAX_ASSET_BYTES, MAX_FONT_LICENSE_BYTES } from '../../shared/asset-limits.ts';
 import type { AssetListInput, AssetReference, AssetVersion, LibraryAsset } from '../../shared/asset-library.ts';
@@ -156,6 +157,8 @@ export interface ImportPublicUrlInput {
   parentVersionId?: string;
   itemId?: string;
   expectedModality?: AssetModality;
+  /** For a reference video. The person says they may use it, and which part when it is long. */
+  video?: { mayUse: boolean; part?: VideoPart };
 }
 
 export interface ImportPublicUrlResponse {
@@ -1377,11 +1380,17 @@ export class AssetLibraryService {
         status: 400,
       });
     }
+    const part = input.video?.part;
+    if (input.video && (input.video.mayUse !== true || (part && !isVideoPart(part)))) {
+      throw new CloudError('INVALID_ARGUMENT', 'Say that you may use this video, and choose at most 60 seconds of it.', { status: 400, applied: false });
+    }
+    const video = input.video && { part: part ? { startSec: part.startSec, endSec: part.endSec } : null };
     if (input.targetProjectId !== undefined) requireUuid(input.targetProjectId, 'targetProjectId');
     if (input.targetAssetId !== undefined) requireUuid(input.targetAssetId, 'targetAssetId', 'ASSET_NOT_FOUND');
     if (input.parentVersionId !== undefined) requireUuid(input.parentVersionId, 'parentVersionId');
 
     const inputHash = sha256Json({
+      ...(video && { video }),
       url: normalizedUrl,
       name,
       targetProjectId: input.targetProjectId ?? null,
@@ -1471,6 +1480,7 @@ export class AssetLibraryService {
             targetProjectId: input.targetProjectId ?? null,
             targetAssetId: input.targetAssetId ?? null,
             itemId: input.itemId ?? null,
+            ...(video && { video, mayUse: true }),
           },
           createdAt: now,
           updatedAt: now,
@@ -1507,7 +1517,8 @@ export class AssetLibraryService {
           name,
           requestId,
           ...(input.expectedModality ? { expectedModality: input.expectedModality } : {}),
-        });
+          ...(video && { video }),
+        }, video && { attempts: 1 }); // The person sees why it failed and decides whether to try again.
       } catch (error) {
         const failNow = new Date();
         await Promise.allSettled([

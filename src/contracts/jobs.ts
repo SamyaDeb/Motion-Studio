@@ -65,6 +65,8 @@ export const urlFetchPayloadSchema = z.object({
   requestId: z.string().min(1).max(128),
   expectedModality: z.enum(['image', 'video', 'audio']).optional(),
   expectedSha256: sha256Schema.optional(),
+  /** A reference video: the link may lead to a page, and only one short part is kept. */
+  video: z.object({ part: z.object({ startSec: z.number().min(0), endSec: z.number().min(0) }).nullable() }).optional(),
 });
 
 export const mediaProbePayloadSchema = z.object({

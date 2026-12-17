@@ -163,6 +163,8 @@ export interface AgentBridgeStatus {
   memoryAvailable: boolean;
   /** Whether this server may read a public website into a brief. */
   websiteCapture: boolean;
+  /** Links to pages with a video work, not only links to files. */
+  videoPages: boolean;
 }
 
 /**

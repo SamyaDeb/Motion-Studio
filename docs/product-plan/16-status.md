@@ -511,6 +511,15 @@ Every copy of the app with the same Geniffy key uses the same memory. Tests ther
 
 The person asked for it. **Reference video** now offers a link field next to **Choose a file**. Browser test part `videoLink` with the real launcher, worker and network: a public MP4 became ready and its frames were shown; a web page and a name that points to `127.0.0.1` were refused in plain words. Pictures: `~/motion-studio-evidence/2026-12-17-m9/video-link/`. No film was made from a linked video in this test. The other parts and the full Studio suite were not repeated; the tests of the request panel and translations, three typechecks and the Studio build pass.
 
+### Added after that: video pages, with yt-dlp — 18 December 2026
+
+Asked for by the person, which changes the decision in [04](04-creative-inputs.md). The launcher gets yt-dlp 2026.12.12 once and checks it (`scripts/video-downloader.json`); without it the app still starts. Rules and limits are in 04.
+
+- Browser test part `videoLink`, real launcher, worker and network: 2 of 2 parts pass. A YouTube video of 10:35 asks for a part; 1:00 to 1:10 gave exactly 10 seconds without sound, and the review showed its frames. A web page without a video and a name that leads to `127.0.0.1` are refused. Pictures: `~/motion-studio-evidence/2026-12-17-m9/video-page/`.
+- In the first run a linked MP4 was not ready after 90 seconds. It did not happen again in 5 runs and 25 separate downloads, so the cause is not proven. A silent connection is now given up after 15 seconds instead of 60.
+- Tried outside the app: details were readable for YouTube Shorts, X, Loom, TED and Dailymotion. Vimeo, Reddit and Facebook wanted a sign-in. TikTok failed. An Instagram post gave no video. Getting around this is not planned.
+- No film was made from a linked video, and no live Codex run was used.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|

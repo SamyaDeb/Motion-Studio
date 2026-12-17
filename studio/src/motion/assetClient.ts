@@ -3,6 +3,7 @@ import { gatewayRequest } from './gatewayClient';
 import type { LibraryAsset } from '../../../shared/asset-library';
 import { MAX_ASSET_BYTES } from '../../../shared/asset-limits';
 import { AssetUploadError, uploadResponseError } from './assetUploadError';
+import { VIDEO_LINK_PROBLEMS, type VideoLinkProblem, type VideoPart, type VideoPartNeeded } from '../../../shared/video-link';
 
 const READ_ONLY_ASSET_ACTIONS = new Set(['list', 'get', 'jobs']);
 
@@ -261,12 +262,11 @@ export async function uploadLibraryAsset(
   }
 }
 
-export type VideoLinkProblem = 'blocked' | 'unreachable' | 'not_video';
 export class VideoLinkError extends Error {
   constructor(public readonly reason: VideoLinkProblem) { super(reason); }
 }
 
-interface ImportProgress { state?: string; result?: { assetId?: string } | null; error?: string | null; code?: string | null }
+interface ImportProgress { state?: string; result?: { assetId?: string; partNeeded?: VideoPartNeeded } | null; error?: string | null; code?: string | null }
 
 /** Longer than the server may take to download a file. */
 const LINK_TIMEOUT_MS = 6 * 60_000;
@@ -298,22 +298,29 @@ async function importEnd(jobId: string, signal: AbortSignal): Promise<ImportProg
   return null;
 }
 
-/** The server downloads the file from a public address, with its own limits, and adds it to the library like an upload. */
-export async function importVideoLink(url: string, name: string): Promise<LibraryAsset> {
+/**
+ * The server gets the video, with its own limits, and adds it to the library like an upload. The person has said that
+ * they may use it. A long video comes back as a question: which part?
+ */
+export async function importVideoLink(url: string, name: string, part?: VideoPart): Promise<LibraryAsset | VideoPartNeeded> {
   const signal = getPrivateCacheSignal();
   const response = await fetch('/motion-api/assets/import-url', {
     method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ url, name, requestId: crypto.randomUUID(), expectedModality: 'video' }),
+    body: JSON.stringify({ url, name, requestId: crypto.randomUUID(), expectedModality: 'video', video: { mayUse: true, ...(part && { part }) } }),
   });
   const started = await response.json() as { jobId?: string; code?: string };
   if (!response.ok || !started.jobId) throw new VideoLinkError(started.code === 'SSRF_BLOCKED' ? 'blocked' : 'unreachable');
   const end = await importEnd(started.jobId, signal);
-  const assetId = end?.state === 'completed' && end.result?.assetId;
+  if (!end) throw new VideoLinkError('too_slow');
+  if (end.state === 'completed' && end.result?.partNeeded) return end.result.partNeeded;
+  const assetId = end.state === 'completed' && end.result?.assetId;
   if (!assetId) {
-    if (end?.code === 'SSRF_BLOCKED') throw new VideoLinkError('blocked');
-    if (end?.error?.startsWith('Remote asset exceeds')) throw new AssetUploadError('rejected', 'size');
-    const { reason } = uploadResponseError(400, { error: end?.error ?? undefined });
-    throw new VideoLinkError(reason || end?.error?.startsWith('Uploaded media modality') ? 'not_video' : 'unreachable');
+    if (end.code === 'SSRF_BLOCKED') throw new VideoLinkError('blocked');
+    const known = VIDEO_LINK_PROBLEMS.find(problem => problem === end.code);
+    if (known) throw new VideoLinkError(known);
+    if (end.error?.startsWith('Remote asset exceeds')) throw new AssetUploadError('rejected', 'size');
+    const { reason } = uploadResponseError(400, { error: end.error ?? undefined });
+    throw new VideoLinkError(reason || end.error?.startsWith('Uploaded media modality') ? 'not_video' : 'unreachable');
   }
   const found = await fetch(`/motion-api/assets/${encodeURIComponent(assetId)}`, { signal });
   const { asset } = await found.json() as { asset?: LibraryAsset };

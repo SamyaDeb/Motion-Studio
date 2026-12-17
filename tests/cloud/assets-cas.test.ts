@@ -640,6 +640,21 @@ describe('AssetLibraryService: Presigned Tickets, Confirm Ownership, URL Import 
     assert.equal(enqueued.length, 1);
     assert.equal(enqueued[0].name, 'url_fetch');
 
+    // A reference video needs the person's word and at most 60 seconds, and is tried only once.
+    for (const video of [{ mayUse: false }, { mayUse: true, part: { startSec: 10, endSec: 71 } }, { mayUse: true, part: { startSec: NaN, endSec: 20 } }]) {
+      await assert.rejects(() => service.importFromPublicUrl(authFor(), { url: 'https://video.example.com/watch?v=1', name: 'Film', requestId: 'req-video', video }), { code: 'INVALID_ARGUMENT' });
+    }
+    assert.equal(enqueued.length, 1);
+
+    // Only a page can ask for it: no token, no other entry, and no request without an origin.
+    for (const [entry, headers, status] of [['web', { Origin: 'http://127.0.0.1' }, 400], ['web', {}, 403], ['web', { Origin: 'http://127.0.0.1', Authorization: 'Bearer x' }, 403], ['api', { Origin: 'http://127.0.0.1' }, 403], ['mcp', { Origin: 'http://127.0.0.1' }, 403]] as const) {
+      const app = createAssetRoutes({ assetService: service, getAuth: () => authFor({ entry }) });
+      const response = await app.request('/import-url', { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify({ url: 'https://video.example.com/watch?v=1', name: 'Film', requestId: 'req-entry', video: {} }) });
+      assert.equal(response.status, status, `${entry} ${JSON.stringify(headers)}`);
+    }
+    assert.equal(enqueued.length, 1);
+
     // SSRF rejection never touches DB or queue.
     await assert.rejects(
       () =>

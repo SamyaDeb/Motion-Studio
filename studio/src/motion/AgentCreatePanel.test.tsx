@@ -16,7 +16,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 
 const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, route: 'original', guides: [], recalled: [], baseVersionId: 'v1', check: null, state: 'queued', memory: 'pending',
   error: null, rollback: null, resultVersionId: null, unsaved: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
-const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
+const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true, videoPages: true };
 
 class FakeEventSource {
   static last: FakeEventSource;
@@ -607,12 +607,15 @@ describe('AgentCreatePanel', () => {
       await click('Reference video');
       await type(link, labelled('Video link'));
       await click('Add');
+      expect(imports()).toEqual([]); // Nothing is sent before the person says that they may use it.
+      await act(async () => host.querySelector<HTMLInputElement>('.om-brief-website input[type="checkbox"]')!.click());
+      await click('Add');
     };
     const imports = () => requests.filter(item => item.url.endsWith('/assets/import-url'));
 
     it('becomes a normal reference video and is looked at', async () => {
       await paste('cdn.example.com/films/My%20clip.mp4?x=1');
-      expect(imports().map(item => item.body)).toMatchObject([{ url: 'https://cdn.example.com/films/My%20clip.mp4?x=1', name: 'My clip.mp4', expectedModality: 'video' }]);
+      expect(imports().map(item => item.body)).toMatchObject([{ url: 'https://cdn.example.com/films/My%20clip.mp4?x=1', name: 'My clip.mp4', expectedModality: 'video', video: { mayUse: true } }]);
       expect(host.textContent).toContain('Getting the video…');
       expect(labelled('Video link')).toBeNull();
       expect(button('Reference video')!.disabled).toBe(true);
@@ -620,14 +623,16 @@ describe('AgentCreatePanel', () => {
       expect(FakeEventSource.last.closed).toBe(false);
       await progress({ state: 'completed', result: { assetId: 'asset-1' } });
       expect(FakeEventSource.last.closed).toBe(true);
-      expect(server.draft.inputs).toMatchObject([{ role: 'reference', name: 'My clip.mp4', assetId: 'asset-1', versionId: 'version-1' }]);
+      expect(server.draft.inputs).toMatchObject([{ role: 'reference', name: 'x', assetId: 'asset-1', versionId: 'version-1' }]);
       expect(requests.some(item => item.url.endsWith('/check'))).toBe(true);
     });
 
     it.each([
       [{ code: 'SSRF_BLOCKED', error: 'private' }, 'Enter a public https:// address.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'File is not readable image, video, or audio media' }, 'This link does not lead to an MP4 or WebM file.'],
-      [{ code: 'INVALID_ARGUMENT', error: 'Uploaded media modality "image" does not match expected "video"' }, 'This link does not lead to an MP4 or WebM file.'],
+      [{ code: 'sign_in', error: 'x' }, 'This site shows the video only after a sign-in'],
+      [{ code: 'private', error: 'x' }, 'This video is private or no longer there.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'File is not readable image, video, or audio media' }, 'No video was found behind this link.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'Uploaded media modality "image" does not match expected "video"' }, 'No video was found behind this link.'],
       [{ code: 'INVALID_ARGUMENT', error: 'Remote asset exceeds maximum size of 500000000 bytes' }, 'This file is too large.'],
       [{ code: 'INVALID_ARGUMENT', error: 'Public URL download failed with HTTP 404' }, 'This link could not be opened.'],
     ])('says why %o did not work, and can be tried again', async (end, message) => {
@@ -640,11 +645,30 @@ describe('AgentCreatePanel', () => {
       expect(host.textContent).toContain('Getting the video…');
     });
 
+    it('asks which part of a long video to use, and gets only that part', async () => {
+      await paste('https://video.example.com/watch?v=1&t=30');
+      expect(imports()[0].body).toMatchObject({ name: 'video.example.com' });
+      await progress({ state: 'completed', result: { partNeeded: { title: 'A long film', durationSec: 635, startSec: 30 } } });
+      expect(host.textContent).toContain('A long film');
+      expect(host.textContent).toContain('This video is 10:35 long.');
+      const [start, end] = [...host.querySelectorAll<HTMLInputElement>('.om-brief-part input')];
+      expect([start.value, end.value]).toEqual(['0:30', '1:30']);
+      await type('3:00', end);
+      await click('Use this part');
+      expect(host.textContent).toContain('Enter times such as 1:05');
+      expect(imports()).toHaveLength(1);
+      await type('2:15', start);
+      await click('Use this part');
+      expect(imports()[1].body).toMatchObject({ url: 'https://video.example.com/watch?v=1&t=30', video: { mayUse: true, part: { startSec: 135, endSec: 180 } } });
+      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
+      expect(server.draft.inputs).toMatchObject([{ role: 'reference', assetId: 'asset-1' }]);
+    });
+
     it('refuses a kind of video, or a size, that cannot be used here', async () => {
       videoFile = { mimeType: 'video/quicktime', bytes: 1_000 };
       await paste('https://example.com/clip.mov');
       await progress({ state: 'completed', result: { assetId: 'asset-1' } });
-      expect(host.textContent).toContain('This link does not lead to an MP4 or WebM file.');
+      expect(host.textContent).toContain('No video was found behind this link.');
       videoFile = { mimeType: 'video/mp4', bytes: 200_000_001 };
       await click('Try again');
       await progress({ state: 'completed', result: { assetId: 'asset-1' } });

@@ -16,6 +16,7 @@ These are new product adapter contracts, not claimed upstream endpoints. Map to 
 | DELETE /memory | Forget everything for this user, after confirmation |
 | POST /projects/:id/assets | Import local assets via validated upload |
 | POST /projects/:id/ingestions | Start website/reference job |
+| POST /motion-api/assets/import-url with `video: { mayUse: true, part? }` | Reference video from a link. Browser only. Ends with an `assetId`, or with `partNeeded` when the person must choose a part |
 | GET /catalog | Actual indexed guides/templates with availability |
 | POST /projects/:id/runs | Start generate/revise/review or return external handoff |
 | GET /runs/:id | Run snapshot and current stage |

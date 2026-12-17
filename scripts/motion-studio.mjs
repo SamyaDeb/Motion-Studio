@@ -70,6 +70,7 @@ export function appEnv(place, keys, programs, extra = {}) {
     SESSION_SECRET: keys.session, DEV_PAT: keys.token, MCP_REQUIRE_BEARER: 'true',
     HYPERFRAMES_BROWSER_PATH: programs.browser, HYPERFRAMES_FFMPEG_PATH: programs.ffmpeg, HYPERFRAMES_FFPROBE_PATH: programs.ffprobe,
     FFMPEG_PATH: programs.ffmpeg, FFPROBE_PATH: programs.ffprobe, HYPERFRAMES_NO_TELEMETRY: '1', HYPERFRAMES_NO_UPDATE_CHECK: '1', HYPERFRAMES_NO_AUTO_INSTALL: '1',
+    ...(programs.videoDownloader && { VIDEO_DOWNLOADER_PATH: programs.videoDownloader }),
     ...extra,
   };
 }
@@ -113,6 +114,30 @@ async function mediaPrograms(place, say) {
     await rm(archive, { force: true });
   }
   return programs;
+}
+
+/** Reads videos behind links such as YouTube. Everything else works without it, so a failed download only leaves this out. */
+async function videoDownloader(place, say) {
+  const { version, executable, ...asset } = JSON.parse(await readFile(path.join(repo, 'scripts/video-downloader.json'), 'utf8'));
+  const folder = place.at('programs', `yt-dlp-${version}`), program = path.join(folder, executable);
+  if (existsSync(path.join(folder, '.complete')) && existsSync(program)) return program;
+  say(`Downloading yt-dlp ${version} (only once)`);
+  const archive = folder + '.zip', unpacked = folder + '.new';
+  try {
+    await download(asset, archive);
+    await rm(unpacked, { recursive: true, force: true });
+    await mkdir(unpacked, { recursive: true, mode: 0o700 });
+    await run('/usr/bin/ditto', ['-x', '-k', archive, unpacked]);
+    const { stdout } = await run(path.join(unpacked, executable), ['--version'], { timeout: 120_000 });
+    if (stdout.trim() !== version) throw new Error(`it reports version ${stdout.trim()}`);
+    await writeFile(path.join(unpacked, '.complete'), asset.sha256 + '\n');
+    await rm(folder, { recursive: true, force: true });
+    await rename(unpacked, folder);
+    return program;
+  } catch (error) {
+    say(`Could not get yt-dlp ${version}: ${error.message}. Links to video pages will not work until the next start. Links to files still do.`);
+    return null;
+  } finally { await rm(archive, { force: true }); }
 }
 
 // Processes --------------------------------------------------------------------------------------------------------
@@ -298,7 +323,7 @@ async function start(place, say) {
       const owner = service.port && await portOwner(service.port);
       if (owner) throw new Problem(`Port ${service.port} is used by ${owner.name}${owner.pid ? ` (process ${owner.pid})` : ''}. Close it, or choose other ports with MOTION_STUDIO_PORT, for example MOTION_STUDIO_PORT=${place.port + 100}.`);
     }
-    const programs = await mediaPrograms(place, say);
+    const programs = { ...await mediaPrograms(place, say), videoDownloader: await videoDownloader(place, say) };
     await prepareData(place, servers, keys, say);
     const env = appEnv(place, keys, programs);
     const started = [];

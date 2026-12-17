@@ -88,7 +88,7 @@ export class Page {
       const handle = await this.page.waitForFunction((name, wanted, takeLast, part) => {
         const roots = [...document.querySelectorAll(name)], same = text => part ? text?.includes(wanted) : text === wanted;
         const found = roots.flatMap(root => [...root.querySelectorAll('button,a[href],summary,input,textarea,[role=tab],[role=menuitem],[role=menuitemradio],[role=option],[role=switch],[role=checkbox],[role=combobox]')])
-          .filter(item => item.checkVisibility({ visibilityProperty: true }) && !item.disabled && (same(item.getAttribute('aria-label')) || same(item.textContent.trim().replace(/\s+/g, ' '))));
+          .filter(item => item.checkVisibility({ visibilityProperty: true }) && !item.disabled && (same(item.getAttribute('aria-label')) || same(item.labels?.[0]?.textContent.trim()) || same(item.textContent.trim().replace(/\s+/g, ' '))));
         return takeLast ? found.at(-1) : found[0];
       }, { timeout: ms, polling: 150 }, within, label, last, partial);
       return handle.asElement();

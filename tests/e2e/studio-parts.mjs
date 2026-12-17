@@ -7,6 +7,8 @@ import { connectAgent, Page, repo, sleep } from './studio-driver.mjs';
 
 const exec = promisify(execFile);
 const SITE = process.env.MOTION_E2E_SITE || 'https://example.com';
+/** Big Buck Bunny by the Blender Foundation, CC BY 3.0: a page with a video of more than ten minutes. */
+const VIDEO_PAGE = process.env.MOTION_E2E_VIDEO_PAGE || 'https://www.youtube.com/watch?v=aqz-KE-bpKQ';
 /** A short public-domain (CC0) clip. */
 const VIDEO_LINK = process.env.MOTION_E2E_VIDEO || 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
 const CREATE = '.om-agent-create', PANEL = '.om-agent-panel';
@@ -269,11 +271,13 @@ export const parts = {
   },
 
   async videoLink(context) {
-    const { check } = context, page = await open(context, '/motion', { height: 1300 });
+    const { studio, check } = context, page = await open(context, '/motion', { height: 1300 });
     await fresh(page);
     const add = async link => {
       await page.press('Reference video', { within: CREATE });
       await page.type('Video link', link, { within: CREATE });
+      check('nothing can be added before the person says that they may use it', !await page.has('Add', { within: CREATE }));
+      await page.press('I may use this video', { within: CREATE });
       await page.press('Add', { within: CREATE });
     };
     await describe(page, 'A calm film of flowers.');
@@ -281,7 +285,7 @@ export const parts = {
     check('it offers a link and a file', await page.has('Video link', { within: CREATE }) && await page.has('Choose a file', { within: CREATE }), await page.text(CREATE));
     await page.shot('11b-video-link');
     await page.press('Reference video', { within: CREATE });
-    for (const [what, link, name, said] of [['a web page', SITE, new URL(SITE).hostname, 'does not lead to an MP4 or WebM file'], ['a private address', 'https://127.0.0.1.nip.io/clip.mp4', 'clip.mp4', 'Enter a public https:// address.']]) {
+    for (const [what, link, name, said] of [['a web page', SITE, new URL(SITE).hostname, 'No video was found behind this link'], ['a private address', 'https://127.0.0.1.nip.io/clip.mp4', 'clip.mp4', 'Enter a public https:// address.']]) {
       await add(link);
       check(`${what} is refused in plain words`, await page.until(said, { within: CREATE, ms: 60_000 }).then(() => true, () => false), await page.text(CREATE));
       await page.shot(`11c-${name}`);
@@ -294,6 +298,25 @@ export const parts = {
     await sleep(1500);
     check('the review shows its frames', await page.page.$$eval('.om-brief-frames img', all => all.length > 0 && all.every(item => item.naturalWidth > 0)), 'no frames');
     await (await page.page.$(CREATE)).screenshot({ path: path.join(context.out, '11d-linked-video.png') });
+    await page.press(`Remove ${name}`, { within: CREATE });
+
+    await add(VIDEO_PAGE);
+    await page.until('long. Choose the part to use', { within: CREATE, ms: 90_000 });
+    await (await page.page.$(CREATE)).screenshot({ path: path.join(context.out, '11e-choose-part.png') });
+    await page.type('Part starts at', '1:00', { within: CREATE });
+    await page.type('Part ends at', '3:00', { within: CREATE });
+    await page.press('Use this part', { within: CREATE });
+    check('a part of more than 60 seconds is refused', (await page.text(CREATE)).includes('Enter times such as 1:05'), await page.text(CREATE));
+    await page.type('Part ends at', '1:10', { within: CREATE });
+    await page.press('Use this part', { within: CREATE });
+    await page.until('Big Buck Bunny', { within: CREATE });
+    const said = await ready(page, 'Big Buck Bunny', 240_000);
+    check('the chosen part of a video page is ready', /Ready/.test(said), said);
+    await sleep(1500);
+    const checks = (await studio.api('GET', `/motion-api/projects/${(await studio.api('GET', '/motion-api/briefs')).briefs[0].projectId}/brief`)).analyses;
+    const seen = checks.find(item => item.kind === 'reference' && item.status === 'ready')?.result?.media;
+    check('only that part was kept, without sound', Math.abs(seen?.durationSec - 10) < 0.3 && seen.hasAudio === false, seen);
+    await (await page.page.$(CREATE)).screenshot({ path: path.join(context.out, '11f-part-ready.png') });
     await fresh(page);
   },
 

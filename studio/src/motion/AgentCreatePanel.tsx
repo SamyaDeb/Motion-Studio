@@ -150,7 +150,7 @@ export function AgentCreatePanel() {
         placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => { const prompt = event.target.value; brief.update(value => ({ ...value, prompt })); }} /></div>}
       {review && <ReviewBrief brief={brief} onFail={inputFailed} />}
       {!review && <StartFrom brief={brief} />}
-      <Sources brief={brief} websiteCapture={Boolean(status?.websiteCapture)} onFail={inputFailed} />
+      <Sources brief={brief} websiteCapture={Boolean(status?.websiteCapture)} videoPages={Boolean(status?.videoPages)} onFail={inputFailed} />
       <div className="om-agent-status" id={hint}>
         <p className={problem ? undefined : 'om-muted'} role="status">{problem ? t(PROBLEMS[problem]) : status
           ? t('Codex is ready. It uses your own ChatGPT plan and asks before saving.') : t('Checking Codex…')}</p>

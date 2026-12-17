@@ -12,6 +12,7 @@
     "studio:dev": "vite --config studio/vite.dev.config.ts",
     "motion:start": "node scripts/motion-studio.mjs start",
     "motion:stop": "node scripts/motion-studio.mjs stop",
+    "motion:update-downloader": "node scripts/update-video-downloader.mjs",
     "motion:status": "node scripts/motion-studio.mjs status",
     "start": "node --experimental-strip-types src/entrypoints/api.ts",
     "worker:media": "WORKER_ROLE=media node --experimental-strip-types src/entrypoints/worker.ts",
