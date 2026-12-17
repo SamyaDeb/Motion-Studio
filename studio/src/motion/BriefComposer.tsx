@@ -173,6 +173,23 @@ function ListField({ label, values, onChange, max, count }: { label: string; val
   }} /></div>;
 }
 
+/** A picture that could not be read. It is said, never replaced by something empty. */
+function MissingPicture({ kind, host, brief, onFail }: { kind: 'screenshot' | 'logo'; host: string; brief: BriefController; onFail: (error: unknown) => void }) {
+  const { t } = useI18n();
+  const file = useRef<HTMLInputElement>(null);
+  const label = t(kind === 'logo' ? 'Upload a logo' : 'Upload a screenshot');
+  const full = brief.brief.inputs.length + brief.uploads.length >= MAX_BRIEF_INPUTS;
+  return <div className="om-brief-row">
+    <p className="om-muted">{t(kind === 'logo' ? 'No logo could be read from {site}.' : 'No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.', { site: host })}</p>
+    <Button type="button" variant="ghost" className="om-button h-auto" disabled={full} onClick={() => file.current?.click()}><RemixIcon name="upload-2-line" size={16} />{label}</Button>
+    <input ref={file} hidden type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" aria-label={label} onChange={event => {
+      const chosen = event.target.files?.[0];
+      event.target.value = '';
+      if (chosen) void brief.upload({ id: newId(), name: chosen.name.slice(0, 200), role: kind, file: chosen, status: 'uploading' }).catch(onFail);
+    }} />
+  </div>;
+}
+
 export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail: (error: unknown) => void }) {
   const { t } = useI18n();
   const value = brief.brief;
@@ -183,6 +200,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
     const check = latestCheck(brief.checks, input.id);
     return (check?.result?.images ?? []).map(image => ({ ...image, checkId: check!.id, host: input.name }));
   });
+  const missing = value.inputs.filter(input => input.role === 'website').flatMap(input => (latestCheck(brief.checks, input.id)?.result?.missing ?? []).map(kind => ({ kind, host: input.name })));
   const useImage = async (image: (typeof found)[number]) => {
     const response = await fetch(checkImageUrl(brief.projectId!, image.checkId, image.name));
     if (!response.ok) throw new Error('missing');
@@ -211,9 +229,10 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
       <Button type="button" variant="ghost" className="om-button h-auto" disabled={value.websiteFacts.length >= BRIEF_LIMITS.facts}
         onClick={() => set({ websiteFacts: [...value.websiteFacts, { id: newId(), kind: 'detail', text: '', provenance: { source: 'user' } }] })}><RemixIcon name="add-line" size={16} />{t('Add a fact')}</Button>
       {found.length > 0 && <ul className="om-brief-found">{found.map(image => <li key={image.checkId + image.name}>
-        <img src={checkImageUrl(brief.projectId!, image.checkId, image.name)} alt={t(image.kind === 'logo' ? 'Logo found on {site}' : 'Screenshot of {site}', { site: image.host })} />
+        <img data-kind={image.kind} data-light={image.light || undefined} src={checkImageUrl(brief.projectId!, image.checkId, image.name)} alt={t(image.kind === 'logo' ? 'Logo found on {site}' : 'Screenshot of {site}', { site: image.host })} />
         <Button type="button" variant="ghost" className="om-button h-auto" disabled={[...value.inputs, ...brief.uploads].some(input => input.name === `${image.host}-${image.name}`)} onClick={() => void useImage(image).catch(onFail)}>{t(image.kind === 'logo' ? 'Use this logo' : 'Use this screenshot')}</Button>
       </li>)}</ul>}
+      {missing.map(item => <MissingPicture key={item.host + item.kind} brief={brief} onFail={onFail} {...item} />)}
     </section>
     {documents.length > 0 && <section className="om-brief-section" aria-label={t('Text files')}>
       <h4 className="om-subtitle">{t('Text files')}</h4>

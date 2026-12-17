@@ -336,7 +336,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "你可以关闭此页面：问题会一直保留。如果时间用完，影片会保留，你仍可保存。",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "你在 Codex 结束后保存了这部影片，因此 Codex 没有查看这些画面。",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "项目中的影片此后已被更改，因此没有替换任何内容。你可以丢弃此版本。",
-    "Your film is finished. Codex asks whether it may save it.": "影片已完成。Codex 询问是否可以保存。"
+    "Your film is finished. Codex asks whether it may save it.": "影片已完成。Codex 询问是否可以保存。",
+    "Upload a logo": "上传标志",
+    "Upload a screenshot": "上传截图",
+    "No logo could be read from {site}.": "无法从 {site} 读取标志。",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "无法截取 {site} 的画面。该页面需要脚本才能显示内容，而这里不会运行脚本。"
   },
   "ja": {
     "Check again": "再確認",
@@ -675,7 +679,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "このページを閉じても質問は残ります。時間が切れても動画は保管され、あとで保存できます。",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Codex の終了後にこの動画を保存したため、Codex はこれらのフレームを確認していません。",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "その後プロジェクトの動画が変更されたため、何も置き換えていません。このバージョンは破棄できます。",
-    "Your film is finished. Codex asks whether it may save it.": "動画が完成しました。Codex が保存してよいか確認しています。"
+    "Your film is finished. Codex asks whether it may save it.": "動画が完成しました。Codex が保存してよいか確認しています。",
+    "Upload a logo": "ロゴをアップロード",
+    "Upload a screenshot": "スクリーンショットをアップロード",
+    "No logo could be read from {site}.": "{site} からロゴを読み取れませんでした。",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "{site} の画像を撮れませんでした。このページの表示にはスクリプトが必要ですが、ここでは実行しません。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -1014,7 +1022,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "이 페이지를 닫아도 질문은 그대로 남습니다. 시간이 지나도 영상은 보관되며 나중에 저장할 수 있습니다.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Codex가 끝난 뒤 이 영상을 저장했으므로 Codex가 이 프레임을 확인하지 않았습니다.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "그 후 프로젝트의 영상이 변경되어 아무것도 바꾸지 않았습니다. 이 버전은 버릴 수 있습니다.",
-    "Your film is finished. Codex asks whether it may save it.": "영상이 완성되었습니다. Codex가 저장해도 되는지 묻습니다."
+    "Your film is finished. Codex asks whether it may save it.": "영상이 완성되었습니다. Codex가 저장해도 되는지 묻습니다.",
+    "Upload a logo": "로고 업로드",
+    "Upload a screenshot": "스크린샷 업로드",
+    "No logo could be read from {site}.": "{site}에서 로고를 읽지 못했습니다.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "{site}의 화면을 담지 못했습니다. 이 페이지는 스크립트가 있어야 표시되지만 여기서는 실행하지 않습니다."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -1353,7 +1365,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Du kannst diese Seite schließen: Die Frage bleibt offen. Läuft die Zeit ab, bleibt der Film erhalten und du kannst ihn weiterhin speichern.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Du hast diesen Film gespeichert, nachdem Codex beendet war. Codex hat diese Bilder deshalb nicht angesehen.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "Der Film in deinem Projekt wurde seitdem geändert, deshalb wurde nichts ersetzt. Du kannst diese Version verwerfen.",
-    "Your film is finished. Codex asks whether it may save it.": "Dein Film ist fertig. Codex fragt, ob es ihn speichern darf."
+    "Your film is finished. Codex asks whether it may save it.": "Dein Film ist fertig. Codex fragt, ob es ihn speichern darf.",
+    "Upload a logo": "Logo hochladen",
+    "Upload a screenshot": "Screenshot hochladen",
+    "No logo could be read from {site}.": "Auf {site} konnte kein Logo gelesen werden.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "Von {site} konnte kein Bild gemacht werden. Die Seite braucht ihre Skripte, um etwas zu zeigen, und die werden hier nicht ausgeführt."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -1692,7 +1708,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Vous pouvez fermer cette page : la question reste ouverte. Si le temps s’écoule, le film est gardé et vous pouvez toujours l’enregistrer.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Vous avez enregistré ce film après la fin de Codex, qui n’a donc pas regardé ces images.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "Le film de votre projet a été modifié depuis, rien n’a donc été remplacé. Vous pouvez supprimer cette version.",
-    "Your film is finished. Codex asks whether it may save it.": "Votre film est terminé. Codex demande s’il peut l’enregistrer."
+    "Your film is finished. Codex asks whether it may save it.": "Votre film est terminé. Codex demande s’il peut l’enregistrer.",
+    "Upload a logo": "Importer un logo",
+    "Upload a screenshot": "Importer une capture d’écran",
+    "No logo could be read from {site}.": "Aucun logo n’a pu être lu sur {site}.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "Aucune image de {site} n’a pu être prise. La page a besoin de ses scripts pour s’afficher, et ils ne sont pas exécutés ici."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -2031,7 +2051,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Эту страницу можно закрыть: вопрос останется открытым. Если время выйдет, фильм сохранится отдельно, и вы всё ещё сможете его сохранить.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Вы сохранили этот фильм после завершения Codex, поэтому Codex не смотрел эти кадры.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "Фильм в проекте с тех пор изменился, поэтому ничего не заменено. Эту версию можно удалить.",
-    "Your film is finished. Codex asks whether it may save it.": "Фильм готов. Codex спрашивает, можно ли его сохранить."
+    "Your film is finished. Codex asks whether it may save it.": "Фильм готов. Codex спрашивает, можно ли его сохранить.",
+    "Upload a logo": "Загрузить логотип",
+    "Upload a screenshot": "Загрузить снимок экрана",
+    "No logo could be read from {site}.": "Не удалось прочитать логотип с {site}.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "Не удалось сделать снимок {site}. Странице нужны скрипты, а здесь они не запускаются."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -2370,7 +2394,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Puedes cerrar esta página: la pregunta sigue abierta. Si se acaba el tiempo, la película se conserva y aún puedes guardarla.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Guardaste esta película después de que Codex terminara, así que Codex no revisó estos fotogramas.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "La película de tu proyecto cambió desde entonces, así que no se reemplazó nada. Puedes descartar esta versión.",
-    "Your film is finished. Codex asks whether it may save it.": "Tu película está terminada. Codex pregunta si puede guardarla."
+    "Your film is finished. Codex asks whether it may save it.": "Tu película está terminada. Codex pregunta si puede guardarla.",
+    "Upload a logo": "Subir un logotipo",
+    "Upload a screenshot": "Subir una captura de pantalla",
+    "No logo could be read from {site}.": "No se pudo leer ningún logotipo de {site}.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "No se pudo tomar una imagen de {site}. La página necesita sus scripts para mostrar algo, y aquí no se ejecutan."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -2709,7 +2737,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Você pode fechar esta página: a pergunta continua aberta. Se o tempo acabar, o filme é mantido e você ainda pode salvá-lo.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Você salvou este filme depois que o Codex terminou, então o Codex não olhou estes quadros.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "O filme do seu projeto foi alterado desde então, então nada foi substituído. Você pode descartar esta versão.",
-    "Your film is finished. Codex asks whether it may save it.": "Seu filme está pronto. O Codex pergunta se pode salvá-lo."
+    "Your film is finished. Codex asks whether it may save it.": "Seu filme está pronto. O Codex pergunta se pode salvá-lo.",
+    "Upload a logo": "Enviar um logotipo",
+    "Upload a screenshot": "Enviar uma captura de tela",
+    "No logo could be read from {site}.": "Não foi possível ler um logotipo de {site}.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "Não foi possível capturar {site}. A página precisa dos scripts para mostrar algo, e eles não são executados aqui."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -3048,7 +3080,11 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Puoi chiudere questa pagina: la domanda resta aperta. Se il tempo scade, il film viene tenuto e puoi ancora salvarlo.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Hai salvato questo film dopo la fine di Codex, quindi Codex non ha guardato questi fotogrammi.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "Il film nel progetto è cambiato da allora, quindi non è stato sostituito nulla. Puoi scartare questa versione.",
-    "Your film is finished. Codex asks whether it may save it.": "Il tuo film è finito. Codex chiede se può salvarlo."
+    "Your film is finished. Codex asks whether it may save it.": "Il tuo film è finito. Codex chiede se può salvarlo.",
+    "Upload a logo": "Carica un logo",
+    "Upload a screenshot": "Carica uno screenshot",
+    "No logo could be read from {site}.": "Non è stato possibile leggere un logo da {site}.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "Non è stato possibile catturare {site}. La pagina ha bisogno dei suoi script per mostrare qualcosa, e qui non vengono eseguiti."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -3387,6 +3423,10 @@
     "You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.": "Bu sayfayı kapatabilirsin: soru açık kalır. Süre dolarsa film saklanır ve yine de kaydedebilirsin.",
     "You saved this film after Codex had ended, so Codex did not look at these frames.": "Bu filmi Codex bittikten sonra kaydettin, bu yüzden Codex bu karelere bakmadı.",
     "The film in your project was changed since then, so nothing was replaced. You can discard this version.": "Projendeki film o zamandan beri değişti, bu yüzden hiçbir şey değiştirilmedi. Bu sürümü silebilirsin.",
-    "Your film is finished. Codex asks whether it may save it.": "Filmin bitti. Codex kaydedip kaydedemeyeceğini soruyor."
+    "Your film is finished. Codex asks whether it may save it.": "Filmin bitti. Codex kaydedip kaydedemeyeceğini soruyor.",
+    "Upload a logo": "Logo yükle",
+    "Upload a screenshot": "Ekran görüntüsü yükle",
+    "No logo could be read from {site}.": "{site} sitesinden logo okunamadı.",
+    "No picture of {site} could be taken. The page needs its scripts to show anything, and they are not run here.": "{site} görüntüsü alınamadı. Sayfanın bir şey göstermesi için betikleri gerekir ve bunlar burada çalıştırılmaz."
   }
 }

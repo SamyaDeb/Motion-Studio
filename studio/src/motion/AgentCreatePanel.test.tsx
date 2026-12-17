@@ -556,8 +556,12 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).toContain('Reading the website…');
     await click('Review');
     expect(button('Approve and create film')!.disabled).toBe(true);
-    server.analyses = [website('ready', server.draft.inputs[0].id)];
+    const found = website('ready', server.draft.inputs[0].id);
+    server.analyses = [{ ...found, result: { ...found.result!, images: [{ name: 'website.png', kind: 'screenshot', width: 1440, height: 900, mimeType: 'image/png' }], missing: ['logo'] } }];
     await act(async () => { await vi.advanceTimersByTimeAsync(2_500); });
+    expect(host.querySelector<HTMLImageElement>('.om-brief-found img')!.alt).toBe('Screenshot of example.com');
+    expect(host.textContent).toContain('No logo could be read from example.com.');
+    expect(host.querySelector<HTMLInputElement>('input[type="file"][aria-label="Upload a logo"]')!.accept).toContain('image/svg+xml');
     expect(host.querySelector('b')).toBeNull();
     const facts = () => [...host.querySelectorAll<HTMLInputElement>('[aria-label="Fact"]')];
     expect(facts().map(field => field.value)).toEqual(['<b>Example</b>', 'Wrong']);

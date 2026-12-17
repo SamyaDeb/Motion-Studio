@@ -132,7 +132,7 @@ describe('Website capture — in a real browser', { skip: !browserPath && 'Needs
     pages = { '/': html('<header><img alt="Fixture logo" src="/logo.svg" width="120" height="40"></header><h1>Coffee, slowly</h1><h2>Roasted daily</h2><h2 style="display:none">HIDDEN TEXT</h2><h2 style="opacity:0">INVISIBLE TEXT</h2>',
       '<meta name="description" content="A small roastery."><link rel="stylesheet" href="/a.css">'),
       '/a.css': { headers: { 'content-type': 'text/css' }, body: 'body{background:#0b3d91;font-family:Georgia,serif}' },
-      '/logo.svg': { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#f2b134"/></svg>' } };
+      '/logo.svg': { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="80" height="40" fill="#f2b134"/></svg>' } };
     const run = await mkdtemp(path.join(dir, 'run-'));
     const result = await captureWebsite('https://fixture.test/', run, browserPath!, new AbortController().signal, deps());
     const text = (kind: string) => result.facts.filter(fact => fact.kind === kind).map(fact => fact.text);
@@ -140,7 +140,9 @@ describe('Website capture — in a real browser', { skip: !browserPath && 'Needs
     assert.ok(text('font').includes('Georgia'));
     const shot = await sharp(path.join(run, 'website.png')).stats();
     assert.ok(shot.channels[2].mean > 100 && shot.channels[0].mean < 60, 'the stylesheet was applied');
-    assert.ok((await sharp(path.join(run, 'logo.png')).stats()).channels[0].mean > 200);
+    const logo = await sharp(path.join(run, 'logo.png')).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([logo.info.width, logo.info.height], [1024, 341], 'a drawing is taken at a useful size, not at the size on the page');
+    assert.deepEqual([...logo.data.subarray(0, 4)], [0xf2, 0xb1, 0x34, 255]);
   });
 
   it('reads what a script-drawn page says about itself, without running it, and says when there was little', async () => {
@@ -160,6 +162,62 @@ describe('Website capture — in a real browser', { skip: !browserPath && 'Needs
 
     pages = { '/': html(`<h1>Long page</h1><p>${'This page has plenty of ordinary text to read. '.repeat(6)}</p>`) };
     assert.equal((await capture('https://fixture.test/')).limited, false);
+  });
+
+  const SHAPE = (fill = 'currentColor') => `<svg class="mark" viewBox="0 0 20 20" width="20" height="20"><circle cx="10" cy="10" r="8" fill="${fill}"/></svg>`;
+  const read = async (page: Reply) => {
+    pages['/'] = page;
+    const { result, images } = await runWebsiteCapture('https://fixture.test/', await jobDir(), browserPath!, new AbortController().signal, child);
+    const picture = (name: string) => images.find(image => image.name === name)?.bytes;
+    return { result, shot: picture('website.png'), logo: picture('logo.png') };
+  };
+  const at = async (picture: Buffer, x: number, y: number) => {
+    const { data, info } = await sharp(picture).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const from = (Math.round(y * (info.height - 1)) * info.width + Math.round(x * (info.width - 1))) * 4;
+    return [...data.subarray(from, from + 4)];
+  };
+
+  it('takes away a loading screen that only a script would remove, and takes the logo by itself', async () => {
+    const { result, shot, logo } = await read(html(`<div class="preloader" style="position:fixed;inset:0;z-index:99;background:#f5f5dc">Loading</div>
+      <header><a href="/" style="color:#c81e1e">${SHAPE()}</a></header><main style="height:900px;background:#0b3d91"><h1 style="color:#fff">Open all night</h1></main>`, '<style>body{margin:0}</style>'));
+    assert.deepEqual((await at(shot!, 0.5, 0.7)).slice(0, 3), [0x0b, 0x3d, 0x91]);
+    assert.ok(!result.facts.some(fact => fact.kind === 'color' && fact.text === '#f5f5dc'));
+    assert.deepEqual([await at(logo!, 0.5, 0.5), (await at(logo!, 0, 0))[3]], [[0xc8, 0x1e, 0x1e, 255], 0], 'the color of the page, on a clear ground');
+    assert.equal(result.missing, undefined);
+  });
+
+  it('shows content that waits for a script, but not menus, and keeps a page that is one fixed box', async () => {
+    const { result, shot } = await read(html(`<nav><div style="position:absolute;opacity:0;top:0;right:0;width:300px;height:200px;background:#f00"><a href="/x">Menu entry</a></div></nav>
+      <div style="position:fixed;inset:0;z-index:20;background:#fff"><h1 style="opacity:0;transform:translateY(40px)">Built for rain</h1><div style="opacity:0;width:600px;height:400px;background:#0a0">Panel text</div></div>`));
+    assert.equal(result.facts.find(fact => fact.kind === 'headline')!.text, 'Built for rain');
+    assert.deepEqual((await at(shot!, 0.2, 0.3)).slice(0, 3), [0, 0xaa, 0]);
+    assert.deepEqual((await at(shot!, 0.95, 0.05)).slice(0, 3), [255, 255, 255]);
+  });
+
+  it('takes away a cookie notice', async () => {
+    const { shot } = await read(html('<h1>Bread</h1><div id="cookie-banner" style="position:fixed;bottom:0;left:0;right:0;height:300px;background:#f0f">We use cookies. <button>Accept</button></div>'));
+    assert.deepEqual((await at(shot!, 0.5, 0.95)).slice(0, 3), [255, 255, 255]);
+  });
+
+  it('never offers a blank picture: it says what is missing instead', async () => {
+    const none = await read(html('<header><a href="/about"><img src="/team.png" width="40" height="40"></a></header><h1>No logo here</h1><p>Only words.</p>'));
+    assert.deepEqual([none.result.missing, none.logo, Boolean(none.shot)], [['logo'], undefined, true]);
+    pages['/flat.svg'] = { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><rect width="28" height="28" fill="#f5f5dc"/></svg>' };
+    pages['/good.svg'] = { headers: { 'content-type': 'image/svg+xml' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="9" fill="#fff"/></svg>' };
+    const flat = '<a href="/"><img src="/flat.svg" width="28" height="28"></a>';
+    const square = await read(html(`<header>${flat}</header><h1>Flat</h1>`));
+    assert.deepEqual([square.result.missing, square.logo], [['logo'], undefined]);
+    const next = await read(html(`<header>${flat}<img class="logo" src="/good.svg" width="28" height="28"></header><h1>Next</h1>`));
+    assert.deepEqual([next.result.missing, next.result.images.find(image => image.kind === 'logo')?.light], [undefined, true], 'the next picture is tried, and a light one is marked');
+    const empty = await read(html('<div class="loader" style="position:fixed;inset:0;background:#222"></div><div id="root"></div>'));
+    assert.deepEqual([empty.result.missing, empty.shot, empty.result.facts.filter(fact => fact.kind === 'color')], [['screenshot', 'logo'], undefined, []]);
+  });
+
+  it('draws a logo file without running or loading anything in it', async () => {
+    pages['/logo.svg'] = { headers: { 'content-type': 'image/svg+xml' }, body: `<svg xmlns="http://www.w3.org/2000/svg" width="60" height="60"><script>fetch('http://127.0.0.1:${victimPort}/')</script><image href="http://127.0.0.1:${victimPort}/x.png" width="9" height="9"/><image href="https://fixture.test/inner.png" width="9" height="9"/><circle cx="30" cy="30" r="20" fill="#00f"/></svg>` };
+    const { logo } = await read(html('<header><a href="/"><img src="/logo.svg" width="60" height="60"></a></header><h1>Safe</h1>'));
+    assert.deepEqual(await at(logo!, 0.5, 0.5), [0, 0, 255, 255]);
+    assert.deepEqual([victimHits, hits.filter(hit => hit.includes('inner'))], [[], []]);
   });
 
   it('gives a hostile page no way out', async () => {

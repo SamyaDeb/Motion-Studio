@@ -122,7 +122,7 @@ export const BRIEF_ANALYSIS_ERRORS = [
 ] as const;
 export type BriefAnalysisError = (typeof BRIEF_ANALYSIS_ERRORS)[number];
 
-export interface BriefAnalysisImage { name: string; kind: 'frame' | 'screenshot' | 'logo'; timeSec?: number; width: number; height: number; mimeType: string; sceneChange?: boolean }
+export interface BriefAnalysisImage { name: string; kind: 'frame' | 'screenshot' | 'logo'; timeSec?: number; width: number; height: number; mimeType: string; sceneChange?: boolean; /** Light and transparent, so it needs a dark ground to be seen. */ light?: true }
 export interface BriefAnalysisResult {
   contentHash: string;
   capturedAt: string;
@@ -133,6 +133,8 @@ export interface BriefAnalysisResult {
   images: BriefAnalysisImage[];
   /** The page showed very little text. Often it is drawn by scripts, which never run here. */
   limited?: boolean;
+  /** Pictures that could not be read from the page. A blank or one-color picture counts as not read. */
+  missing?: ('screenshot' | 'logo')[];
 }
 export interface BriefAnalysisView {
   id: string; inputId: string; kind: 'reference' | 'website'; status: BriefAnalysisStatus; error: BriefAnalysisError | null;
