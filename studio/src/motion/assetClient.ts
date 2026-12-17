@@ -260,3 +260,63 @@ export async function uploadLibraryAsset(
     throw new AssetUploadError('unknown');
   }
 }
+
+export type VideoLinkProblem = 'blocked' | 'unreachable' | 'not_video';
+export class VideoLinkError extends Error {
+  constructor(public readonly reason: VideoLinkProblem) { super(reason); }
+}
+
+interface ImportProgress { state?: string; result?: { assetId?: string } | null; error?: string | null; code?: string | null }
+
+/** Longer than the server may take to download a file. */
+const LINK_TIMEOUT_MS = 6 * 60_000;
+/** The stream starts with the current state, so opening it again finds an end that was missed in between. */
+const LINK_REOPEN_MS = 10_000;
+
+async function importEnd(jobId: string, signal: AbortSignal): Promise<ImportProgress | null> {
+  const deadline = Date.now() + LINK_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const end = await new Promise<ImportProgress | null>(resolve => {
+      const source = new EventSource(`/api/media-jobs/${encodeURIComponent(jobId)}/progress`);
+      const finish = (value: ImportProgress | null) => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', stop);
+        source.close();
+        resolve(value);
+      };
+      const stop = () => finish(null);
+      const timer = setTimeout(stop, LINK_REOPEN_MS);
+      signal.addEventListener('abort', stop, { once: true });
+      source.addEventListener('progress', event => {
+        const progress = JSON.parse((event as MessageEvent<string>).data) as ImportProgress;
+        if (progress.state === 'completed' || progress.state === 'failed' || progress.state === 'cancelled') finish(progress);
+      });
+    });
+    signal.throwIfAborted();
+    if (end) return end;
+  }
+  return null;
+}
+
+/** The server downloads the file from a public address, with its own limits, and adds it to the library like an upload. */
+export async function importVideoLink(url: string, name: string): Promise<LibraryAsset> {
+  const signal = getPrivateCacheSignal();
+  const response = await fetch('/motion-api/assets/import-url', {
+    method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ url, name, requestId: crypto.randomUUID(), expectedModality: 'video' }),
+  });
+  const started = await response.json() as { jobId?: string; code?: string };
+  if (!response.ok || !started.jobId) throw new VideoLinkError(started.code === 'SSRF_BLOCKED' ? 'blocked' : 'unreachable');
+  const end = await importEnd(started.jobId, signal);
+  const assetId = end?.state === 'completed' && end.result?.assetId;
+  if (!assetId) {
+    if (end?.code === 'SSRF_BLOCKED') throw new VideoLinkError('blocked');
+    if (end?.error?.startsWith('Remote asset exceeds')) throw new AssetUploadError('rejected', 'size');
+    const { reason } = uploadResponseError(400, { error: end?.error ?? undefined });
+    throw new VideoLinkError(reason || end?.error?.startsWith('Uploaded media modality') ? 'not_video' : 'unreachable');
+  }
+  const found = await fetch(`/motion-api/assets/${encodeURIComponent(assetId)}`, { signal });
+  const { asset } = await found.json() as { asset?: LibraryAsset };
+  if (!found.ok || !isValidLibraryAsset(asset, 'video')) throw new VideoLinkError('unreachable');
+  return asset;
+}

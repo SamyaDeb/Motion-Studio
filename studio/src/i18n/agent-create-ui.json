@@ -379,7 +379,12 @@
     "Wait for my request before you create or change a project.": "在创建或修改项目之前，请等待我的要求。",
     "Where things are": "数据位置",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "你的影片、上传文件和设置都在这台电脑的一个数据文件夹中。运行 npm run motion:status 可查看其位置。",
-    "Nothing is selected yet, so this video does not guide the film.": "尚未选择任何内容，因此该视频不会影响影片。"
+    "Nothing is selected yet, so this video does not guide the film.": "尚未选择任何内容，因此该视频不会影响影片。",
+    "Choose a file": "选择文件",
+    "Getting the video…": "正在获取视频…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "粘贴您有权使用的 MP4 或 WebM 文件链接，或选择文件。最长 60 秒。YouTube 等视频页面的链接无法使用。",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "无法打开此链接。如果您有权使用该视频，请先下载，再选择文件。",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "此链接指向的不是 MP4 或 WebM 文件。如果您有权使用该视频，请先下载，再选择文件。"
   },
   "ja": {
     "Check again": "再確認",
@@ -761,7 +766,12 @@
     "Wait for my request before you create or change a project.": "プロジェクトを作成または変更する前に、私の依頼を待ってください。",
     "Where things are": "データの場所",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "動画、アップロード、設定はこのコンピューターの 1 つのデータフォルダーにあります。場所は npm run motion:status で確認できます。",
-    "Nothing is selected yet, so this video does not guide the film.": "まだ何も選択されていないため、この動画は作品の参考にされません。"
+    "Nothing is selected yet, so this video does not guide the film.": "まだ何も選択されていないため、この動画は作品の参考にされません。",
+    "Choose a file": "ファイルを選択",
+    "Getting the video…": "動画を取得しています…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "使用を許可されている MP4 または WebM ファイルへのリンクを貼り付けるか、ファイルを選択してください。最長 60 秒です。YouTube などの動画ページへのリンクは使えません。",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "このリンクを開けませんでした。使用を許可されている動画なら、ダウンロードしてファイルを選択してください。",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "このリンクの先は MP4 または WebM ファイルではありません。使用を許可されている動画なら、ダウンロードしてファイルを選択してください。"
   },
   "ko": {
     "Check again": "다시 확인",
@@ -1143,7 +1153,12 @@
     "Wait for my request before you create or change a project.": "프로젝트를 만들거나 변경하기 전에 제 요청을 기다리세요.",
     "Where things are": "데이터 위치",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "영상, 업로드, 설정은 이 컴퓨터의 데이터 폴더 하나에 있습니다. 위치를 보려면 npm run motion:status를 실행하세요.",
-    "Nothing is selected yet, so this video does not guide the film.": "아직 선택한 항목이 없어 이 영상은 결과물에 반영되지 않습니다."
+    "Nothing is selected yet, so this video does not guide the film.": "아직 선택한 항목이 없어 이 영상은 결과물에 반영되지 않습니다.",
+    "Choose a file": "파일 선택",
+    "Getting the video…": "영상을 가져오는 중…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "사용 권한이 있는 MP4 또는 WebM 파일의 링크를 붙여 넣거나 파일을 선택하세요. 최대 60초입니다. YouTube 같은 영상 페이지 링크는 사용할 수 없습니다.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "이 링크를 열 수 없습니다. 사용 권한이 있는 영상이라면 다운로드한 뒤 파일을 선택하세요.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "이 링크는 MP4 또는 WebM 파일로 연결되지 않습니다. 사용 권한이 있는 영상이라면 다운로드한 뒤 파일을 선택하세요."
   },
   "de": {
     "Check again": "Erneut prüfen",
@@ -1525,7 +1540,12 @@
     "Wait for my request before you create or change a project.": "Warte auf meinen Wunsch, bevor du ein Projekt erstellst oder änderst.",
     "Where things are": "Wo alles liegt",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Deine Filme, Uploads und Einstellungen liegen in einem Datenordner auf diesem Computer. Wo er ist, zeigt npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Noch ist nichts ausgewählt, daher dient dieses Video nicht als Vorlage für den Film."
+    "Nothing is selected yet, so this video does not guide the film.": "Noch ist nichts ausgewählt, daher dient dieses Video nicht als Vorlage für den Film.",
+    "Choose a file": "Datei auswählen",
+    "Getting the video…": "Video wird geladen…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Füge einen Link zu einer MP4- oder WebM-Datei ein, die du verwenden darfst, oder wähle eine Datei aus. Höchstens 60 Sekunden. Links zu Videoseiten wie YouTube funktionieren nicht.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Dieser Link konnte nicht geöffnet werden. Wenn du das Video verwenden darfst, lade es herunter und wähle die Datei aus.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Dieser Link führt nicht zu einer MP4- oder WebM-Datei. Wenn du das Video verwenden darfst, lade es herunter und wähle die Datei aus."
   },
   "fr": {
     "Check again": "Vérifier à nouveau",
@@ -1907,7 +1927,12 @@
     "Wait for my request before you create or change a project.": "Attendez ma demande avant de créer ou de modifier un projet.",
     "Where things are": "Où se trouvent vos données",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Vos films, fichiers importés et réglages sont dans un seul dossier de données sur cet ordinateur. Pour voir où il se trouve, exécutez npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Rien n’est encore sélectionné, donc cette vidéo ne guide pas le film."
+    "Nothing is selected yet, so this video does not guide the film.": "Rien n’est encore sélectionné, donc cette vidéo ne guide pas le film.",
+    "Choose a file": "Choisir un fichier",
+    "Getting the video…": "Récupération de la vidéo…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Collez un lien vers un fichier MP4 ou WebM que vous avez le droit d’utiliser, ou choisissez un fichier. 60 secondes maximum. Les liens vers des pages vidéo comme YouTube ne fonctionnent pas.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Impossible d’ouvrir ce lien. Si vous avez le droit d’utiliser la vidéo, téléchargez-la et choisissez le fichier.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Ce lien ne mène pas à un fichier MP4 ou WebM. Si vous avez le droit d’utiliser la vidéo, téléchargez-la et choisissez le fichier."
   },
   "ru": {
     "Check again": "Проверить снова",
@@ -2289,7 +2314,12 @@
     "Wait for my request before you create or change a project.": "Дождись моего запроса, прежде чем создавать или изменять проект.",
     "Where things are": "Где что хранится",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Фильмы, загрузки и настройки хранятся в одной папке данных на этом компьютере. Чтобы узнать, где она, выполните npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Пока ничего не выбрано, поэтому это видео не влияет на фильм."
+    "Nothing is selected yet, so this video does not guide the film.": "Пока ничего не выбрано, поэтому это видео не влияет на фильм.",
+    "Choose a file": "Выбрать файл",
+    "Getting the video…": "Получаем видео…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Вставьте ссылку на файл MP4 или WebM, который вам разрешено использовать, или выберите файл. Не более 60 секунд. Ссылки на страницы с видео, например YouTube, не подходят.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Не удалось открыть эту ссылку. Если вам разрешено использовать видео, скачайте его и выберите файл.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Эта ссылка не ведёт к файлу MP4 или WebM. Если вам разрешено использовать видео, скачайте его и выберите файл."
   },
   "es": {
     "Check again": "Comprobar de nuevo",
@@ -2671,7 +2701,12 @@
     "Wait for my request before you create or change a project.": "Espera mi solicitud antes de crear o cambiar un proyecto.",
     "Where things are": "Dónde está todo",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Tus vídeos, archivos subidos y ajustes están en una carpeta de datos de este ordenador. Para ver dónde está, ejecuta npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Aún no hay nada seleccionado, así que este vídeo no guía el resultado."
+    "Nothing is selected yet, so this video does not guide the film.": "Aún no hay nada seleccionado, así que este vídeo no guía el resultado.",
+    "Choose a file": "Elegir un archivo",
+    "Getting the video…": "Obteniendo el vídeo…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Pega un enlace a un archivo MP4 o WebM que puedas usar, o elige un archivo. Hasta 60 segundos. Los enlaces a páginas de vídeo como YouTube no funcionan.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "No se pudo abrir este enlace. Si puedes usar el vídeo, descárgalo y elige el archivo.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Este enlace no lleva a un archivo MP4 o WebM. Si puedes usar el vídeo, descárgalo y elige el archivo."
   },
   "pt-BR": {
     "Check again": "Verificar de novo",
@@ -3053,7 +3088,12 @@
     "Wait for my request before you create or change a project.": "Aguarde meu pedido antes de criar ou alterar um projeto.",
     "Where things are": "Onde as coisas ficam",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Seus filmes, envios e configurações ficam em uma pasta de dados neste computador. Para ver onde ela está, execute npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Nada foi selecionado ainda, então este vídeo não orienta o filme."
+    "Nothing is selected yet, so this video does not guide the film.": "Nada foi selecionado ainda, então este vídeo não orienta o filme.",
+    "Choose a file": "Escolher um arquivo",
+    "Getting the video…": "Obtendo o vídeo…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Cole um link para um arquivo MP4 ou WebM que você possa usar ou escolha um arquivo. Até 60 segundos. Links para páginas de vídeo, como o YouTube, não funcionam.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Não foi possível abrir este link. Se você puder usar o vídeo, baixe-o e escolha o arquivo.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Este link não leva a um arquivo MP4 ou WebM. Se você puder usar o vídeo, baixe-o e escolha o arquivo."
   },
   "it": {
     "Check again": "Controlla di nuovo",
@@ -3435,7 +3475,12 @@
     "Wait for my request before you create or change a project.": "Attendi la mia richiesta prima di creare o modificare un progetto.",
     "Where things are": "Dove si trovano i dati",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmati, file caricati e impostazioni sono in un’unica cartella dati su questo computer. Per vedere dove si trova, esegui npm run motion:status.",
-    "Nothing is selected yet, so this video does not guide the film.": "Non è ancora selezionato nulla, quindi questo video non guida il filmato."
+    "Nothing is selected yet, so this video does not guide the film.": "Non è ancora selezionato nulla, quindi questo video non guida il filmato.",
+    "Choose a file": "Scegli un file",
+    "Getting the video…": "Recupero del video…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Incolla un link a un file MP4 o WebM che puoi usare oppure scegli un file. Massimo 60 secondi. I link a pagine video come YouTube non funzionano.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Impossibile aprire questo link. Se puoi usare il video, scaricalo e scegli il file.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Questo link non porta a un file MP4 o WebM. Se puoi usare il video, scaricalo e scegli il file."
   },
   "tr": {
     "Check again": "Yeniden kontrol et",
@@ -3817,6 +3862,11 @@
     "Wait for my request before you create or change a project.": "Bir proje oluşturmadan veya değiştirmeden önce isteğimi bekle.",
     "Where things are": "Veriler nerede",
     "Your films, uploads and settings are in one data folder on this computer. To see where it is, run npm run motion:status.": "Filmleriniz, yüklemeleriniz ve ayarlarınız bu bilgisayardaki tek bir veri klasöründedir. Yerini görmek için npm run motion:status komutunu çalıştırın.",
-    "Nothing is selected yet, so this video does not guide the film.": "Henüz bir şey seçilmedi, bu yüzden bu video filme yön vermiyor."
+    "Nothing is selected yet, so this video does not guide the film.": "Henüz bir şey seçilmedi, bu yüzden bu video filme yön vermiyor.",
+    "Choose a file": "Dosya seç",
+    "Getting the video…": "Video alınıyor…",
+    "Paste a link to an MP4 or WebM file that you may use, or choose a file. Up to 60 seconds. Links to video pages such as YouTube do not work.": "Kullanma iznin olan bir MP4 veya WebM dosyasının bağlantısını yapıştır ya da bir dosya seç. En fazla 60 saniye. YouTube gibi video sayfalarının bağlantıları çalışmaz.",
+    "This link could not be opened. If you may use the video, download it and choose the file.": "Bu bağlantı açılamadı. Videoyu kullanma iznin varsa indirip dosyayı seç.",
+    "This link does not lead to an MP4 or WebM file. If you may use the video, download it and choose the file.": "Bu bağlantı bir MP4 veya WebM dosyasına gitmiyor. Videoyu kullanma iznin varsa indirip dosyayı seç."
   }
 }

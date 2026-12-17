@@ -4,7 +4,7 @@ import {
   type ApprovedBrief, type BriefAnalysisView, type BriefFileRole, type BriefInput, type BriefView, type CreativeBrief, type OpenBrief, type StartTemplate,
 } from '../../../shared/creative-brief';
 import { assetVersion } from '../../../shared/asset-library';
-import { uploadLibraryAsset } from './assetClient';
+import { importVideoLink, uploadLibraryAsset, VideoLinkError, type VideoLinkProblem } from './assetClient';
 import { AssetUploadError, type AssetUploadReason } from './assetUploadError';
 import { uploadCloudProjectFile } from '../hooks/cloudProjectUpload';
 import { motionApi } from './useWorkspace';
@@ -24,7 +24,8 @@ interface Local {
   brief: CreativeBrief;
   dirty: boolean;
 }
-export interface Upload { id: string; name: string; role: FileRole; file: File; status: 'uploading' | 'failed'; reason?: AssetUploadReason }
+export type Upload = { id: string; name: string; status: 'uploading' | 'failed'; reason?: AssetUploadReason | VideoLinkProblem }
+  & ({ role: FileRole; file: File; link?: undefined } | { role: 'reference'; link: string; file?: undefined });
 
 const fresh = (): Local => ({ requestId: crypto.randomUUID(), projectId: null, templateId: null, versionId: null, revision: 0, brief: emptyBrief(), dirty: false });
 function stored(): Local {
@@ -201,6 +202,16 @@ export function useBrief() {
         update(brief => ({ ...brief, inputs: [...brief.inputs, { id: item.id, role: item.role, name: item.name, notes: '', ...input }] }));
         added = true;
       };
+      if (item.link !== undefined) {
+        const asset = await importVideoLink(item.link, item.name);
+        const version = assetVersion(asset);
+        if (!version || !BRIEF_ROLE_RULES.reference.mimeTypes.includes(version.mimeType)) throw new VideoLinkError('not_video');
+        if (version.bytes > BRIEF_ROLE_RULES.reference.maxBytes) throw new AssetUploadError('rejected', 'size');
+        finish({ assetId: asset.id, versionId: version.id });
+        putUploads(items => items.filter(other => other.id !== item.id));
+        if (added) await check(item.id);
+        return;
+      }
       if (item.role === 'document') {
         if (item.file.size > BRIEF_DOCUMENTS.maxBytes) throw new AssetUploadError('rejected', 'size');
         const text = readDocument(new Uint8Array(await item.file.arrayBuffer()));
@@ -227,7 +238,7 @@ export function useBrief() {
       if (!version || !BRIEF_ROLE_RULES[item.role].mimeTypes.includes(version.mimeType)) throw new AssetUploadError('rejected', 'unsupported');
       finish({ assetId: asset.id, versionId: version.id });
     } catch (error) {
-      putUploads(items => items.map(other => other.id === item.id ? { ...other, status: 'failed', reason: error instanceof AssetUploadError ? error.reason : undefined } : other));
+      putUploads(items => items.map(other => other.id === item.id ? { ...other, status: 'failed', reason: error instanceof AssetUploadError || error instanceof VideoLinkError ? error.reason : undefined } : other));
       return;
     }
     putUploads(items => items.filter(other => other.id !== item.id));

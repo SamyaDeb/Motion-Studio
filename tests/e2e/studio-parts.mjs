@@ -7,6 +7,8 @@ import { connectAgent, Page, repo, sleep } from './studio-driver.mjs';
 
 const exec = promisify(execFile);
 const SITE = process.env.MOTION_E2E_SITE || 'https://example.com';
+/** A short public-domain (CC0) clip. */
+const VIDEO_LINK = process.env.MOTION_E2E_VIDEO || 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
 const CREATE = '.om-agent-create', PANEL = '.om-agent-panel';
 
 const open = (context, route, options) => Page.open(context.browser, context.studio, route, { out: context.out, problems: context.problems, ...options });
@@ -26,7 +28,7 @@ async function media(context) {
 const ready = async (page, name, ms = 90_000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
     const row = await page.page.evaluate(name => [...document.querySelectorAll('.om-brief-row')].find(item => item.innerText.includes(name))?.innerText.replace(/\s+/g, ' '), name);
-    if (row && !/Reading|Looking|Uploading|Not checked/.test(row)) return row;
+    if (row && !/Reading|Looking|Uploading|Getting|Not checked/.test(row)) return row;
   }
   throw new Error(`${name} was never ready`);
 };
@@ -264,6 +266,35 @@ export const parts = {
     check('Export opens with one click over the history', await page.has('Export settings'), await page.text());
     await page.page.keyboard.press('Escape');
     context.shared.titleBefore = original;
+  },
+
+  async videoLink(context) {
+    const { check } = context, page = await open(context, '/motion', { height: 1300 });
+    await fresh(page);
+    const add = async link => {
+      await page.press('Reference video', { within: CREATE });
+      await page.type('Video link', link, { within: CREATE });
+      await page.press('Add', { within: CREATE });
+    };
+    await describe(page, 'A calm film of flowers.');
+    await page.press('Reference video', { within: CREATE });
+    check('it offers a link and a file', await page.has('Video link', { within: CREATE }) && await page.has('Choose a file', { within: CREATE }), await page.text(CREATE));
+    await page.shot('11b-video-link');
+    await page.press('Reference video', { within: CREATE });
+    for (const [what, link, name, said] of [['a web page', SITE, new URL(SITE).hostname, 'does not lead to an MP4 or WebM file'], ['a private address', 'https://127.0.0.1.nip.io/clip.mp4', 'clip.mp4', 'Enter a public https:// address.']]) {
+      await add(link);
+      check(`${what} is refused in plain words`, await page.until(said, { within: CREATE, ms: 60_000 }).then(() => true, () => false), await page.text(CREATE));
+      await page.shot(`11c-${name}`);
+      await page.press(`Remove ${name}`, { within: CREATE });
+    }
+    await add(VIDEO_LINK);
+    const name = VIDEO_LINK.split('/').at(-1);
+    check('a linked video is ready', /Ready/.test(await ready(page, name)), await ready(page, name));
+    await review(page);
+    await sleep(1500);
+    check('the review shows its frames', await page.page.$$eval('.om-brief-frames img', all => all.length > 0 && all.every(item => item.naturalWidth > 0)), 'no frames');
+    await (await page.page.$(CREATE)).screenshot({ path: path.join(context.out, '11d-linked-video.png') });
+    await fresh(page);
   },
 
   async memory(context) {

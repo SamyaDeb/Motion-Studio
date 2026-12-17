@@ -32,6 +32,7 @@ Open <http://127.0.0.1:4173/motion>.
 1. **Make a film.** On the Motion page, describe it, optionally add a website, a reference video or your own files, choose **Review** and approve what Codex will work from. Codex asks before every save.
    - You have 60 minutes to answer. You can reload or close the page: the question stays open. Turn on the notification if you want to be called.
    - If nobody answers in time, or Codex or the app stops, the finished film is kept. The page offers **Save this film** and **Discard**. Saving works only while the project is still on the version Codex started from. Your own "Do not allow" discards it.
+   - A reference video can be a file or a public `https://` link that leads straight to an MP4 or WebM file, up to 60 seconds and 200 MB. The app downloads a copy. Links to video pages such as YouTube do not work: if you may use the video, download it and choose the file.
    - A reference video guides the film only in what you tick under it.
 2. **Change it.** In the editor, open the **AI** panel, select a text or shape, and say what should change. While Codex works you can watch and play, but not edit. Then keep the change or go back to the version before.
 3. **Edit by hand.** Text, colors, timing and layers work as usual, with undo and versions.

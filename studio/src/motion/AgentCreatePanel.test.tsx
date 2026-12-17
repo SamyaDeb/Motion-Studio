@@ -39,6 +39,8 @@ let requests: { url: string; method: string; body: Record<string, unknown> | nul
 let unfinished: { projectId: string; title: string; updatedAt: string }[];
 let failNext: { status: number; code: string; details?: unknown; on?: string } | null;
 let memoryDown = false;
+/** What the server found at the link. */
+let videoFile = { mimeType: 'video/mp4', bytes: 1_000 };
 /** A small stand-in for the brief API: same revision rules, no checks of its own. */
 let server: { revision: number; draft: CreativeBrief; approved: BriefView['approved']; analyses: BriefAnalysisView[] };
 const view = (): BriefView => ({ projectId: 'project-2', ...server });
@@ -70,7 +72,7 @@ const website = (status: BriefAnalysisView['status'], inputId: string, extra: Pa
 beforeEach(() => {
   localStorage.clear();
   server = { revision: 0, draft: emptyBrief(), approved: null, analyses: [] };
-  seq = 0; status = ready; recent = []; requests = []; failNext = null; memoryDown = false; unfinished = []; version = 'v1'; latest = run;
+  seq = 0; status = ready; recent = []; requests = []; failNext = null; memoryDown = false; unfinished = []; version = 'v1'; latest = run; videoFile = { mimeType: 'video/mp4', bytes: 1_000 };
   memory = { available: true, enabled: false, agreedAt: null, preferences: [], decisions: [], removing: 0 };
   vi.stubGlobal('EventSource', FakeEventSource);
   vi.stubGlobal('fetch', vi.fn(async (input: string, init?: RequestInit) => {
@@ -103,6 +105,8 @@ beforeEach(() => {
       else if (method === 'DELETE') memory = { ...memory, decisions: [] };
       return reply(memory);
     }
+    if (input.endsWith('/assets/import-url')) return reply({ jobId: 'job-1', state: 'queued' }, 202);
+    if (input.endsWith('/assets/asset-1')) return reply({ asset: { id: 'asset-1', name: 'x', modality: 'video', currentVersionId: 'version-1', versions: [{ id: 'version-1', ...videoFile }] } });
     if (input.endsWith('/agent-runs/handoff')) return reply({ text: `HANDOFF ${JSON.stringify(requests.at(-1)!.body)}`, route: 'original', memory: 'used', recalled: [{ preferenceId: 'p1', text: 'The user wants calm.' }] });
     if (input.endsWith('/briefs/templates')) return reply({ templates: [{ id: 'nyt-graph', title: 'NYT Graph', durationSec: 15, posterUrl: null }] });
     if (input.endsWith('/motion-api/briefs')) return reply({ briefs: unfinished });
@@ -593,6 +597,73 @@ describe('AgentCreatePanel', () => {
     expect(host.textContent).toContain('Stopped');
     await act(async () => labelled<HTMLButtonElement>('Remove example.com').click());
     expect(button('Approve and create film')!.disabled).toBe(false);
+  });
+
+  describe('a reference video from a link', () => {
+    const progress = (body: object) => act(async () => { FakeEventSource.last.emit(body as AgentRunEvent); await settle(); });
+    const paste = async (link: string) => {
+      await mount();
+      await type('A film');
+      await click('Reference video');
+      await type(link, labelled('Video link'));
+      await click('Add');
+    };
+    const imports = () => requests.filter(item => item.url.endsWith('/assets/import-url'));
+
+    it('becomes a normal reference video and is looked at', async () => {
+      await paste('cdn.example.com/films/My%20clip.mp4?x=1');
+      expect(imports().map(item => item.body)).toMatchObject([{ url: 'https://cdn.example.com/films/My%20clip.mp4?x=1', name: 'My clip.mp4', expectedModality: 'video' }]);
+      expect(host.textContent).toContain('Getting the video…');
+      expect(labelled('Video link')).toBeNull();
+      expect(button('Reference video')!.disabled).toBe(true);
+      await progress({ state: 'running', result: null });
+      expect(FakeEventSource.last.closed).toBe(false);
+      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
+      expect(FakeEventSource.last.closed).toBe(true);
+      expect(server.draft.inputs).toMatchObject([{ role: 'reference', name: 'My clip.mp4', assetId: 'asset-1', versionId: 'version-1' }]);
+      expect(requests.some(item => item.url.endsWith('/check'))).toBe(true);
+    });
+
+    it.each([
+      [{ code: 'SSRF_BLOCKED', error: 'private' }, 'Enter a public https:// address.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'File is not readable image, video, or audio media' }, 'This link does not lead to an MP4 or WebM file.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'Uploaded media modality "image" does not match expected "video"' }, 'This link does not lead to an MP4 or WebM file.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'Remote asset exceeds maximum size of 500000000 bytes' }, 'This file is too large.'],
+      [{ code: 'INVALID_ARGUMENT', error: 'Public URL download failed with HTTP 404' }, 'This link could not be opened.'],
+    ])('says why %o did not work, and can be tried again', async (end, message) => {
+      await paste('https://example.com/watch');
+      await progress({ state: 'failed', result: null, ...end });
+      expect(host.textContent).toContain(message);
+      expect(server.draft.inputs).toEqual([]);
+      await click('Try again');
+      expect(imports()).toHaveLength(2);
+      expect(host.textContent).toContain('Getting the video…');
+    });
+
+    it('refuses a kind of video, or a size, that cannot be used here', async () => {
+      videoFile = { mimeType: 'video/quicktime', bytes: 1_000 };
+      await paste('https://example.com/clip.mov');
+      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
+      expect(host.textContent).toContain('This link does not lead to an MP4 or WebM file.');
+      videoFile = { mimeType: 'video/mp4', bytes: 200_000_001 };
+      await click('Try again');
+      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
+      expect(host.textContent).toContain('This file is too large.');
+    });
+
+    it('adds nothing when it was removed meanwhile', async () => {
+      await paste('https://example.com/clip.mp4');
+      await act(async () => labelled<HTMLButtonElement>('Remove clip.mp4').click());
+      await progress({ state: 'completed', result: { assetId: 'asset-1' } });
+      expect(host.textContent).not.toContain('clip.mp4');
+    });
+
+    it('asks for a public address before anything is sent, and still offers a file', async () => {
+      await paste('http://example.com/clip.mp4');
+      expect(host.textContent).toContain('Enter a public https:// address.');
+      expect(imports()).toEqual([]);
+      expect(button('Choose a file')).toBeTruthy();
+    });
   });
 
   it('continues a request from another browser without losing what is here', async () => {

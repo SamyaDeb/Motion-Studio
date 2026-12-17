@@ -507,6 +507,10 @@ Every copy of the app with the same Geniffy key uses the same memory. Tests ther
 - Part 5, the live rehearsal, after 23 December 2026, 00:42 IST, if weekly use is below 80 %. It needs a site, a permitted reference and own assets from the person.
 - The answers in [17](17-submission.md#open-questions).
 
+### Added after the M9 report: a reference video from a link
+
+The person asked for it. **Reference video** now offers a link field next to **Choose a file**. Browser test part `videoLink` with the real launcher, worker and network: a public MP4 became ready and its frames were shown; a web page and a name that points to `127.0.0.1` were refused in plain words. Pictures: `~/motion-studio-evidence/2026-12-17-m9/video-link/`. No film was made from a linked video in this test. The other parts and the full Studio suite were not repeated; the tests of the request panel and translations, three typechecks and the Studio build pass.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
