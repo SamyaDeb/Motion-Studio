@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
-  isActiveAgentRun,
+  isActiveAgentRun, isFinalAgentRun,
   type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
   MAX_CHANGE_LENGTH, type FilmSelection, type FilmSelectionRef, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame,
 } from '../../../shared/agent-runs.ts';
@@ -21,7 +21,7 @@ import { addedFaults } from './projects.ts';
 import { routeGuides, withOpened } from './guides.ts';
 import type { FilmFrames, RenderedFrame } from './film-frames.ts';
 import { reviewRequest, runInstructions } from './prompt.ts';
-import type { AgentRunRow, AgentRunStore, RunVersion } from './store.ts';
+import { isUniqueViolation, type AgentRunRow, type AgentRunStore, type KeptFilm, type KeptFilmInfo, type RunVersion } from './store.ts';
 
 export interface AgentRunProject { projectId: string; versionId: string; revision: string }
 
@@ -34,7 +34,7 @@ export interface AgentRunProjects {
   select(auth: AuthContext, projectId: string, wanted: FilmSelectionRef): Promise<FilmSelection | null>;
   /** False for a project that still holds the empty film it started with. */
   hasFilm(auth: AuthContext, projectId: string): Promise<boolean>;
-  restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string }): Promise<void>;
+  restore(auth: AuthContext, projectId: string, input: { targetVersionId: string; expected: AgentRunProject; requestId: string; label?: string }): Promise<void>;
 }
 
 export interface FilmFindings { faults: string[]; fonts: string[] }
@@ -59,6 +59,8 @@ export interface AgentRunServiceDeps {
   readonly runner: AgentRunner;
   readonly frames: FilmFrames;
   readonly grants: AgentRunGrants;
+  /** The save tool itself, with everything it checks for a run. Throws when it refuses. */
+  readonly save: (auth: AuthContext, args: Record<string, unknown>) => Promise<void>;
   readonly memory: MemoryService;
   readonly mcpUrl: string;
   readonly authMode: AuthMode;
@@ -66,7 +68,6 @@ export interface AgentRunServiceDeps {
   readonly timeoutMs?: number;
   readonly minRepairMs?: number;
   readonly approvalTimeoutMs?: number;
-  readonly disconnectGraceMs?: number;
 }
 
 interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): void }
@@ -87,22 +88,30 @@ interface LiveRun {
   writes: Promise<void>;
   readonly stop: AbortController;
   stopReason: 'cancelled' | 'interrupted' | null;
-  denied: boolean;
+  /** Why the last question did not end in a permission. Only the person can say no. */
+  refusal: 'SAVE_DENIED' | 'SAVE_TIMED_OUT' | 'CONNECTION_LOST' | null;
+  /** `recovered`: taken over from an earlier process. `late`: no agent any more, only the person's answer about an unsaved film. */
+  readonly phase: 'agent' | 'recovered' | 'late';
   approval: PendingApproval | null;
   readonly listeners: Set<(event: AgentRunEvent) => void>;
-  disconnectTimer: NodeJS.Timeout | null;
   done: Promise<void>;
 }
 
 const MAX_ACTIVE_RUNS = 2;
 const POLL_MS = 500;
+/** An unsaved film can wait for days, so a page that follows one looks less often. */
+const UNSAVED_POLL_MS = 3_000;
+/** Long enough to be away from the computer. Codex waits, and its own working time stands still. */
+const APPROVAL_MS = 60 * 60_000;
+/** After these endings the film Codex had finished is kept. After any other there is none, or the person did not want it. */
+const KEEPS_FILM: ReadonlySet<AgentRunError> = new Set<AgentRunError>(['SAVE_TIMED_OUT', 'CONNECTION_LOST', 'AGENT_STOPPED', 'TIMED_OUT', 'USAGE_LIMIT', 'SERVER_ERROR']);
 const MAX_FRAMES_MS = 60_000;
 /** With less time left than this, the frames are shown to the person but Codex is not asked to repair anything. */
 const MIN_REPAIR_MS = 60_000;
 /** How long a stored final state may wait for its event before the page is told directly. */
 const FINAL_EVENT_POLLS = 10;
 
-const isFinal = (event: AgentRunEvent | undefined): boolean => event?.type === 'state' && !isActiveAgentRun(event.state);
+const isFinal = (event: AgentRunEvent | undefined): boolean => event?.type === 'state' && isFinalAgentRun(event.state);
 
 function invalid(message: string): CloudError {
   return new CloudError('INVALID_ARGUMENT', message, { status: 400, applied: false });
@@ -110,11 +119,12 @@ function invalid(message: string): CloudError {
 
 const stored = ({ timeSec, shows, key, flat }: RenderedFrame): FilmFrame => ({ timeSec, shows, key, flat });
 
-function view(row: AgentRunRow): AgentRunView {
+function view(row: AgentRunRow, film: KeptFilmInfo | null = null): AgentRunView {
   return {
     id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
     change: row.changeRequest, selection: row.selection, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, check: row.check, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
+    unsaved: row.state !== 'unsaved' ? null : { kind: row.resultVersionId ? 'repair' : 'film', summary: film?.summary ?? null, files: film?.files ?? [], fileCount: film?.fileCount ?? 0 },
     createdAt: row.createdAt.toISOString(), finishedAt: row.finishedAt?.toISOString() ?? null,
   };
 }
@@ -177,7 +187,8 @@ export function parseAgentRequest(body: unknown): Omit<StartAgentRunInput, 'requ
 /**
  * Owns browser-started agent runs. Codex reporting "completed" is never success: a run succeeds only
  * when it saved a new version that can be rendered. Any other ending puts back the last version that
- * the run did not write.
+ * the run did not write. A film that Codex finished is never lost on the way: unless the person said no,
+ * it is kept outside the project, and they can still save it.
  */
 export class AgentRunService {
   private readonly deps: AgentRunServiceDeps;
@@ -185,22 +196,24 @@ export class AgentRunService {
   private accepting = false;
   private readonly timeoutMs: number;
   private readonly approvalTimeoutMs: number;
-  private readonly disconnectGraceMs: number;
 
   constructor(deps: AgentRunServiceDeps) {
     this.deps = deps;
     this.timeoutMs = deps.timeoutMs ?? 15 * 60_000;
-    this.approvalTimeoutMs = deps.approvalTimeoutMs ?? 120_000;
-    this.disconnectGraceMs = deps.disconnectGraceMs ?? 10_000;
+    this.approvalTimeoutMs = deps.approvalTimeoutMs ?? APPROVAL_MS;
   }
 
   /** Runs left active by a previous process cannot be resumed: settle them before accepting new ones. */
   async open(): Promise<void> {
     for (const row of await this.deps.store.active()) {
-      const run = this.track(row, await this.deps.store.lastSeq(row.id));
-      await this.finish(run, 'interrupted', 'SERVER_ERROR').catch(error => {
+      const run = this.track(row, await this.deps.store.lastSeq(row.id), { phase: 'recovered' });
+      const recover = async () => {
+        if ((await this.deps.store.eventsAfter(row.id, 0)).some(event => event.type === 'cancel_requested')) return this.finish(run, 'cancelled');
+        await this.interrupted(run);
+      };
+      await recover().catch(error => {
         this.deps.logger.error('Could not settle an interrupted agent run', { runId: row.id, error });
-      });
+      }).finally(() => { this.live.delete(row.id); });
     }
     this.accepting = true;
   }
@@ -208,7 +221,9 @@ export class AgentRunService {
   async close(): Promise<void> {
     this.accepting = false;
     await Promise.allSettled([...this.live.values()].map(run => {
-      this.requestStop(run, 'interrupted');
+      // A late save only has to finish. Without its frames it is quick.
+      if (run.phase === 'late') run.stop.abort();
+      else this.requestStop(run, 'interrupted');
       return run.done;
     }));
   }
@@ -229,7 +244,11 @@ export class AgentRunService {
 
   async get(auth: AuthContext, id: string): Promise<AgentRunView> {
     if (!isUuid(id)) throw invalid('Invalid run ID.');
-    return view(this.owned(await this.deps.store.get(id), auth));
+    return this.shown(this.owned(await this.deps.store.get(id), auth));
+  }
+
+  private async shown(row: AgentRunRow): Promise<AgentRunView> {
+    return view(row, row.state === 'unsaved' ? (await this.deps.store.filmInfo([row.id]))[0] : null);
   }
 
   /** One of the frames this run was checked with. */
@@ -242,7 +261,9 @@ export class AgentRunService {
   }
 
   async recent(auth: AuthContext): Promise<AgentRunView[]> {
-    return (await this.deps.store.recent(auth.workspaceId, auth.userId, 10)).map(view);
+    const rows = await this.deps.store.recent(auth.workspaceId, auth.userId, 10);
+    const films = await this.deps.store.filmInfo(rows.filter(row => row.state === 'unsaved').map(row => row.id));
+    return rows.map(row => view(row, films.find(film => film.runId === row.id)));
   }
 
   async start(auth: AuthContext, input: StartAgentRunInput): Promise<AgentRunView> {
@@ -276,7 +297,7 @@ export class AgentRunService {
       if (duplicate) return view(this.owned(duplicate, auth));
       throw this.busy();
     }
-    const run = this.track(row, 0, brief, style);
+    const run = this.track(row, 0, { brief, style });
     run.done = this.execute(run).catch(error => {
       this.deps.logger.error('Agent run could not be settled', { runId: row.id, error });
     }).finally(() => { this.live.delete(row.id); });
@@ -325,7 +346,7 @@ export class AgentRunService {
   async cancel(auth: AuthContext, id: string): Promise<AgentRunView> {
     const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
     const run = this.live.get(id);
-    if (run && !run.stopReason) {
+    if (run && !run.stopReason && run.phase === 'agent') {
       this.requestStop(run, 'cancelled');
       this.emit(run, { type: 'cancel_requested' });
     }
@@ -360,21 +381,20 @@ export class AgentRunService {
     const listener = (event: AgentRunEvent) => { if (waiting) waiting.push(event); else forward(event); };
     if (run) {
       run.listeners.add(listener);
-      if (run.disconnectTimer) { clearTimeout(run.disconnectTimer); run.disconnectTimer = null; }
       await run.writes;
     }
     for (const event of await this.deps.store.eventsAfter(id, afterSeq)) forward(event);
     for (const event of waiting) forward(event);
     waiting = null;
     // A page that already has the final event gets nothing new, but its run is over.
-    if (!ended && !isActiveAgentRun(row.state)) ended = isFinal((await this.deps.store.eventsAfter(id, 0)).at(-1));
+    if (!ended && isFinalAgentRun(row.state)) ended = isFinal((await this.deps.store.eventsAfter(id, 0)).at(-1));
     const unfollow = ended ? () => {} : this.followStore(id, () => last, () => ended, forward);
     return {
       ended,
       close: () => {
         unfollow();
-        if (!run?.listeners.delete(listener)) return;
-        this.watchConnection(run);
+        // Closing the page is not an answer: a question stays open until somebody gives one or the time runs out.
+        run?.listeners.delete(listener);
       },
     };
   }
@@ -383,15 +403,17 @@ export class AgentRunService {
     let misses = 0;
     let stopped = false;
     let timer: NodeJS.Timeout;
+    let pause = POLL_MS;
     const poll = async () => {
       try {
         if (!this.live.has(id)) {
           const row = await this.deps.store.get(id);
           const events = await this.deps.store.eventsAfter(id, position());
           if (stopped) return;
+          pause = row?.state === 'unsaved' ? UNSAVED_POLL_MS : POLL_MS;
           for (const event of events) forward(event);
           // The server that ended the run may have died between storing the state and its event.
-          if (!ended() && row && !isActiveAgentRun(row.state) && ++misses >= FINAL_EVENT_POLLS) {
+          if (!ended() && row && isFinalAgentRun(row.state) && ++misses >= FINAL_EVENT_POLLS) {
             forward({ type: 'state', state: row.state, seq: position() + 1, at: (row.finishedAt ?? new Date()).toISOString(),
               ...(row.errorCode && { error: row.errorCode }), ...(row.rollback && { rollback: row.rollback }) });
           }
@@ -399,16 +421,16 @@ export class AgentRunService {
       } catch (error) {
         this.deps.logger.warn('Agent run events could not be read; trying again', { runId: id, error });
       }
-      if (!stopped && !ended()) timer = setTimeout(poll, POLL_MS);
+      if (!stopped && !ended()) timer = setTimeout(poll, pause);
     };
     timer = setTimeout(poll, POLL_MS);
     return () => { stopped = true; clearTimeout(timer); };
   }
 
-  private track(row: AgentRunRow, seq: number, brief: CreativeBrief = emptyBrief(), style: FilmStyle | null = null): LiveRun {
+  private track(row: AgentRunRow, seq: number, { brief = emptyBrief(), style = null, phase = 'agent' }: { brief?: CreativeBrief; style?: FilmStyle | null; phase?: LiveRun['phase'] } = {}): LiveRun {
     const run: LiveRun = {
-      row, brief, style, known: { faults: [], fonts: [] }, firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, denied: false,
-      approval: null, listeners: new Set(), disconnectTimer: null, done: Promise.resolve(),
+      row, brief, style, known: { faults: [], fonts: [] }, firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, refusal: null, phase,
+      approval: null, listeners: new Set(), done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
         scopes: ['projects:read', 'projects:write'], entry: 'web',
@@ -443,57 +465,57 @@ export class AgentRunService {
   private requestStop(run: LiveRun, reason: 'cancelled' | 'interrupted'): void {
     if (run.stopReason) return;
     run.stopReason = reason;
-    run.approval?.settle('cancelled');
+    run.approval?.settle(reason === 'cancelled' ? 'cancelled' : 'disconnected');
     run.stop.abort();
   }
 
-  private watchConnection(run: LiveRun): void {
-    if (!run.approval || run.listeners.size > 0 || run.disconnectTimer) return;
-    run.disconnectTimer = setTimeout(() => {
-      run.disconnectTimer = null;
-      if (run.listeners.size === 0) run.approval?.settle('disconnected');
-    }, this.disconnectGraceMs);
-  }
-
-  /** Resolves true only for an explicit answer while the run is still waiting. Everything else denies. */
+  /** Resolves true only for an explicit answer while the run is still waiting. Everything else denies, but keeps the film. */
   private async askToSave(run: LiveRun, request: SaveRequest): Promise<boolean> {
     if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    // Nobody was there for the last question, and its film is kept. Asking again would only replace it.
+    if (run.refusal === 'SAVE_TIMED_OUT') return false;
     const repair = run.firstFilm !== null;
     if (repair && run.repair !== 'none') return false;
     // A save by anyone else ends this run's right to save, even if it has read that newer version since.
     const { mine, others } = await this.deps.store.versions(run.row);
     if (others && others.versionId !== run.row.baseVersionId) return false;
-    const onVersion = mine?.versionId ?? run.row.baseVersionId;
+    const onVersion = mine ?? { versionId: run.row.baseVersionId, revision: run.row.baseRevision };
     if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
     if (repair) run.repair = 'denied';
     const id = randomUUID();
     let settle!: (outcome: AgentApprovalOutcome) => void;
     const decided = new Promise<AgentApprovalOutcome>(resolve => { settle = resolve; });
     run.approval = { id, settle };
+    const expiresAt = new Date(Date.now() + this.approvalTimeoutMs).toISOString();
     const timer = setTimeout(() => settle('timed_out'), this.approvalTimeoutMs);
-    request.signal.addEventListener('abort', () => settle('cancelled'), { once: true });
-    let outcome: AgentApprovalOutcome = 'cancelled';
+    // Codex, its connection or this app went away.
+    request.signal.addEventListener('abort', () => settle('disconnected'), { once: true });
+    const release = this.deps.grants.hold(run.row.id);
+    let outcome: AgentApprovalOutcome = 'disconnected';
     try {
+      // Before the question, so that nothing that happens from here on can lose the film.
+      if (request.args.expectedVersionId === onVersion.versionId) await this.deps.store.keepFilm({
+        runId: run.row.id, args: JSON.stringify(request.args), summary: request.summary, files: request.files, fileCount: request.fileCount,
+        onVersionId: onVersion.versionId, onRevision: onVersion.revision, savedVersionId: null,
+      });
+      else await this.deps.store.dropFilm(run.row.id);
       await this.move(run, 'awaiting_approval');
       this.emit(run, { type: 'approval_requested', approval: {
         id, kind: 'save', summary: request.summary, files: request.files, fileCount: request.fileCount,
-        expiresAt: new Date(Date.now() + this.approvalTimeoutMs).toISOString(), ...(repair && { repair }),
+        expiresAt, ...(repair && { repair }),
       } });
-      this.watchConnection(run);
       outcome = await decided;
     } finally {
       clearTimeout(timer);
-      if (run.disconnectTimer) { clearTimeout(run.disconnectTimer); run.disconnectTimer = null; }
+      release();
       run.approval = null;
     }
     this.emit(run, { type: 'approval_resolved', approvalId: id, outcome });
-    if (run.stopReason || !await this.move(run, 'running')) return false;
-    if (outcome !== 'allowed') {
-      run.denied = true;
-      return false;
-    }
+    if (outcome === 'denied') await this.deps.store.dropFilm(run.row.id);
+    run.refusal = outcome === 'allowed' ? null : outcome === 'denied' ? 'SAVE_DENIED' : outcome === 'timed_out' ? 'SAVE_TIMED_OUT' : 'CONNECTION_LOST';
+    if (run.stopReason || !await this.move(run, 'running') || outcome !== 'allowed') return false;
     if (repair) run.repair = 'allowed';
-    this.deps.grants.allowSave(run.row.id, onVersion);
+    this.deps.grants.allowSave(run.row.id, onVersion.versionId);
     return true;
   }
 
@@ -540,7 +562,8 @@ export class AgentRunService {
     await this.deps.grants.revoke(row.id);
     await withOpened(row.guides, opened).then(guides => this.deps.store.setGuides(row.id, guides))
       .catch(error => { this.deps.logger.warn('The guides a run opened could not be stored', { runId: row.id, error }); });
-    if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
+    if (run.stopReason) return this.stopped(run, run.stopReason);
+    if (outcome.status === 'failed' && outcome.error === 'AGENT_STOPPED' && run.refusal === 'CONNECTION_LOST') return this.finish(run, 'failed', 'CONNECTION_LOST');
     if (outcome.status === 'failed') {
       if (outcome.error !== 'USAGE_LIMIT' || !await this.savedPlayableFilm(run)) return this.finish(run, 'failed', outcome.error);
       await this.setCheck(run, { status: 'not_run', reason: 'usage_limit' }).catch(error => { this.deps.logger.error('The visual check could not be stored', { runId: row.id, error }); });
@@ -574,7 +597,7 @@ export class AgentRunService {
       this.emit(run, { type: 'activity', activity: 'checking_frames' });
       const { frames, wanted } = await this.look(run, mine, Math.min(MAX_FRAMES_MS, deadline - Date.now() - 5_000));
       if (run.stopReason) return null;
-      await this.setCheck(run, { status: frames.length === 0 ? 'not_run' : frames.length < wanted ? 'partial' : 'checked', frames: frames.map(stored) });
+      await this.setCheck(run, { status: frames.length === 0 ? 'not_run' : frames.length < wanted ? 'partial' : 'checked', frames: frames.map(stored), ...(frames.length > 0 && { versionId: mine.versionId }) });
       if (frames.length === 0 || deadline - Date.now() < (this.deps.minRepairMs ?? MIN_REPAIR_MS)) return null;
       run.firstFilm = mine;
       return reviewRequest(frames, added.fonts.length > 0);
@@ -590,7 +613,7 @@ export class AgentRunService {
     if (!first || run.stopReason) return;
     const { mine } = await this.deps.store.versions(run.row);
     if (!mine || mine.revision === first.revision) {
-      return this.setCheck(run, { repair: run.repair === 'none' ? finished ? 'not_needed' : 'failed' : run.repair === 'denied' ? 'denied' : 'failed' });
+      return this.setCheck(run, { repair: run.repair === 'none' ? finished ? 'not_needed' : 'failed' : run.repair === 'denied' ? run.refusal === 'SAVE_DENIED' ? 'denied' : 'unanswered' : 'failed' });
     }
     const worse = (await this.added(run)).faults.length > 0;
     if (finished && !worse) {
@@ -634,7 +657,7 @@ export class AgentRunService {
       versionId = mine?.versionId;
       if (!mine || mine.revision === run.row.baseRevision) {
         // Somebody saved while the run worked, so its own save was refused as out of date.
-        problem = run.denied ? 'SAVE_DENIED' : !mine && others && others.versionId !== run.row.baseVersionId ? 'PROJECT_CHANGED' : 'NO_CHANGES';
+        problem = run.refusal ?? (!mine && others && others.versionId !== run.row.baseVersionId ? 'PROJECT_CHANGED' : 'NO_CHANGES');
       }
       else {
         const { faults, allFonts } = await this.added(run);
@@ -645,17 +668,176 @@ export class AgentRunService {
       this.deps.logger.error('Agent run result could not be checked', { runId: run.row.id, error });
       problem = 'SERVER_ERROR';
     }
-    if (run.stopReason) return this.finish(run, run.stopReason, run.stopReason === 'interrupted' ? 'SERVER_ERROR' : undefined);
+    if (run.stopReason) return this.stopped(run, run.stopReason);
     if (problem || !versionId) return this.finish(run, 'failed', problem ?? 'NO_CHANGES');
-    await this.move(run, 'succeeded', { resultVersionId: versionId });
+    await this.succeed(run, versionId, run.refusal === 'SAVE_DENIED' ? null : run.refusal);
+  }
+
+  /** The film is saved. A newer version of it that nobody answered about still waits for the person. */
+  private async succeed(run: LiveRun, versionId: string, unanswered: AgentRunError | null): Promise<void> {
+    const [film] = unanswered ? await this.deps.store.filmInfo([run.row.id]) : [];
+    if (film?.onVersionId === versionId && !film.savedVersionId) {
+      await this.move(run, 'unsaved', { resultVersionId: versionId, errorCode: unanswered });
+    } else {
+      await this.move(run, 'succeeded', { resultVersionId: versionId, errorCode: null, rollback: null });
+      await this.deps.store.dropFilm(run.row.id);
+    }
     await run.writes;
   }
 
+  private stopped(run: LiveRun, reason: 'cancelled' | 'interrupted'): Promise<void> {
+    return reason === 'cancelled' ? this.finish(run, 'cancelled') : this.interrupted(run);
+  }
+
+  /**
+   * This app stopped. A film that was allowed, saved and already looked at is finished, so it stays, also when the app
+   * stopped during the question about its repair. Anything earlier is undone and kept outside the project.
+   */
+  private async interrupted(run: LiveRun): Promise<void> {
+    const looked = run.check?.versionId;
+    const { mine } = await this.deps.store.versions(run.row);
+    if (!looked || !mine || (await this.deps.projects.current(run.auth, run.row.projectId)).versionId !== mine.versionId) return this.finish(run, 'interrupted', 'SERVER_ERROR');
+    const repaired = mine.versionId !== looked;
+    // What was wrong before the run is not known any more after a restart, so a repair has to be without any fault.
+    if (repaired && (await this.deps.projects.inspect(run.auth, run.row.projectId)).faults.length > 0) return this.finish(run, 'interrupted', 'SERVER_ERROR');
+    if (run.state === 'awaiting_approval') await this.move(run, 'running');
+    if (run.state === 'running') await this.move(run, 'validating');
+    const [film] = await this.deps.store.filmInfo([run.row.id]);
+    const waiting = film?.onVersionId === mine.versionId;
+    await this.setCheck(run, { repair: repaired ? 'saved' : waiting ? 'unanswered' : run.check?.repair ?? 'failed' });
+    await this.succeed(run, mine.versionId, waiting ? 'SERVER_ERROR' : null);
+  }
+
+  /** The person's answer about a film that was finished but not saved. Saving it goes through the same tool and checks as before. */
+  async settleUnsaved(auth: AuthContext, id: string, save: boolean): Promise<AgentRunView> {
+    const row = this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
+    const gone = () => new CloudError('NOT_FOUND', 'This film was already saved or discarded.', { status: 409, applied: false });
+    // A second click, or another window, gets the result of the first one.
+    const answered = async () => {
+      const latest = this.owned(await this.deps.store.get(id), auth);
+      if (save ? latest.state === 'validating' || latest.state === 'succeeded' : latest.state === 'succeeded' || latest.state === 'failed') return this.shown(latest);
+      throw gone();
+    };
+    if (row.state !== 'unsaved') return answered();
+    if (!this.accepting) throw new CloudError('SERVICE_UNAVAILABLE', 'Motion Studio is starting or stopping. Try again.', { status: 503, applied: false });
+    const film = await this.deps.store.film(id);
+    if (save) {
+      if (!film) throw gone();
+      const head = await this.deps.projects.current(auth, row.projectId);
+      if (head.versionId !== film.onVersionId) {
+        throw new CloudError('VERSION_CONFLICT', 'The film was changed since Codex made this version, so nothing was replaced.', { status: 409, applied: false });
+      }
+    }
+    const seq = await this.deps.store.lastSeq(id);
+    if (this.live.has(id)) return answered();
+    if (save && [...this.live.values()].some(run => run.row.projectId === row.projectId)) throw this.busy();
+    const run = this.track(row, seq, { phase: 'late' });
+    if (!save) {
+      try {
+        if (row.resultVersionId) await this.setCheckIfAny(run, { repair: 'denied' });
+        const moved = row.resultVersionId ? await this.move(run, 'succeeded', { errorCode: null, rollback: null }) : await this.move(run, 'failed', { errorCode: 'SAVE_DENIED' });
+        if (!moved) return await answered();
+        await this.deps.store.dropFilm(id);
+        await run.writes;
+      } finally { this.live.delete(id); }
+      return this.get(auth, id);
+    }
+    try {
+      if (!await this.move(run, 'validating', { errorCode: null, rollback: null })) { this.live.delete(id); return await answered(); }
+    } catch (error) {
+      this.live.delete(id);
+      // Another run is already working on this project.
+      throw isUniqueViolation(error) ? this.busy() : error;
+    }
+    run.done = this.saveLate(run, film!).catch(error => {
+      this.deps.logger.error('An unsaved film could not be settled', { runId: id, error });
+    }).finally(() => { this.live.delete(id); });
+    return this.get(auth, id);
+  }
+
+  private async saveLate(run: LiveRun, film: KeptFilm): Promise<void> {
+    const { row, auth } = run;
+    const on = { projectId: row.projectId, versionId: film.onVersionId, revision: film.onRevision };
+    const repair = row.resultVersionId !== null;
+    try {
+      // What is already wrong is not this film's doing, exactly as when Codex saves it.
+      if (repair || row.route === 'template' || row.changeRequest !== null) run.known = await this.deps.projects.inspect(auth, row.projectId);
+      const requestId = `late-${randomUUID()}`;
+      if (film.savedVersionId) {
+        await this.deps.projects.restore(auth, row.projectId, { targetVersionId: film.savedVersionId, expected: on, requestId: agentRunRequestPrefix(row.id) + requestId, label: 'Saved the film Codex had made' });
+      } else {
+        const token = this.deps.grants.issue({ runId: row.id, projectId: row.projectId, owner: auth, ttlMs: 60_000 });
+        try {
+          this.deps.grants.allowSave(row.id, on.versionId);
+          await this.deps.save(this.deps.grants.verify(token)!, { ...JSON.parse(film.args) as Record<string, unknown>, requestId, expectedVersionId: on.versionId, expectedRevision: on.revision });
+        } finally { await this.deps.grants.revoke(row.id); }
+      }
+      if (repair) {
+        run.firstFilm = on;
+        await this.settleRepair(run, true);
+      } else {
+        const { faults, allFonts } = await this.added(run);
+        if (faults.length > 0) return await this.finish(run, 'failed', 'INVALID_RESULT');
+        const { mine } = await this.deps.store.versions(row);
+        const { frames, wanted } = mine ? await this.look(run, mine, MAX_FRAMES_MS) : { frames: [], wanted: 0 };
+        await this.setCheck(run, { status: frames.length === 0 ? 'not_run' : frames.length < wanted ? 'partial' : 'checked', frames: frames.map(stored), savedLater: true,
+          ...(allFonts.length > 0 && { missingFonts: allFonts }) });
+      }
+      const { mine } = await this.deps.store.versions(row);
+      if (!mine) throw new Error('The saved film was not found');
+      await this.succeed(run, mine.versionId, null);
+    } catch (error) {
+      this.deps.logger.warn('An unsaved film could not be saved', { runId: row.id, error });
+      // It is still kept. Put the project back to where it was, so that the person can try again.
+      const { mine } = await this.deps.store.versions(row);
+      const head = await this.deps.projects.current(auth, row.projectId);
+      let at: AgentRunProject = on;
+      if (mine && head.versionId === mine.versionId && head.versionId !== on.versionId) {
+        await this.deps.projects.restore(auth, row.projectId, { targetVersionId: on.versionId, expected: head, requestId: `${repair ? agentRunRequestPrefix(row.id) : 'agent-undo-'}late-${randomUUID()}` });
+        at = await this.deps.projects.current(auth, row.projectId);
+        await this.deps.store.moveFilm(row.id, { onVersionId: at.versionId, onRevision: at.revision, savedVersionId: film.savedVersionId });
+      }
+      const changed = isCloudError(error) && error.code === 'VERSION_CONFLICT';
+      await this.move(run, 'unsaved', { errorCode: changed ? 'PROJECT_CHANGED' : 'SERVER_ERROR', ...(repair && { resultVersionId: at.versionId }) });
+      await run.writes;
+    }
+  }
+
+  private async setCheckIfAny(run: LiveRun, change: Partial<FilmCheck>): Promise<void> {
+    if (run.check) await this.setCheck(run, change);
+  }
+
   private async finish(run: LiveRun, state: 'failed' | 'cancelled' | 'interrupted', error?: AgentRunError): Promise<void> {
+    // Looked at before it is undone. After a restart nobody knows what was wrong before the run, so saving it checks that.
+    const playable = run.phase === 'recovered' || (error !== undefined && KEEPS_FILM.has(error) && await this.playable(run));
     const rollback = await this.rollBack(run);
-    await this.move(run, state, { errorCode: error ?? null, rollback });
+    const kept = error !== undefined && KEEPS_FILM.has(error) && playable && await this.keepUnsaved(run, rollback).catch(problem => {
+      this.deps.logger.error('A finished film could not be kept', { runId: run.row.id, error: problem });
+      return false;
+    });
+    await this.move(run, kept ? 'unsaved' : state, { errorCode: error ?? null, rollback, resultVersionId: null });
+    if (!kept) await this.deps.store.dropFilm(run.row.id);
     await run.writes;
     this.live.delete(run.row.id);
+  }
+
+  /** False only when the run saved a film that cannot be played. */
+  private async playable(run: LiveRun): Promise<boolean> {
+    const { mine } = await this.deps.store.versions(run.row);
+    return !mine || (await this.added(run).catch(() => ({ faults: ['unknown'] }))).faults.length === 0;
+  }
+
+  /** True when the film Codex had finished now waits for the person. */
+  private async keepUnsaved(run: LiveRun, rollback: AgentRunRollback): Promise<boolean> {
+    if (rollback !== 'not_needed' && rollback !== 'restored') return false;
+    const [film] = await this.deps.store.filmInfo([run.row.id]);
+    if (!film) return false;
+    if (rollback === 'restored') {
+      const { mine } = await this.deps.store.versions(run.row);
+      const { versionId, revision } = await this.deps.projects.current(run.auth, run.row.projectId);
+      await this.deps.store.moveFilm(run.row.id, { onVersionId: versionId, onRevision: revision, savedVersionId: mine!.versionId });
+    }
+    return true;
   }
 
   /** Restore the newest version this run did not write, unless somebody has already continued from its work. */

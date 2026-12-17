@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { describe, it } from 'node:test';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
-import { AGENT_RUN_STATES, canTransitionAgentRun, isActiveAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
+import { AGENT_RUN_STATES, canTransitionAgentRun, isFinalAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
 import { emptyBrief } from '../../shared/creative-brief.ts';
 import { AgentRunService } from '../../src/services/agent-runs/service.ts';
 import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
@@ -16,8 +16,9 @@ describe('Agent runs — states', () => {
   it('never leaves a finished state and never skips validation', () => {
     for (const from of AGENT_RUN_STATES) {
       for (const to of AGENT_RUN_STATES) {
-        if (!isActiveAgentRun(from)) assert.equal(canTransitionAgentRun(from, to), false, `${from} -> ${to}`);
-        if (to === 'succeeded') assert.equal(canTransitionAgentRun(from, to), from === 'validating');
+        if (isFinalAgentRun(from)) assert.equal(canTransitionAgentRun(from, to), false, `${from} -> ${to}`);
+        // `unsaved` gets there only when the film itself was validated and just its repair is discarded.
+        if (to === 'succeeded') assert.equal(canTransitionAgentRun(from, to), from === 'validating' || from === 'unsaved');
       }
     }
   });
@@ -56,26 +57,13 @@ describe('Agent runs — outcomes', () => {
     assert.equal((await f.project(run.projectId)).revision, row.baseRevision);
   });
 
-  it('denies when nobody answers or the browser goes away', async t => {
-    for (const [timeouts, outcome] of [
-      [{ approvalTimeoutMs: 200, disconnectGraceMs: 60_000 }, 'timed_out'],
-      [{ approvalTimeoutMs: 10_000, disconnectGraceMs: 100 }, 'disconnected'],
-    ] as const) {
-      const f = await agentFixture(t, 'save', { deps: { agentRunTimeouts: timeouts } });
-      const run = await f.start();
-      assert.equal((await f.settled(run.id)).errorCode, 'SAVE_DENIED');
-      assert.equal((await f.eventOf(run.id, 'approval_resolved')).outcome, outcome);
-      assert.equal((await f.readRecord()).declined, 1);
-    }
-  });
-
   it('does not treat "completed" as success', async t => {
     const f = await agentFixture(t, 'save-same');
     const row = await f.settled((await f.start()).id);
     assert.deepEqual([row.state, row.errorCode, row.resultVersionId], ['failed', 'NO_CHANGES', null]);
   });
 
-  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-missing-script', 'INVALID_RESULT'], ['save-then-crash', 'AGENT_STOPPED'], ['save-invalid-then-limit', 'USAGE_LIMIT']] as const) {
+  for (const [scenario, error] of [['save-invalid', 'INVALID_RESULT'], ['save-missing-script', 'INVALID_RESULT'], ['save-invalid-then-limit', 'USAGE_LIMIT']] as const) {
     it(`restores the last good version after ${scenario}`, async t => {
       const f = await agentFixture(t, scenario);
       const run = await f.start();
@@ -243,7 +231,7 @@ describe('Agent runs — changing a finished film', () => {
   });
 
   it('puts back the version before the change, not the empty film, when the change does not finish', async t => {
-    for (const [scenario, answer, state] of [['save-change-then-crash', 'allow', 'failed'], ['save-change', 'deny', 'failed'], ['save-change-then-wait', 'allow', 'cancelled']] as const) {
+    for (const [scenario, answer, state] of [['save-change-then-crash', 'allow', 'unsaved'], ['save-change', 'deny', 'failed'], ['save-change-then-wait', 'allow', 'cancelled']] as const) {
       const { f, first, made, change } = await finished(t, scenario);
       const { id } = (await change('Make it blue')).body as unknown as AgentRunView;
       await f.decide(id, answer);
@@ -483,7 +471,7 @@ describe('Agent runs — handover between writers', () => {
     const next = new AgentRunService({ ...f.runs['deps'], grants: new AgentRunGrants() });
     await next.open();
     const row = f.store.rows.get(run.id)!;
-    assert.deepEqual([row.state, row.rollback], ['interrupted', 'restored']);
+    assert.deepEqual([row.state, row.errorCode, row.rollback], ['unsaved', 'SERVER_ERROR', 'restored'], 'undone, but the person can still bring it back');
     assert.match(await f.file(projectId), /HELLO/);
     await next.close();
   });
@@ -500,7 +488,7 @@ describe('Agent runs — restart', () => {
     await f.runs.close();
     const head = await f.project(run.projectId);
     assert.equal(head.revision, crashed.baseRevision, 'a clean shutdown also restores');
-    assert.equal(f.store.rows.get(run.id)!.state, 'interrupted');
+    assert.equal(f.store.rows.get(run.id)!.state, 'unsaved');
 
     const next = await agentFixture(t, 'save-then-wait', { open: false });
     const refused = await next.api('POST', '/motion-api/agent-runs', await next.startBody());

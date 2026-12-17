@@ -15,7 +15,7 @@ vi.mock('../hooks/cloudProjectUpload', () => ({ uploadCloudProjectFile: vi.fn(as
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const run: AgentRunView = { id: 'run-1', projectId: 'project-1', briefRevision: 1, prompt: 'A calm film', change: null, route: 'original', guides: [], recalled: [], baseVersionId: 'v1', check: null, state: 'queued', memory: 'pending',
-  error: null, rollback: null, resultVersionId: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
+  error: null, rollback: null, resultVersionId: null, unsaved: null, createdAt: '2026-12-16T00:00:00Z', finishedAt: null };
 const ready: AgentBridgeStatus = { enabled: true, problem: null, version: '1.0.0', memoryAvailable: false, websiteCapture: true };
 
 class FakeEventSource {
@@ -109,6 +109,7 @@ beforeEach(() => {
     if (input.includes('/projects/project-9/brief')) return reply({ projectId: 'project-9', revision: 7, draft: emptyBrief('From another browser'), approved: null, analyses: [] });
     if (input.endsWith('/agent-runs/status')) return reply(status);
     if (input.endsWith('/agent-runs')) return method === 'POST' ? reply({ ...run, id: `run-${starts().length}`, change: requests.at(-1)!.body!.change ?? null }, 202) : reply({ runs: recent });
+    if (input.endsWith('/unsaved')) { latest = { ...latest, state: requests.at(-1)!.body!.decision === 'save' ? 'validating' : 'failed', unsaved: null, error: null }; return reply(latest); }
     if (input.includes('/agent-runs/run-') && method === 'GET') return reply(latest);
     if (input.includes('/versions/v1/restore')) return reply({ ok: true });
     if (input.endsWith('/projects')) return reply({ projectId: 'project-2', versionId: 'v1' });
@@ -121,6 +122,95 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+describe('A film that is finished but not saved', () => {
+  const left: AgentRunView = { ...run, state: 'unsaved', error: 'SAVE_TIMED_OUT', rollback: 'not_needed', unsaved: { kind: 'film', summary: 'Add the title', files: ['index.html'], fileCount: 1 } };
+  const ask = (expiresAt = new Date(Date.now() + 1_800_000).toISOString()): AgentRunEventBody[] => [{ type: 'state', state: 'running' }, { type: 'state', state: 'awaiting_approval' },
+    { type: 'approval_requested', approval: { id: 'ask-1', kind: 'save', summary: 'Add the title', files: ['index.html'], fileCount: 1, expiresAt } }];
+  const runOut: AgentRunEventBody[] = [...ask(), { type: 'approval_resolved', approvalId: 'ask-1', outcome: 'timed_out' }, { type: 'state', state: 'running' }, { type: 'state', state: 'unsaved', error: 'SAVE_TIMED_OUT', rollback: 'not_needed' }];
+  const heading = () => host.querySelector('.om-agent-state h3')!.textContent;
+
+  it('shows the time that is left, and the question again after a reload', async () => {
+    recent = [{ ...run, state: 'awaiting_approval' }];
+    await mount();
+    await emit(...ask());
+    expect(host.textContent).toMatch(/Time left to answer: (30:00|29:5\d)/);
+    expect(host.textContent).toContain('You can close this page: the question stays open.');
+    await act(async () => root.unmount());
+    root = createRoot(host); seq = 0;
+    await mount();
+    await emit(...ask());
+    expect(button('Allow once')).toBeTruthy();
+    expect(requests.some(item => item.url.includes('/approvals/'))).toBe(false);
+  });
+
+  it('comes back after a reload, is saved once, and ends as a normal film', async () => {
+    recent = [left]; latest = left;
+    await mount();
+    await emit(...runOut);
+    expect(heading()).toBe('Your film is ready but not saved');
+    expect(host.textContent).toContain('The time to answer ran out.');
+    expect(host.textContent).toContain('Add the title');
+    expect(button('Cancel')).toBeUndefined();
+    await act(async () => { button('Save this film')!.click(); button('Save this film')!.click(); await settle(); });
+    expect(requests.filter(item => item.url.endsWith('/unsaved')).map(item => item.body)).toEqual([{ decision: 'save' }]);
+    seq = 0;
+    latest = { ...left, state: 'succeeded', resultVersionId: 'v2', unsaved: null, error: null };
+    await emit(...runOut, { type: 'state', state: 'validating' });
+    expect(heading()).toBe('Saving and checking your film');
+    expect(button('Cancel')).toBeUndefined();
+    await emit({ type: 'state', state: 'succeeded' });
+    expect(heading()).toBe('Your film is ready');
+    expect(host.textContent).not.toContain('The time to answer ran out');
+  });
+
+  it('is discarded only on request, and says that this was the person\'s choice', async () => {
+    recent = [left]; latest = left;
+    await mount();
+    await emit(...runOut);
+    await click('Discard');
+    seq = 0;
+    await emit(...runOut, { type: 'state', state: 'failed', error: 'SAVE_DENIED' });
+    expect(heading()).toBe('The film was not saved');
+    expect(host.textContent).toContain('You chose not to save it, so nothing was saved.');
+  });
+
+  it('can wait: another film can be made first, and it stays in sight', async () => {
+    recent = [left]; latest = left;
+    await mount();
+    await emit(...runOut);
+    await click('Decide later');
+    expect(host.textContent).toContain('Finished films that are not saved');
+    expect(button('Review')).toBeTruthy();
+    await click('Decide');
+    seq = 0;
+    await emit(...runOut);
+    expect(heading()).toBe('Your film is ready but not saved');
+  });
+
+  it('says why it cannot replace a film that was changed meanwhile', async () => {
+    recent = [left]; latest = left;
+    await mount();
+    await emit(...runOut);
+    failNext = { status: 409, code: 'VERSION_CONFLICT', on: '/unsaved' };
+    await click('Save this film');
+    expect(document.body.textContent).toContain('so nothing was replaced. You can discard this version.');
+    expect((button('Discard') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('uses other words for a no, for time that ran out and for a lost connection', async () => {
+    const seen = new Set<string>();
+    for (const error of ['SAVE_DENIED', 'SAVE_TIMED_OUT', 'CONNECTION_LOST'] as const) {
+      recent = [{ ...run, state: 'running' }]; seq = 0;
+      await mount();
+      await emit({ type: 'state', state: 'running' }, { type: 'state', state: 'failed', error });
+      seen.add(host.querySelector('.om-agent-state p')!.textContent!);
+      await act(async () => root.unmount());
+      root = createRoot(host);
+    }
+    expect(seen.size).toBe(3);
+  });
+});
 
 describe('AgentCreatePanel', () => {
   it('stays hidden when the local connection is off', async () => {

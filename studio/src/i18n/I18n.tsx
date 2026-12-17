@@ -38,6 +38,21 @@ export function useRouteDocumentTitle(title: string | null | undefined): void {
   }, [title]);
 }
 
+let alertTitle: string | null = null;
+
+/** Puts something that waits for the person in the tab title, above any page title, until it is over. */
+export function useAlertDocumentTitle(title: string | null): void {
+  useEffect(() => {
+    if (!title) return;
+    alertTitle = title;
+    for (const listener of routeTitleListeners) listener();
+    return () => {
+      alertTitle = null;
+      for (const listener of routeTitleListeners) listener();
+    };
+  }, [title]);
+}
+
 export function I18nProvider({ children, initialLocale }: { children: ReactNode; initialLocale?: Locale }) {
   const [locale, updateLocale] = useState<Locale>(() => initialLocale ?? readLocale());
   const [loadedVersion, setLoadedVersion] = useState(0);
@@ -82,7 +97,7 @@ export function I18nProvider({ children, initialLocale }: { children: ReactNode;
     syncDesktopLocale(locale);
     const metadata = pageMetadata(locale, isMotionStudioProfile() ? 'motion' : 'studio');
     const syncDocumentTitle = () => {
-      document.title = routeTitleStack[routeTitleStack.length - 1]?.title ?? metadata.title;
+      document.title = alertTitle ?? routeTitleStack[routeTitleStack.length - 1]?.title ?? metadata.title;
     };
     syncDocumentTitle();
     routeTitleListeners.add(syncDocumentTitle);

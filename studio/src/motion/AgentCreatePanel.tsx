@@ -5,7 +5,7 @@ import type { HandoffView } from '../../../shared/memory';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
-import { ClaudeCodeView, PROBLEMS, RunView, type Handoff } from './AgentRunView';
+import { ClaudeCodeView, PROBLEMS, RunView, UnsavedFilms, type Handoff } from './AgentRunView';
 import { approvedRevision, useAgentRun } from './agentRuns';
 import { isBlocked, needsFontRights, ReviewBrief, Sources, StartFrom } from './BriefComposer';
 import { FinishedFilm } from './FinishedFilm';
@@ -40,7 +40,7 @@ const PROBLEM_MESSAGES: Record<BriefProblem, string> = {
 export function AgentCreatePanel() {
   const { t } = useI18n();
   const toast = useToast();
-  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close } = useAgentRun();
+  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved } = useAgentRun();
   const brief = useBrief();
   const [review, setReview] = useState(false);
   const memory = useMemory(Boolean(status?.enabled));
@@ -86,6 +86,8 @@ export function AgentCreatePanel() {
     } finally { setBusy(false); }
   };
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
+  const unsavedFailed = (error: unknown) => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film in your project was changed since then, so nothing was replaced. You can discard this version.'
+    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : 'Your answer was not received. Try again.');
   const show = (next: boolean) => { setReview(next); requestAnimationFrame(() => heading.current?.focus()); };
   const startOver = () => submit(async () => {
     // A request without a film would otherwise stay behind as an empty project, so ask what to do with it.
@@ -117,9 +119,9 @@ export function AgentCreatePanel() {
     body = <ClaudeCodeView project={external} onClose={() => setExternal(null)}
       onCopied={ok => { if (ok) toast.showToast(t('Copied'), 'info'); else fail('Could not copy. Select the text and copy it.'); }}>{offer(external.projectId, external.change)}</ClaudeCodeView>;
   } else if (run && progress) {
-    const leave = () => { if (progress.state === 'succeeded' || run.change !== null) { if (brief.projectId === run.projectId) brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); };
+    const leave = () => { if (progress.state === 'succeeded' || progress.state === 'unsaved' || run.change !== null) { if (brief.projectId === run.projectId) brief.reset(); setReview(false); } else if (!request) brief.update(value => ({ ...value, prompt: run.prompt })); close(); };
     body = <RunView progress={progress} run={run} connected={connected} onClose={leave}
-      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))}
+      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} onUnsaved={decision => settleUnsaved(decision).catch(error => { unsavedFailed(error); throw error; })}
       finished={ended => <FinishedFilm key={ended.id} run={ended} busy={busy}
         onChange={change => submit(async () => {
           await start({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), memory: asksMemory, change });
@@ -143,6 +145,7 @@ export function AgentCreatePanel() {
           <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => brief.resolve('other')}>{t('Use the other version')}</Button>
         </div>
       </section>}
+      {!review && <UnsavedFilms runs={unsaved} disabled={busy} onOpen={open} />}
       {!review && <div className="om-field"><textarea rows={4} maxLength={BRIEF_LIMITS.prompt} value={brief.brief.prompt} aria-label={t('Describe your film')} aria-describedby={hint}
         placeholder={t('For example: a 6-second title film for a coffee shop, warm colors, the words drift in slowly')} onChange={event => { const prompt = event.target.value; brief.update(value => ({ ...value, prompt })); }} /></div>}
       {review && <ReviewBrief brief={brief} onFail={inputFailed} />}

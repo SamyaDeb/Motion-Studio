@@ -126,10 +126,10 @@ export function createAgentRunProjects(deps: {
       const html = (await deps.files.loadVirtualProject(auth, projectId, file => file === 'index.html')).readText('index.html');
       return html !== null && /\sdata-composition-id\s*=/.test(html) && !isBlankFilm(html);
     },
-    async restore(auth, projectId, { targetVersionId, expected, requestId }) {
+    async restore(auth, projectId, { targetVersionId, expected, requestId, label = 'Undid unfinished Codex changes' }) {
       await deps.history.restoreVersion(auth, projectId, {
         targetVersionId, expectedRevision: expected.revision, expectedVersionId: expected.versionId, requestId,
-        label: 'Undid unfinished Codex changes', actorKind: 'system', actorName: 'Motion Studio',
+        label, actorKind: 'system', actorName: 'Motion Studio',
       });
     },
   };

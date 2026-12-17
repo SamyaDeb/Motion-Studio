@@ -2,16 +2,18 @@ import type { FilmRoute, RunGuide } from './film-route.ts';
 
 /** Contract between the local agent bridge and Studio. Starting or approving a run is never an MCP tool. */
 export const AGENT_RUN_STATES = [
-  'queued', 'running', 'awaiting_approval', 'validating', 'succeeded', 'failed', 'cancelled', 'interrupted',
+  'queued', 'running', 'awaiting_approval', 'validating', 'unsaved', 'succeeded', 'failed', 'cancelled', 'interrupted',
 ] as const;
 export type AgentRunState = (typeof AGENT_RUN_STATES)[number];
 export const ACTIVE_AGENT_RUN_STATES = ['queued', 'running', 'awaiting_approval', 'validating'] as const;
 
 const TRANSITIONS: Readonly<Record<AgentRunState, readonly AgentRunState[]>> = {
   queued: ['running', 'failed', 'cancelled', 'interrupted'],
-  running: ['awaiting_approval', 'validating', 'failed', 'cancelled', 'interrupted'],
-  awaiting_approval: ['running', 'failed', 'cancelled', 'interrupted'],
-  validating: ['succeeded', 'failed', 'cancelled', 'interrupted'],
+  running: ['awaiting_approval', 'validating', 'unsaved', 'failed', 'cancelled', 'interrupted'],
+  awaiting_approval: ['running', 'unsaved', 'failed', 'cancelled', 'interrupted'],
+  validating: ['unsaved', 'succeeded', 'failed', 'cancelled', 'interrupted'],
+  // Codex has ended, but its film waits for the person. Saving goes through validation like any other film.
+  unsaved: ['validating', 'succeeded', 'failed'],
   succeeded: [], failed: [], cancelled: [], interrupted: [],
 };
 
@@ -19,13 +21,19 @@ export function canTransitionAgentRun(from: AgentRunState, to: AgentRunState): b
   return TRANSITIONS[from].includes(to);
 }
 
+/** Codex, or the server on its behalf, is working on the project. */
 export function isActiveAgentRun(state: AgentRunState): boolean {
-  return TRANSITIONS[state].length > 0;
+  return (ACTIVE_AGENT_RUN_STATES as readonly AgentRunState[]).includes(state);
+}
+
+/** Nothing can change this run any more. An unsaved film can still be saved or discarded. */
+export function isFinalAgentRun(state: AgentRunState): boolean {
+  return TRANSITIONS[state].length === 0;
 }
 
 export const AGENT_RUN_ERRORS = [
   'NOT_INSTALLED', 'SIGN_IN_REQUIRED', 'USAGE_LIMIT', 'UNSAFE_SETTINGS', 'AGENT_STOPPED', 'TIMED_OUT',
-  'SAVE_DENIED', 'NO_CHANGES', 'PROJECT_CHANGED', 'INVALID_RESULT', 'SERVER_ERROR',
+  'SAVE_DENIED', 'SAVE_TIMED_OUT', 'CONNECTION_LOST', 'NO_CHANGES', 'PROJECT_CHANGED', 'INVALID_RESULT', 'SERVER_ERROR',
 ] as const;
 export type AgentRunError = (typeof AGENT_RUN_ERRORS)[number];
 
@@ -38,6 +46,7 @@ export interface RecalledPreference { preferenceId: string; text: string }
 /** What happened to the project after a run that did not succeed. */
 export type AgentRunRollback = 'not_needed' | 'restored' | 'kept_newer_changes' | 'failed';
 export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading_project' | 'saving' | 'checking_frames' | 'working';
+/** `denied` is only ever the person's own answer. `disconnected`: Codex went away before there was one. */
 export type AgentApprovalOutcome = 'allowed' | 'denied' | 'timed_out' | 'disconnected' | 'cancelled';
 
 export interface AgentApprovalRequest {
@@ -52,6 +61,15 @@ export interface AgentApprovalRequest {
   repair?: true;
 }
 
+/** A film Codex finished but that is not in the project, because nobody answered or something stopped. */
+export interface UnsavedFilm {
+  /** `repair`: an earlier film of this run is saved, and this is a newer version of it. */
+  kind: 'film' | 'repair';
+  summary: string | null;
+  files: string[];
+  fileCount: number;
+}
+
 export type FrameSubject = 'opening' | 'logo' | 'text' | 'ending' | 'between';
 export interface FilmFrame {
   timeSec: number;
@@ -60,13 +78,17 @@ export interface FilmFrame {
   /** Measured: the whole frame is one flat color. That can be intended. */
   flat: boolean;
 }
-/** `worse`: the repaired film would not play or export. After `denied`, `failed` and `worse` the first film is kept. */
-export type FilmRepair = 'not_needed' | 'saved' | 'denied' | 'failed' | 'worse';
+/** `worse`: the repaired film would not play or export. After everything but `saved` the first film is kept. */
+export type FilmRepair = 'not_needed' | 'saved' | 'denied' | 'unanswered' | 'failed' | 'worse';
 export interface FilmCheck {
   /** `partial`: some frames could not be rendered. `not_run`: nobody looked. */
   status: 'checked' | 'partial' | 'not_run';
   /** Why the check did not run, unless frames could not be rendered. */
   reason?: 'usage_limit';
+  /** The film was saved after Codex had ended, so Codex never saw these frames. */
+  savedLater?: true;
+  /** The saved version the first frames show. */
+  versionId?: string;
   frames: FilmFrame[];
   /** Null until it is known, or when Codex was not shown the frames. */
   repair: FilmRepair | null;
@@ -127,6 +149,8 @@ export interface AgentRunView {
   error: AgentRunError | null;
   rollback: AgentRunRollback | null;
   resultVersionId: string | null;
+  /** Set only in the state `unsaved`. */
+  unsaved: UnsavedFilm | null;
   createdAt: string;
   finishedAt: string | null;
 }

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { streamSSE } from 'hono/streaming';
-import { isActiveAgentRun, type AgentBridgeStatus, type AgentRunEvent } from '../../shared/agent-runs.ts';
+import { isFinalAgentRun, type AgentBridgeStatus, type AgentRunEvent } from '../../shared/agent-runs.ts';
 import { getAuthContext, type AuthEnv } from '../auth/middleware.ts';
 import { CloudError } from '../contracts/errors.ts';
 import { browserOnly, readJson } from './browser-only.ts';
@@ -44,6 +44,14 @@ export function createAgentRunRoutes(service: AgentRunService | undefined, websi
     return c.json({ ok: true });
   });
 
+  app.post('/:id/unsaved', async c => {
+    const body = await readJson(c) as { decision?: unknown } | null;
+    if (body?.decision !== 'save' && body?.decision !== 'discard') {
+      throw new CloudError('INVALID_ARGUMENT', 'decision must be "save" or "discard".', { status: 400, applied: false });
+    }
+    return c.json(await required().settleUnsaved(getAuthContext(c), c.req.param('id'), body.decision === 'save'));
+  });
+
   app.get('/:id/events', async c => {
     const runs = required();
     const auth = getAuthContext(c);
@@ -57,7 +65,7 @@ export function createAgentRunRoutes(service: AgentRunService | undefined, websi
       let sending = Promise.resolve();
       const deliver = (event: AgentRunEvent) => {
         sending = sending.then(() => stream.writeSSE({ id: String(event.seq), event: 'run', data: JSON.stringify(event) }));
-        if (event.type === 'state' && !isActiveAgentRun(event.state)) finish();
+        if (event.type === 'state' && isFinalAgentRun(event.state)) finish();
       };
       const subscription = await runs.subscribe(auth, id, Number(after), deliver);
       stream.onAbort(finish);

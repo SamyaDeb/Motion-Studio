@@ -8,7 +8,9 @@ export const AGENT_RUN_TOKEN_PREFIX = 'om_run_';
 interface Grant {
   readonly tokenHash: string;
   readonly auth: AuthContext;
-  readonly expiresAt: number;
+  expiresAt: number;
+  /** Set while the person is being asked. That time is theirs, so it does not use up the token. */
+  heldSince: number | null;
   revoked: boolean;
   /** The version each allowed save has to continue from. */
   readonly approvedSaves: string[];
@@ -43,7 +45,7 @@ export class AgentRunGrants {
         agentRun: { runId: input.runId, projectId: input.projectId },
       },
       expiresAt: Date.now() + input.ttlMs,
-      revoked: false, approvedSaves: [], inFlight: 0, idle: [], opened: new Set(),
+      heldSince: null, revoked: false, approvedSaves: [], inFlight: 0, idle: [], opened: new Set(),
     };
     this.byHash.set(grant.tokenHash, grant);
     this.byRun.set(input.runId, grant);
@@ -51,7 +53,20 @@ export class AgentRunGrants {
   }
 
   private live(grant: Grant | undefined): grant is Grant {
-    return Boolean(grant && !grant.revoked && Date.now() < grant.expiresAt);
+    return Boolean(grant && !grant.revoked && (grant.heldSince ?? Date.now()) < grant.expiresAt);
+  }
+
+  /** Stops the token's clock until the returned function is called. A revoked or expired token stays that way. */
+  hold(runId: string): () => void {
+    const grant = this.byRun.get(runId);
+    if (!this.live(grant) || grant.heldSince !== null) return () => {};
+    const since = Date.now();
+    grant.heldSince = since;
+    return () => {
+      if (grant.heldSince === null) return;
+      grant.heldSince = null;
+      grant.expiresAt += Date.now() - since;
+    };
   }
 
   verify(token: string): AuthContext | null {

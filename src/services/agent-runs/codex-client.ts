@@ -61,12 +61,17 @@ export interface TurnResult {
   /** Codex's own failure category, such as `usageLimitExceeded`. Never shown verbatim. */
   errorInfo?: string;
   interruptRequested?: boolean;
+  /** How long Codex itself worked, without the time it waited for the person's answers. */
+  workedMs?: number;
 }
 
 interface ActiveTurn {
   threadId: string;
   id: string | null;
   approvals: Set<AbortController>;
+  /** Stops the clock while the person decides, and starts it again. */
+  pause(): void;
+  resume(): void;
   interrupted: boolean;
   bind(turnId: string): void;
   settle(value: Omit<TurnResult, 'turnId'>): void;
@@ -217,6 +222,7 @@ export class AppServerClient {
     let decision = 'decline';
     if (turn && params.threadId === turn.threadId && params.turnId === turn.id) {
       const controller = new AbortController();
+      if (turn.approvals.size === 0) turn.pause();
       turn.approvals.add(controller);
       this.#emit({ type: 'approval', phase: 'requested', kind });
       try {
@@ -229,6 +235,7 @@ export class AppServerClient {
       } catch { /* An interrupted, failed or absent reviewer denies. */ }
       controller.abort();
       turn.approvals.delete(controller);
+      if (turn.approvals.size === 0) turn.resume();
     }
     this.#emit({ type: 'approval', phase: 'decided', kind, decision });
     answer(decision);
@@ -254,7 +261,10 @@ export class AppServerClient {
     return result;
   }
 
-  /** `interruptWhen` or `signal` requests one interrupt. Only the server's terminal status is reported. */
+  /**
+   * `interruptWhen` or `signal` requests one interrupt. Only the server's terminal status is reported.
+   * `timeoutMs` limits Codex's own work: the clock stands still while the person is being asked.
+   */
   async runTurn({ threadId, text, input, timeoutMs = 300_000, interruptWhen, signal, onNotification, ...overrides }: {
     threadId: string;
     text?: string;
@@ -267,13 +277,28 @@ export class AppServerClient {
   }): Promise<TurnResult> {
     if (this.#failure) throw this.#failure;
     if (this.#turn) throw new CodexClientError('TURN_ACTIVE');
+    let timedOut = false;
+    let settled = false;
     let settle!: (value: Omit<TurnResult, 'turnId'>) => void;
     let bound!: () => void;
     const terminal = new Promise<Omit<TurnResult, 'turnId'>>(resolve => { settle = resolve; });
     const ready = new Promise<void>(resolve => { bound = resolve; });
-    const turn: ActiveTurn = { threadId, id: null, approvals: new Set(), interrupted: false,
+    let worked = 0;
+    let since: number | null = null;
+    let timer: NodeJS.Timeout | undefined;
+    const pause = () => {
+      clearTimeout(timer);
+      if (since !== null) worked += Date.now() - since;
+      since = null;
+    };
+    const turn: ActiveTurn = { threadId, id: null, approvals: new Set(), interrupted: false, pause,
+      resume() {
+        if (since !== null || settled) return;
+        since = Date.now();
+        timer = setTimeout(() => { timedOut = true; void stop('TURN_TIMEOUT'); }, Math.max(timeoutMs - worked, 1));
+      },
       bind(turnId) { if (!turn.id) { turn.id = turnId; bound(); } },
-      settle(value) { for (const controller of turn.approvals) controller.abort(); settle(value); bound(); } };
+      settle(value) { settled = true; for (const controller of turn.approvals) controller.abort(); settle(value); bound(); } };
     const interrupt = async () => {
       if (turn.interrupted) return;
       turn.interrupted = true;
@@ -291,8 +316,7 @@ export class AppServerClient {
       await sleep(this.#options.killGraceMs);
       turn.settle({ status: 'failed', error });
     };
-    let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; void stop('TURN_TIMEOUT'); }, timeoutMs);
+    turn.resume();
     const onAbort = () => void stop('INTERRUPT_IGNORED');
     signal?.addEventListener('abort', onAbort, { once: true });
     try {
@@ -302,14 +326,15 @@ export class AppServerClient {
       turn.bind(started.turn.id);
       const result = await terminal;
       // Codex may confirm our interrupt first; the reason is still the time limit.
-      return { turnId: turn.id, interruptRequested: turn.interrupted, ...result,
+      pause();
+      return { turnId: turn.id, interruptRequested: turn.interrupted, workedMs: worked, ...result,
         ...(timedOut && result.status !== 'completed' ? { status: 'failed', error: 'TURN_TIMEOUT' } : {}) };
     } catch (error) {
       const failure = this.#failure as CodexClientError | null;
       if (failure) return { turnId: turn.id, status: 'failed', error: failure.code };
       throw error;
     } finally {
-      clearTimeout(timer);
+      pause();
       signal?.removeEventListener('abort', onAbort);
       this.#turn = null;
     }

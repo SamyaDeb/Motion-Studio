@@ -96,7 +96,7 @@ describe('Film check — in a run', { skip: process.platform === 'win32' && 'The
     const looked: string[] = [];
     const f = await agentFixture(t, scenario, { deps: {
       filmFrames: { capture: async (...args) => { looked.push(args[2].versionId); return capture(...args); }, read: async (_auth, _project, key) => Buffer.from(key) },
-      agentRunTimeouts: { timeoutMs: 120_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000, ...timeouts },
+      agentRunTimeouts: { timeoutMs: 120_000, approvalTimeoutMs: 10_000, ...timeouts },
     } });
     const { projectId } = await f.newProject();
     const base = await f.project(projectId);
@@ -118,7 +118,7 @@ describe('Film check — in a run', { skip: process.platform === 'win32' && 'The
     assert.deepEqual(inputs[1].slice(1).map(item => item.url), [picture, picture]);
     assert.deepEqual(f.looked, [row.resultVersionId]);
     const { check } = await f.view();
-    assert.deepEqual(check, { status: 'checked', repair: 'not_needed', after: [], frames: shown.map(({ image: _, ...frame }) => frame) });
+    assert.deepEqual(check, { status: 'checked', repair: 'not_needed', after: [], frames: shown.map(({ image: _, ...frame }) => frame), versionId: row.resultVersionId });
     const image = await fetch(`${f.origin}/motion-api/agent-runs/${f.run.id}/frames/${shown[0].key}`, { headers: { Origin: f.origin } });
     assert.equal(image.headers.get('content-type'), 'image/png');
     assert.equal((await f.api('GET', `/motion-api/agent-runs/${f.run.id}/frames/${'c'.repeat(32)}`)).status, 404);

@@ -11,7 +11,7 @@ import {
 } from '../../shared/agent-runs.ts';
 import type { CreateApiAppDeps } from '../../src/entrypoints/api.ts';
 import { CodexRunner } from '../../src/services/agent-runs/codex-runner.ts';
-import type { AgentRunRow, AgentRunStore } from '../../src/services/agent-runs/store.ts';
+import type { AgentRunRow, AgentRunStore, KeptFilm } from '../../src/services/agent-runs/store.ts';
 import { emptyBrief, type CreativeBrief } from '../../shared/creative-brief.ts';
 import type { BriefAnalysisRow, BriefRow, BriefStore, BriefVersionRow, FilmDecisionRow } from '../../src/services/briefs/store.ts';
 import { createMemoryService, type MemoryOptions } from '../../src/services/memory-service.ts';
@@ -19,12 +19,13 @@ import { fakeMemoryStore, type fakeMemoryClient } from './memory-fixture.ts';
 import { createApiFixture, type ApiTestPgClient } from './api-fixture.ts';
 
 /** In-memory counterpart of the PostgreSQL store; the real one is covered by agent-run-store.test.ts. */
-export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { rows: Map<string, AgentRunRow>; events: Map<string, AgentRunEvent[]> } {
+export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { rows: Map<string, AgentRunRow>; events: Map<string, AgentRunEvent[]>; films: Map<string, KeptFilm> } {
   const rows = new Map<string, AgentRunRow>();
   const events = new Map<string, AgentRunEvent[]>();
+  const films = new Map<string, KeptFilm>();
   const copy = (row: AgentRunRow | undefined) => row ? { ...row } : null;
   return {
-    rows, events,
+    rows, events, films,
     async create(run) {
       for (const row of rows.values()) {
         if ((row.projectId === run.projectId && isActiveAgentRun(row.state)) || row.requestId === run.requestId) return null;
@@ -48,6 +49,11 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
     async setMemory(id, status, recalled) { Object.assign(rows.get(id)!, { memoryStatus: status, recalled }); },
     async setCheck(id, check) { Object.assign(rows.get(id)!, { check }); },
     async setGuides(id, guides) { Object.assign(rows.get(id)!, { guides }); },
+    async keepFilm(film) { films.set(film.runId, { ...film }); },
+    film: async id => structuredClone(films.get(id) ?? null),
+    filmInfo: async ids => ids.flatMap(id => { const film = films.get(id); if (!film) return []; const { args: _args, ...info } = film; return [info]; }),
+    async moveFilm(id, to) { Object.assign(films.get(id)!, to); },
+    async dropFilm(id) { films.delete(id); },
     async appendEvent(id, event) { events.set(id, [...events.get(id) ?? [], event]); },
     eventsAfter: async (id, seq) => (events.get(id) ?? []).filter(event => event.seq > seq),
     lastSeq: async id => events.get(id)?.at(-1)?.seq ?? 0,
@@ -268,7 +274,7 @@ export async function agentFixture(t: TestContext, scenario: string, options: {
       PREVIEW_PUBLIC_ORIGIN: `http://preview.localhost:${port}`, ...options.config },
     // No render worker here: without stand-in frames, every run ends without a visual check.
     deps: { agentRunStore: store, briefStore, memory, agentRunner: makeRunner(), filmFrames: { capture: async () => ({ frames: [], wanted: 0 }), read: async () => null },
-      agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000, disconnectGraceMs: 60_000 }, ...options.deps },
+      agentRunTimeouts: { timeoutMs: 20_000, approvalTimeoutMs: 10_000 }, ...options.deps },
   });
   client = fixture.pgClient;
   const server = serve({ fetch: fixture.app.fetch, hostname: '127.0.0.1', port });

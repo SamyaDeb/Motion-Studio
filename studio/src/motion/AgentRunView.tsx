@@ -10,7 +10,9 @@ import { useI18n } from '../i18n/I18n';
 import { copyTextToClipboard } from '../utils/clipboard';
 import type { AgentRunProgress } from './agentRuns';
 import { OpenFilm } from './FinishedFilm';
+import { useQuestionNotification } from './agentQuestion';
 import { GivenFromMemory } from './MemoryPanel';
+import { Toggle } from './settingsPrimitives';
 import { motionApi } from './useWorkspace';
 
 export const PROBLEMS: Record<NonNullable<AgentBridgeStatus['problem']>, string> = {
@@ -19,7 +21,7 @@ export const PROBLEMS: Record<NonNullable<AgentBridgeStatus['problem']>, string>
   UNAVAILABLE: 'Codex did not respond. Check again in a moment.',
 };
 const STATES: Record<AgentRunState, string> = {
-  queued: 'Waiting to start', running: 'Codex is working', awaiting_approval: 'Codex needs your answer',
+  queued: 'Waiting to start', running: 'Codex is working', awaiting_approval: 'Codex needs your answer', unsaved: 'Your film is ready but not saved',
   validating: 'Checking the film', succeeded: 'Your film is ready', failed: 'The film was not finished',
   cancelled: 'Cancelled', interrupted: 'Stopped before it finished',
 };
@@ -34,11 +36,23 @@ const ERRORS: Record<AgentRunError, string> = {
   UNSAFE_SETTINGS: 'Codex did not confirm the safety settings, so nothing was run.',
   AGENT_STOPPED: 'Codex stopped unexpectedly. Try again.',
   TIMED_OUT: 'Codex took too long and was stopped. Try a shorter request.',
-  SAVE_DENIED: 'The change was not allowed, so nothing was saved.',
+  SAVE_DENIED: 'You chose not to save it, so nothing was saved.',
+  SAVE_TIMED_OUT: 'The time to answer ran out, so nothing was saved.',
+  CONNECTION_LOST: 'The connection to Codex was lost before you answered, so nothing was saved.',
   NO_CHANGES: 'Codex finished without changing the film. Try describing it in more detail.',
   PROJECT_CHANGED: 'The film was changed while Codex was working, so Codex could not save. That change was kept. Try again.',
   INVALID_RESULT: 'Codex saved a film that cannot be played. Try again.',
   SERVER_ERROR: 'Motion Studio stopped or had a problem during this run. Try again.',
+};
+/** Why a finished film is not in the project. */
+const UNSAVED: Partial<Record<AgentRunError, string>> = {
+  SAVE_TIMED_OUT: 'The time to answer ran out.',
+  CONNECTION_LOST: 'The connection to Codex was lost before you answered.',
+  AGENT_STOPPED: 'Codex stopped unexpectedly after it had finished this film.',
+  TIMED_OUT: 'Codex took too long and was stopped after it had finished this film.',
+  USAGE_LIMIT: 'Your Codex plan reached its usage limit after this film was finished.',
+  SERVER_ERROR: 'Motion Studio stopped or had a problem before this film was saved.',
+  PROJECT_CHANGED: 'The film in your project was changed since then, so this version was not saved over it.',
 };
 const ROLLBACKS: Record<AgentRunRollback, string | null> = {
   not_needed: null,
@@ -53,7 +67,7 @@ const ROUTES: Record<FilmRoute, string> = {
 const SUBJECTS: Record<FrameSubject, string> = { opening: 'Film opening', logo: 'Logo', text: 'Film text', ending: 'Film ending', between: 'Between scenes' };
 const REPAIRS: Record<FilmRepair, string> = {
   not_needed: 'Codex looked at these frames and found no clear fault.', saved: 'Codex looked at these frames and repaired the film.',
-  denied: 'The repair was not allowed, so the first film was kept.', failed: 'The check or its repair did not finish, so the first film was kept.',
+  denied: 'The repair was not allowed, so the first film was kept.', unanswered: 'Nobody answered about the repair, so the first film was kept.', failed: 'The check or its repair did not finish, so the first film was kept.',
   worse: 'The repair would have stopped the film from playing, so the first film was kept.',
 };
 
@@ -75,7 +89,7 @@ function CheckedFrames({ runId, check, active }: { runId: string; check: FilmChe
     ? 'Codex reached its usage limit right after this film was saved, so the visual check did not run. Watch the film before you use it.'
     : 'The visual check did not run, because no frames could be rendered. Watch the film before you use it.')}</p>;
   return <section className="om-memory-given" aria-label={t('Checked frames')}>
-    <p>{t(check.repair ? REPAIRS[check.repair] : active ? 'Codex is looking at these frames.' : 'There was no time left for Codex to look at these frames.')}</p>
+    <p>{t(check.repair ? REPAIRS[check.repair] : check.savedLater ? 'You saved this film after Codex had ended, so Codex did not look at these frames.' : active ? 'Codex is looking at these frames.' : 'There was no time left for Codex to look at these frames.')}</p>
     {check.after.length > 0 && <h4 className="om-subtitle">{t('Before the repair')}</h4>}
     <Frames runId={runId} frames={check.frames} label={t(check.after.length > 0 ? 'Before the repair' : 'Checked frames')} />
     {check.after.length > 0 && <><h4 className="om-subtitle">{t('After the repair')}</h4><Frames runId={runId} frames={check.after} label={t('After the repair')} /></>}
@@ -83,29 +97,89 @@ function CheckedFrames({ runId, check, active }: { runId: string; check: FilmChe
   </section>;
 }
 
-export function RunView({ progress, run, connected, onCancel, onDecide, onClose, finished, framesLast = false }: {
+/** Its own component, so that the clock redraws only itself. Not announced every second. */
+function TimeLeft({ until }: { until: string }) {
+  const { t, locale } = useI18n();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 1_000); return () => clearInterval(timer); }, []);
+  const left = Math.max(0, Math.floor((Date.parse(until) - now) / 1_000));
+  return <p>{t('Time left to answer: {time}', { time: `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` })}
+    <span className="om-muted"> · {t('until {time}', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(until)) })}</span></p>;
+}
+
+function NotifyMe() {
+  const { t } = useI18n();
+  const { state, toggle } = useQuestionNotification();
+  if (state === 'unsupported') return null;
+  return <div className="om-settings-row">
+    <div><span>{t('Notify me when Codex has a question')}</span>
+      <p className="om-muted">{t(state === 'blocked' ? 'Your browser blocks notifications from this page. Allow them in the settings of this site.' : 'Your browser shows a notification when this page is not in front.')}</p></div>
+    <Toggle label={t('Notify me when Codex has a question')} checked={state === 'on'} disabled={state === 'blocked'} onChange={() => void toggle()} />
+  </div>;
+}
+
+function UnsavedFilm({ run, error, busy, onAnswer, onLater, inEditor }: {
+  run: AgentRunView; error: AgentRunError | null; busy: boolean; onAnswer: (decision: 'save' | 'discard') => void; onLater: () => void; inEditor: boolean;
+}) {
+  const { t } = useI18n();
+  const film = run.unsaved;
+  const repair = film?.kind === 'repair';
+  return <section className="om-card om-card-stack om-agent-approval" aria-label={t(repair ? 'A repair of your film is ready but not saved' : 'Your film is ready but not saved')}>
+    <p>{t(error && UNSAVED[error] || UNSAVED.SERVER_ERROR!)} {t(repair ? 'The film from before the repair is in your project. The repair is kept until you decide.' : 'The film is kept until you decide.')}</p>
+    {film?.summary && <p>{t(repair ? 'Codex says it fixes:' : 'Codex describes it as:')} <q>{film.summary}</q></p>}
+    <div className="om-agent-actions">
+      <Button type="button" variant="ghost" className="om-button h-auto" data-primary disabled={busy} onClick={() => onAnswer('save')}>{t(repair ? 'Save this repair' : 'Save this film')}</Button>
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => onAnswer('discard')}>{t('Discard')}</Button>
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={onLater}>{t('Decide later')}</Button>
+      {repair && !inEditor && <OpenFilm projectId={run.projectId} />}
+    </div>
+  </section>;
+}
+
+/** Films that were put aside, so that nothing finished is ever out of sight. */
+export function UnsavedFilms({ runs, disabled, onOpen }: { runs: AgentRunView[]; disabled: boolean; onOpen: (run: AgentRunView) => void }) {
+  const { t } = useI18n();
+  if (runs.length === 0) return null;
+  return <section className="om-card om-card-stack om-agent-approval" aria-label={t('Finished films that are not saved')}>
+    <h3 className="om-subtitle">{t('Finished films that are not saved')}</h3>
+    <ul className="om-brief-list">{runs.map(run => <li key={run.id} className="om-brief-row">
+      <div className="om-brief-row-copy"><span className="om-brief-name">{run.change ?? run.prompt}</span></div>
+      <Button type="button" variant="ghost" className="om-button h-auto" disabled={disabled} aria-label={t('Decide about {name}', { name: run.change ?? run.prompt })} onClick={() => onOpen(run)}>{t('Decide')}</Button>
+    </li>)}</ul>
+  </section>;
+}
+
+export function RunView({ progress, run, connected, onCancel, onDecide, onUnsaved, onClose, finished, framesLast = false }: {
   progress: AgentRunProgress; run: AgentRunView; connected: boolean;
-  onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>; onClose: () => void;
+  onCancel: () => Promise<void>; onDecide: (id: string, decision: 'allow' | 'deny') => Promise<void>; onUnsaved: (decision: 'save' | 'discard') => Promise<void>; onClose: () => void;
   /** What the person can do with the film once the run has ended. Each place offers its own. */
   finished: (run: AgentRunView) => ReactNode;
   /** In a narrow place many frames would push the decision out of sight. */
   framesLast?: boolean;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const { approval, state, activity } = progress;
   const active = isActiveAgentRun(state);
   useEffect(() => setBusy(false), [approval?.id, state]);
   const title = useRef<HTMLHeadingElement>(null);
+  const sent = useRef(false);
   // The pressed button goes away with the answer. Without this the keyboard focus would be lost.
-  const act = (work: () => Promise<void>) => { setBusy(true); void work().then(() => title.current?.focus(), () => setBusy(false)); };
-  const error = !active && progress.error ? ERRORS[progress.error] : null;
+  const act = (work: () => Promise<void>) => {
+    if (sent.current) return; // A double click comes before the button is drawn as disabled.
+    sent.current = true;
+    setBusy(true);
+    void work().then(() => title.current?.focus(), () => setBusy(false)).finally(() => { sent.current = false; });
+  };
+  const unsaved = state === 'unsaved';
+  const error = !active && !unsaved && progress.error ? ERRORS[progress.error] : null;
   const rollback = progress.rollback && ROLLBACKS[progress.rollback];
   const frames = run.check && state !== 'cancelled' && state !== 'interrupted' && <CheckedFrames runId={run.id} check={run.check} active={active} />;
   const last = framesLast && !active;
   return <>
     <div className="om-agent-state" role="status" aria-live="polite">
-      <h3 className="om-subtitle" ref={title} tabIndex={-1}>{t(progress.cancelling ? 'Cancelling…' : run.change && state === 'succeeded' ? 'Your changed film is ready' : run.change && state === 'failed' ? 'The film was not changed' : STATES[state])}</h3>
+      <h3 className="om-subtitle" ref={title} tabIndex={-1}>{t(progress.cancelling ? 'Cancelling…' : run.change && state === 'succeeded' ? 'Your changed film is ready' : state === 'failed' && progress.error === 'SAVE_DENIED' ? 'The film was not saved' : run.change && state === 'failed' ? 'The film was not changed'
+        : unsaved && run.unsaved?.kind === 'repair' ? 'A repair of your film is ready but not saved' : progress.late && active ? 'Saving and checking your film' : STATES[state])}</h3>
       {active && !connected && <p className="om-muted">{t('Connection lost. Reconnecting…')}</p>}
       {error && <p>{t(error)}</p>}
       {rollback && <p className="om-muted">{t(rollback)}</p>}
@@ -118,24 +192,25 @@ export function RunView({ progress, run, connected, onCancel, onDecide, onClose,
           {approval.summary && <p>{t(approval.repair ? 'Codex says it fixes:' : 'Codex describes it as:')} <q>{approval.summary}</q></p>}
           {approval.files.length > 0 && <ul className="om-agent-files">{approval.files.map((file, index) => <li key={index}>{file}</li>)}
             {approval.fileCount > approval.files.length && <li>{t('and {count} more', { count: approval.fileCount - approval.files.length })}</li>}</ul>}
-          <p className="om-muted">{t('If you do not answer by {time}, it will not be saved.', {
-            time: new Intl.DateTimeFormat(locale, { timeStyle: 'medium' }).format(new Date(approval.expiresAt)),
-          })}</p>
+          <TimeLeft until={approval.expiresAt} />
+          <p className="om-muted">{t('You can close this page: the question stays open. If the time runs out, the film is kept and you can still save it.')}</p>
           <div className="om-agent-actions">
             <Button type="button" variant="ghost" className="om-button h-auto" data-primary disabled={busy} onClick={() => act(() => onDecide(approval.id, 'allow'))}>{t('Allow once')}</Button>
             <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy} onClick={() => act(() => onDecide(approval.id, 'deny'))}>{t('Do not allow')}</Button>
           </div>
         </section>
+      : unsaved ? <UnsavedFilm run={run} error={progress.error} busy={busy} inEditor={framesLast} onLater={onClose} onAnswer={decision => act(() => onUnsaved(decision))} />
       : progress.steps.length > 0 && <ol className="om-agent-steps" aria-label={t('Codex is working')}>
           {progress.steps.map(step => <li key={step} aria-current={active && step === activity ? 'step' : undefined}>
             {t(ACTIVITIES[step])}{step === activity && progress.stepFailed && <span className="om-muted"> · {t('did not work')}</span>}
           </li>)}
         </ol>}
+    {active && !progress.late && <NotifyMe />}
     {progress.message && <blockquote className="om-agent-message">{progress.message}</blockquote>}
     {!last && frames}
     {state === 'succeeded' && run.check?.missingFonts?.length ? <FontWarning fonts={run.check.missingFonts} /> : null}
     <GivenFromMemory status={progress.memory} recalled={run.recalled} loaded={run.memory === progress.memory} />
-    {!active && (state === 'succeeded' || run.change !== null)
+    {unsaved || (active && progress.late) ? null : !active && (state === 'succeeded' || run.change !== null)
       ? finished({ ...run, state })
       : <div className="om-agent-actions">
           {active

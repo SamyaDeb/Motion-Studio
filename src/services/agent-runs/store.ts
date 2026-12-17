@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, like, max, notLike, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, gt, inArray, like, max, notLike, isNull, or, sql } from 'drizzle-orm';
 import {
   ACTIVE_AGENT_RUN_STATES, canTransitionAgentRun,
   type AgentMemoryStatus, type FilmSelection, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type FilmCheck,
@@ -7,9 +7,12 @@ import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
 import type { Database } from '../../db/client.ts';
 import { asInsert, asUpdate } from '../../db/helpers.ts';
-import { agentRunEvents, agentRuns, projectVersions } from '../../db/schema/index.ts';
+import { agentRunEvents, agentRunFilms, agentRuns, projectVersions } from '../../db/schema/index.ts';
 
 export type AgentRunRow = typeof agentRuns.$inferSelect;
+export type KeptFilm = Omit<typeof agentRunFilms.$inferSelect, 'createdAt'>;
+/** Without the film itself, which can be large. */
+export type KeptFilmInfo = Omit<KeptFilm, 'args'>;
 export interface RunVersion { readonly versionId: string; readonly revision: string }
 
 export interface NewAgentRun {
@@ -31,7 +34,7 @@ export interface NewAgentRun {
 
 export interface AgentRunPatch {
   readonly memoryStatus?: AgentMemoryStatus;
-  readonly resultVersionId?: string;
+  readonly resultVersionId?: string | null;
   readonly errorCode?: AgentRunError | null;
   readonly rollback?: AgentRunRollback | null;
 }
@@ -41,6 +44,7 @@ export interface AgentRunStore {
   create(run: NewAgentRun): Promise<AgentRunRow | null>;
   findByRequest(workspaceId: string, requestId: string): Promise<AgentRunRow | null>;
   get(id: string): Promise<AgentRunRow | null>;
+  /** Newest first, but a film that still waits to be saved is always among them. */
   recent(workspaceId: string, userId: string, limit: number): Promise<AgentRunRow[]>;
   active(): Promise<AgentRunRow[]>;
   /** Applies only if the stored state is still `from`, so a finished run can never change. */
@@ -48,6 +52,12 @@ export interface AgentRunStore {
   setMemory(id: string, status: AgentMemoryStatus, recalled: RecalledPreference[]): Promise<void>;
   setGuides(id: string, guides: RunGuide[]): Promise<void>;
   setCheck(id: string, check: FilmCheck): Promise<void>;
+  /** The save a run last asked for. A newer question replaces it. */
+  keepFilm(film: KeptFilm): Promise<void>;
+  film(runId: string): Promise<KeptFilm | null>;
+  filmInfo(runIds: readonly string[]): Promise<KeptFilmInfo[]>;
+  moveFilm(runId: string, to: Pick<KeptFilm, 'onVersionId' | 'onRevision' | 'savedVersionId'>): Promise<void>;
+  dropFilm(runId: string): Promise<void>;
   appendEvent(runId: string, event: AgentRunEvent): Promise<void>;
   eventsAfter(runId: string, seq: number): Promise<AgentRunEvent[]>;
   lastSeq(runId: string): Promise<number>;
@@ -76,7 +86,7 @@ export function createAgentRunStore(db: Database): AgentRunStore {
     get: id => one(eq(agentRuns.id, id)),
     recent: (workspaceId, userId, limit) => db.select().from(agentRuns)
       .where(and(eq(agentRuns.workspaceId, workspaceId), eq(agentRuns.userId, userId)))
-      .orderBy(desc(agentRuns.createdAt)).limit(limit),
+      .orderBy(desc(sql`${agentRuns.state} = 'unsaved'`), desc(agentRuns.createdAt)).limit(limit),
     active: () => db.select().from(agentRuns).where(inArray(agentRuns.state, [...ACTIVE_AGENT_RUN_STATES])),
     async transition(id, from, to, patch = {}) {
       if (!canTransitionAgentRun(from, to)) return false;
@@ -91,6 +101,18 @@ export function createAgentRunStore(db: Database): AgentRunStore {
     },
     async setGuides(id, guides) { await db.update(agentRuns).set(asUpdate(agentRuns, { guides })).where(eq(agentRuns.id, id)); },
     async setCheck(id, check) { await db.update(agentRuns).set(asUpdate(agentRuns, { check })).where(eq(agentRuns.id, id)); },
+    async keepFilm(film) {
+      const { runId, ...rest } = film;
+      await db.insert(agentRunFilms).values(asInsert(agentRunFilms, film)).onConflictDoUpdate({ target: agentRunFilms.runId, set: asUpdate(agentRunFilms, rest) });
+    },
+    async film(runId) { return (await db.select().from(agentRunFilms).where(eq(agentRunFilms.runId, runId)).limit(1))[0] ?? null; },
+    async filmInfo(runIds) {
+      if (runIds.length === 0) return [];
+      const { args: _args, createdAt: _createdAt, ...info } = getTableColumns(agentRunFilms);
+      return db.select(info).from(agentRunFilms).where(inArray(agentRunFilms.runId, [...runIds]));
+    },
+    async moveFilm(runId, to) { await db.update(agentRunFilms).set(asUpdate(agentRunFilms, to)).where(eq(agentRunFilms.runId, runId)); },
+    async dropFilm(runId) { await db.delete(agentRunFilms).where(eq(agentRunFilms.runId, runId)); },
     async appendEvent(runId, { seq, at, ...body }) {
       await db.insert(agentRunEvents).values({ runId, seq, at: new Date(at), body });
     },

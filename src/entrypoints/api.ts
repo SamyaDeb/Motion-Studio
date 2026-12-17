@@ -398,7 +398,7 @@ export interface CreateApiAppDeps {
   readonly agentRunStore?: AgentRunStore;
   readonly briefStore?: BriefStore;
   readonly memory?: MemoryService;
-  readonly agentRunTimeouts?: Pick<AgentRunServiceDeps, 'timeoutMs' | 'approvalTimeoutMs' | 'disconnectGraceMs'>;
+  readonly agentRunTimeouts?: Pick<AgentRunServiceDeps, 'timeoutMs' | 'approvalTimeoutMs' | 'minRepairMs'>;
   readonly logger?: Logger;
   readonly trackingEnv?: NodeJS.ProcessEnv;
   readonly trackingOptions?: CloudTrackingOptions;
@@ -2483,6 +2483,12 @@ export function createApiApp(deps: CreateApiAppDeps): {
     runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
     frames: deps.filmFrames ?? createFilmFrames({ files, storage, queues }),
     grants: agentRunGrants,
+    save: async (auth, args) => {
+      const result = await mcpDispatcher.dispatch('openmotion_edit_project', args, { auth, supportsMcpAppsUi: false });
+      if (!result.isError) return;
+      const { error } = (result.structuredContent ?? {}) as { error?: { code?: string; message?: string } };
+      throw new CloudError(/CONFLICT/.test(error?.code ?? '') ? 'VERSION_CONFLICT' : 'INVALID_ARGUMENT', error?.message ?? 'The film could not be saved.', { status: 409, applied: false });
+    },
     memory,
     mcpUrl: `http://${config.BIND_HOST === '::1' ? '[::1]' : '127.0.0.1'}:${config.PORT}/mcp`,
     authMode: config.AUTH_MODE,

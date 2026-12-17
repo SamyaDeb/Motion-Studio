@@ -16,6 +16,7 @@ import type { SkillParameters } from './skillCatalog';
 import { findCinemaTemplate } from './cinemaTemplates';
 import { useState, useRef, useCallback, useEffect, useTransition, type ReactNode } from 'react';
 import { useInRouterContext, useLocation } from 'react-router';
+import { AgentQuestionWatch } from './agentQuestion';
 import { useI18n } from '../i18n/I18n';
 import { MotionIcon } from './icons';
 import { RemixIcon } from '../icons/RemixIcons';
@@ -918,6 +919,7 @@ function WorkspaceFrameInner({ children, waitForSaves, projectId, sessionId, blo
     </Dialog.Root>
     <OverlayLayer {...overlaySharedProps} placement="portal" />
     <EntitlementModalHost />
+    <AgentQuestionWatch />
   </WorkspaceChromeContext.Provider>;
 }
 

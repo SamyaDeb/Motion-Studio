@@ -54,11 +54,30 @@ export const agentRuns = pgTable(
     index('idx_agent_runs_recent').on(t.workspaceId, t.userId, t.createdAt.desc()),
     check(
       'chk_agent_runs_state',
-      sql`${t.state} IN ('queued', 'running', 'awaiting_approval', 'validating', 'succeeded', 'failed', 'cancelled', 'interrupted')`,
+      sql`${t.state} IN ('queued', 'running', 'awaiting_approval', 'validating', 'unsaved', 'succeeded', 'failed', 'cancelled', 'interrupted')`,
     ),
     check('chk_agent_runs_success', sql`${t.state} <> 'succeeded' OR ${t.resultVersionId} IS NOT NULL`),
   ],
 );
+
+/**
+ * The save Codex last asked for, kept from the question until the run is settled. If nobody answers, or Codex or
+ * this app stops, the person can still save it. It holds film content, so it is never sent with the run itself.
+ */
+export const agentRunFilms = pgTable('agent_run_films', {
+  runId: uuid('run_id').primaryKey().references(() => agentRuns.id, { onDelete: 'cascade' }),
+  /** The exact tool arguments as JSON text: jsonb would refuse some characters a film may contain. */
+  args: text('args').notNull(),
+  summary: text('summary'),
+  files: jsonb('files').$type<string[]>().notNull(),
+  fileCount: integer('file_count').notNull(),
+  /** The only version this film may be saved on top of. */
+  onVersionId: uuid('on_version_id').notNull(),
+  onRevision: varchar('on_revision', { length: 64 }).notNull(),
+  /** Set when the film had been saved and was then undone: this version is brought back instead of saving again. */
+  savedVersionId: uuid('saved_version_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 export const agentRunEvents = pgTable(
   'agent_run_events',

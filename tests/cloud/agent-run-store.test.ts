@@ -67,6 +67,28 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
     assert.ok(await store.create(input()), 'a finished run frees the project');
     assert.ok((await store.active()).every(row => row.id !== run.id));
 
+    // A film that waits for the person: kept apart from the run, one per run, listed first, and it does not block the project.
+    const [waiting] = (await store.active()).filter(row => row.projectId === projectId);
+    const kept = { runId: waiting.id, args: JSON.stringify({ files: [{ path: 'index.html', content: 'a\u0000b' }] }), summary: 'One', files: ['index.html'], fileCount: 1,
+      onVersionId: baseVersionId, onRevision: 'a'.repeat(64), savedVersionId: null };
+    await store.keepFilm({ ...kept, summary: 'Older' });
+    await store.keepFilm(kept);
+    const { args: _args, ...info } = kept;
+    assert.deepEqual(await store.filmInfo([waiting.id, run.id]), [info]);
+    assert.equal((await store.film(waiting.id))!.args, kept.args);
+    await store.moveFilm(waiting.id, { onVersionId: otherProject, onRevision: 'b'.repeat(64), savedVersionId: projectId });
+    assert.deepEqual([(await store.film(waiting.id))!.onVersionId, (await store.film(waiting.id))!.savedVersionId], [otherProject, projectId]);
+    await store.transition(waiting.id, 'queued', 'running');
+    assert.equal(await store.transition(waiting.id, 'running', 'unsaved', { errorCode: 'SAVE_TIMED_OUT' }), true);
+    const newer = await store.create(input());
+    assert.ok(newer, 'an unsaved film does not block the project');
+    assert.equal((await store.recent(workspaceId, userId, 2))[0].id, waiting.id);
+    await assert.rejects(store.transition(waiting.id, 'unsaved', 'validating'), 'saving it waits for the run that works on the project now');
+    await store.transition(newer.id, 'queued', 'cancelled');
+    assert.equal(await store.transition(waiting.id, 'unsaved', 'validating'), true);
+    await store.dropFilm(waiting.id);
+    assert.equal(await store.film(waiting.id), null);
+
     const lock = await acquireBridgeLock(pool, 0);
     assert.ok(lock);
     assert.equal(await acquireBridgeLock(pool, 0), null);

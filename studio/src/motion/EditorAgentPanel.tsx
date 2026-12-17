@@ -10,7 +10,7 @@ import { useStudioShellContext } from '../contexts/StudioContext';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { usePlayerStore } from '../player/store/playerStore';
-import { ClaudeCodeView, PROBLEMS, RunView, type Handoff } from './AgentRunView';
+import { ClaudeCodeView, PROBLEMS, RunView, UnsavedFilms, type Handoff } from './AgentRunView';
 import { approvedRevision } from './agentRuns';
 import { useEditorAgent } from './EditorAgentProvider';
 import { useGoBack } from './FinishedFilm';
@@ -69,7 +69,7 @@ function Body() {
   const { domEditSelection, domEditGroupSelections } = useDomEditSelectionContext();
   const { clearDomSelection } = useDomEditActionsContext();
   const toast = useToast();
-  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close } = agent;
+  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved } = agent;
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [useSaved, setUseSaved] = useState(true);
@@ -126,6 +126,9 @@ function Body() {
   };
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
 
+  const unsavedFailed = (error: unknown) => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film in your project was changed since then, so nothing was replaced. You can discard this version.'
+    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : 'Your answer was not received. Try again.');
+
   const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
   const ready = !busy && !empty && !lost && !blocked && !several && !problem && status !== null;
   const other = elsewhere.run && elsewhere.progress && isActiveAgentRun(elsewhere.progress.state) ? elsewhere : null;
@@ -138,11 +141,12 @@ function Body() {
   } else if (run && progress) {
     const leave = () => { setText(progress.state === 'succeeded' ? '' : text || run.change || ''); close(); focus(field); };
     body = <RunView progress={progress} run={run} connected={connected} onClose={leave} framesLast
-      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))}
+      onCancel={() => answer(cancel())} onDecide={(id, decision) => answer(decide(id, decision))} onUnsaved={decision => settleUnsaved(decision).catch(error => { unsavedFailed(error); throw error; })}
       finished={ended => <ChangedFilm key={ended.id} run={ended} memory={memory} runMemory={runMemory} busy={busy} onClose={leave}
         onFail={error => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film was edited after this change, so nothing was replaced.' : 'That did not work. Try again.')} />} />;
   } else {
     body = <form className="om-agent-form" onSubmit={event => { event.preventDefault(); if (ready) ask(); }}>
+      <UnsavedFilms runs={unsaved} disabled={busy} onOpen={open} />
       <div className="om-agent-about" id={`${hint}-about`}>
         <p role="status">{lost ? t('“{name}” is no longer selected, or no longer in the film. Select something, or ask about the whole film.', { name: about.label })
           : several ? t('Several elements are selected. Select one, or ask about the whole film.')

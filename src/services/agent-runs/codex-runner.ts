@@ -14,6 +14,7 @@ const READ_TOOL = 'openmotion_get_project';
 const SAVE_TOOL = 'openmotion_edit_project';
 export const AGENT_RUN_TOOLS: readonly string[] = [READ_TOOL, SAVE_TOOL];
 const STATUS_CACHE_MS = 20_000;
+const TOOL_TIMEOUT_SEC = 120;
 
 /** Codex's own sign-in needs HOME; nothing else from the server environment, including app secrets, is passed on. */
 const CHILD_ENV = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'CODEX_HOME'] as const;
@@ -85,6 +86,8 @@ export interface SaveRequest {
   summary: string | null;
   files: string[];
   fileCount: number;
+  /** Exactly what Codex wants to send, so that the film can still be saved if nobody answers in time. */
+  args: Record<string, unknown>;
   signal: AbortSignal;
 }
 
@@ -98,6 +101,7 @@ export interface AgentRunInput {
   projectId: string;
   instructions: string;
   input: AgentInputItem[];
+  /** How long Codex may work. Waiting for the person's answer does not count. */
   timeoutMs: number;
   approvalTimeoutMs: number;
   signal: AbortSignal;
@@ -131,7 +135,7 @@ export function describeSave(question: Pick<ApprovalQuestion, 'toolCall'>, proje
   const call = question.toolCall;
   if (!call || call.server !== MCP_SERVER_NAME || call.tool !== SAVE_TOOL || call.params.projectId !== projectId) return null;
   const paths = Array.isArray(call.params.files) ? call.params.files.map((file: { path?: unknown } | null) => plainText(file?.path, 240)) : [];
-  return { summary: plainText(call.params.summary, 300) || null, files: paths.slice(0, 12), fileCount: paths.length };
+  return { summary: plainText(call.params.summary, 300) || null, files: paths.slice(0, 12), fileCount: paths.length, args: call.params };
 }
 
 function activityFor(item: ProtocolParams): AgentActivity | null {
@@ -246,9 +250,9 @@ export class CodexRunner implements AgentRunner {
         if (!threadId) return { status: 'failed', error: 'UNSAFE_SETTINGS' };
         turnStarted = true;
         let last = '';
-        const deadline = Date.now() + input.timeoutMs;
+        let left = input.timeoutMs;
         const turn = (items: AgentInputItem[]) => client.runTurn({
-          threadId, signal: input.signal, timeoutMs: Math.max(deadline - Date.now(), 1), approvalsReviewer: 'user',
+          threadId, signal: input.signal, timeoutMs: Math.max(left, 1), approvalsReviewer: 'user',
           // Pictures travel inside the request, so Codex needs no file access to see them.
           input: items.map(item => item.type === 'text' ? { ...item, text_elements: [] } : { ...item, detail: 'high' }),
           onNotification: (method, params) => {
@@ -269,8 +273,11 @@ export class CodexRunner implements AgentRunner {
           },
         });
         const result = await turn(input.input);
+        left -= result.workedMs ?? 0;
         if (result.status === 'completed') {
+          const deadline = Date.now() + left;
           const more = await input.onReview?.(deadline);
+          left = deadline - Date.now();
           const review = more ? await turn(more).then(({ status }) => status === 'completed' ? 'completed' as const : 'failed' as const, () => 'failed' as const) : undefined;
           return input.signal.aborted ? { status: 'interrupted' } : { status: 'completed', review };
         }
@@ -299,6 +306,8 @@ export class CodexRunner implements AgentRunner {
       developerInstructions: input.instructions,
       config: { mcp_servers: { ...Object.fromEntries(others), [MCP_SERVER_NAME]: {
         url: input.mcpUrl, bearer_token_env_var: RUN_TOKEN_ENV, enabled: true, required: true,
+        // For one call. The person's answer comes before the call, so it is not part of this.
+        tool_timeout_sec: TOOL_TIMEOUT_SEC,
         enabled_tools: [...AGENT_RUN_TOOLS],
         tools: { [READ_TOOL]: { approval_mode: 'approve' }, [SAVE_TOOL]: { approval_mode: 'prompt' } },
       } } },
