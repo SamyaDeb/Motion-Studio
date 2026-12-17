@@ -61,7 +61,8 @@ export function memoryRunStore(pg: () => ApiTestPgClient): AgentRunStore & { row
       const saved = pg().rows('project_versions').filter(row => row.project_id === run.projectId)
         .sort((a, b) => Number(b.version_number) - Number(a.version_number));
       const pick = (mine: boolean) => {
-        const row = saved.find(item => String(item.request_id ?? '').startsWith(`ar-${run.id}-`) === mine);
+        const row = saved.find(item => String(item.request_id ?? '').startsWith(`ar-${run.id}-`) === mine
+          && (mine || item.id === run.baseVersionId || new Date(item.created_at as string) > run.createdAt));
         return row ? { versionId: String(row.id), revision: String(row.revision).trim() } : null;
       };
       return { mine: pick(true), others: pick(false) };

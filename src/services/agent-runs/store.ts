@@ -61,8 +61,11 @@ export interface AgentRunStore {
   appendEvent(runId: string, event: AgentRunEvent): Promise<void>;
   eventsAfter(runId: string, seq: number): Promise<AgentRunEvent[]>;
   lastSeq(runId: string): Promise<number>;
-  /** The newest version this run saved, and the newest version anyone else saved. */
-  versions(run: Pick<AgentRunRow, 'id' | 'workspaceId' | 'projectId'>): Promise<{ mine: RunVersion | null; others: RunVersion | null }>;
+  /**
+   * The newest version this run saved, and the version it has to respect: the newest one anyone else saved since the run
+   * started, or else the one it started from. After an undo, newer versions exist that were already taken back.
+   */
+  versions(run: Pick<AgentRunRow, 'id' | 'workspaceId' | 'projectId' | 'baseVersionId' | 'createdAt'>): Promise<{ mine: RunVersion | null; others: RunVersion | null }>;
 }
 
 export function isUniqueViolation(error: unknown): boolean {
@@ -135,7 +138,10 @@ export function createAgentRunStore(db: Database): AgentRunStore {
       };
       return {
         mine: await newest(like(projectVersions.requestId, prefix)),
-        others: await newest(or(isNull(projectVersions.requestId), notLike(projectVersions.requestId, prefix))),
+        others: await newest(and(
+          or(isNull(projectVersions.requestId), notLike(projectVersions.requestId, prefix)),
+          or(eq(projectVersions.id, run.baseVersionId), gt(projectVersions.createdAt, run.createdAt)),
+        )),
       };
     },
   };

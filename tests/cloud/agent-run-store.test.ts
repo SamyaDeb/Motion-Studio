@@ -49,13 +49,15 @@ it('PostgreSQL keeps one active run per project, fixed end states, ordered event
     assert.deepEqual((await store.eventsAfter(run.id, 1)).map(event => [event.seq, event.type]), [[2, 'memory'], [3, 'memory']]);
     assert.equal(await store.lastSeq(run.id), 3);
 
-    const version = (number: number, requestId: string | null, revision: string) => pool.query(
-      `INSERT INTO project_versions(id,workspace_id,project_id,version_number,revision,summary,source,request_id)
-       VALUES ($1,$2,$3,$4,$5,'test','agent',$6)`,
-      [randomUUID(), workspaceId, projectId, number, revision.repeat(64), requestId]);
-    await version(1, null, 'a');
-    assert.equal((await store.versions(run)).mine, null);
-    await version(2, 'person', 'b');
+    const version = (number: number, requestId: string | null, revision: string, at = new Date(run.createdAt.getTime() + number * 1000), id = randomUUID()) => pool.query(
+      `INSERT INTO project_versions(id,workspace_id,project_id,version_number,revision,summary,source,request_id,created_at)
+       VALUES ($1,$2,$3,$4,$5,'test','agent',$6,$7)`,
+      [id, workspaceId, projectId, number, revision.repeat(64), requestId, at]);
+    const before = new Date(run.createdAt.getTime() - 1000);
+    await version(1, null, 'a', before, baseVersionId);
+    // Undone before the run started: newer than its start version, but not somebody's later work.
+    await version(2, 'person', 'b', before);
+    assert.deepEqual([(await store.versions(run)).mine, (await store.versions(run)).others!.versionId], [null, baseVersionId]);
     await version(3, `ar-${run.id}-one`, 'c');
     await version(4, `ar-${randomUUID()}-one`, 'd');
     const versions = await store.versions(run);

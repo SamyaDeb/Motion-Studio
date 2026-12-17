@@ -426,6 +426,20 @@ describe('Agent runs — handover between writers', () => {
     }
   });
 
+  it('works on from the film after an undo, and never brings back what was undone', async t => {
+    for (const [scenario, state, text] of [['save-change', 'succeeded', /CHANGED/], ['save-change-then-crash', 'unsaved', /HELLO/]] as const) {
+      const { f, projectId, change } = await filmOne(t, scenario);
+      assert.equal(await editorSave(f, projectId, await opened(f, projectId), 'MINE'), 200);
+      assert.equal((await f.api('POST', `/api/projects/${projectId}/history/undo`, {})).status, 200);
+      assert.match(await f.file(projectId), /HELLO/);
+      const run = await change();
+      await f.decide(run.id, 'allow');
+      const row = await f.settled(run.id);
+      assert.deepEqual([scenario, row.state, /MINE/.test(await f.file(projectId))], [scenario, state, false]);
+      assert.match(await f.file(projectId), text);
+    }
+  });
+
   it('refuses the run\'s save when the editor or another agent saved first, and keeps that work', async t => {
     for (const writer of ['editor', 'agent'] as const) {
       const { f, projectId, change } = await filmOne(t, 'save-change');
