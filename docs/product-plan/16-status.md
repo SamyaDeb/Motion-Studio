@@ -289,7 +289,7 @@ The prompts and the measurement were written down first (`PROTOCOL.md`). Film 1 
 - The visual check missed a large empty circle left in film 1 when the correction moved the logo out of it. It looks at up to 8 still frames, and only a frame of one flat color is detected automatically; the rest is the agent's judgment. Between frames, film 1 also lets a line run past its shape.
 - Film 1 names a font that has to be installed on the computer. The export looks right, but the editor warns that a font did not load. Runs are now told which fonts they may use, and the page names a font that is missing (Part 0 below).
 - **Closed:** an approved film is no longer undone at the usage limit. Since run 5 (`856aeb22a`), by the user's decision, a film that was approved and saved is kept when the usage limit comes before Codex finishes its answer, if it passes the result check and nobody has saved since. The page says that the visual check did not run. Covered by tests, not seen live.
-- The reference route has not run with live Codex.
+- The reference route had not run with live Codex. It did in M8, run 6.
 - Frames of a template film are mostly labelled "Between scenes", because the template's timeline does not say which text is on screen.
 - Plan and code differences: one repair, not the two in 05; the built-in templates ship their own scripts and nested scenes, so template films follow different rules; two of them already have checker findings, which a run may keep but not add to; `product-promo` contains a real company's logo, and the page and the agent are told to replace samples; the check for "a film already exists" looked only at `index.html` and now looks at every scene.
 - MCP handbook: no change needed. No MCP tool or outside capability changed; only local runs are now refused when they write licence files.
@@ -396,6 +396,24 @@ Existing data, read only, nothing copied or deleted:
 | Chinese test bar in the editor | PASS | Development builds only. It is not on the page the launcher serves |
 
 - Guide: [Motion Studio on your Mac](../motion-studio-local.md), linked from the README.
+
+### Live Codex runs
+
+Real Codex 0.178.0-alpha.5 on the user's own sign-in, 6 of the 8 allowed. A script pressed "Allow" for the person. Weekly use was 77 % at the end.
+
+| # | Run | Result |
+| --- | --- | --- |
+| 1 | Planted faulty film | PARTIAL. Found the text, missed the plain disc |
+| 2 | Film 1 corrected | PASS. One text is still half outside its shape for a moment |
+| 3 | Change to a selected text | PASS. Only size and color changed |
+| 4 | Change to a film edited by hand | Change right, but the repair reworded the text. Led to a fix |
+| 5 | The same again | PASS. The typed text stayed |
+| 6 | Reference route, with a clip made for this test | PASS. Pace, layout, colors and transition follow the clip; words and font are its own. All five guides opened, no fault found, exported at 1920x1080 |
+
+The template route and the film with Geniffy unreachable ran live at the end of M5 (its runs 6 and 7) and were not repeated. Everything called "scripted" above used a stand-in for Codex.
+
+- Final checks: `npm run check`, the three typechecks and `git diff --check` clean; `tests/cloud` with PostgreSQL 781 pass, 1 skipped; full Studio suite 11,935 pass, run alone; probe, MCP onboarding and route tests pass; Studio build passes. The M3 security, M4 brief, M5 visual check and M6 memory tests are part of these. No MCP tool changed, so the handbook stays as it is.
+- Next: M9.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
