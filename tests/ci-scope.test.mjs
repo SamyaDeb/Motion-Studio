@@ -168,11 +168,13 @@ test('the existing standalone gate rejects failed, cancelled, skipped and missin
 
 const unscheduledSuites = [
   'install-public-skill.test.ts',
+  'motion-studio-launcher.test.mjs',
   'page-metadata.test.ts',
   'registry-material-compat.test.ts',
   'registry.test.ts',
   'studio-history-availability.test.ts',
   'template-playback.test.ts',
+  'third-party-notices.test.mjs',
   'vision-runtime.test.mjs',
   'workflow-layering.test.ts',
 ];

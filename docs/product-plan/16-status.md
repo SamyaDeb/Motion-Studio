@@ -11,8 +11,8 @@ M0 established the live local baseline, including Studio editing, a real MP4, an
 | M4 | PASS | `codex/motion-m4-creative-brief`. T07, T08 and T09 pass. The live T07 run was made on 16 December 2026; see the M6 log. |
 | M5 | PASS. T21 for film 2: no measurable difference | `codex/motion-m5-skills-demos`. T10, T11, the visual check and the live `saved_copy` run pass. See the M5 log. |
 | M6 | BUILT. T13, T14, T22 PASS. T21 PARTIAL | `codex/motion-m6-shared-memory`. With memory on, the remembered logo hold reached film 2; the remembered "no bouncy text" made no measurable difference. See the M6 log. |
-| M7 | NOT STARTED | — |
-| M8 | NOT STARTED | — |
+| M7 | PASS | `codex/motion-m7-m8-editor-release`. T12 and T18 pass for the AI panel, and one live change each to a selected text and to a film edited by hand. See the M7 and M8 log. |
+| M8 | BUILT. T15, T16, T17, T19 PASS. T20 PARTIAL | Same branch. Event rules and the GSAP question are left for a person. See the M7 and M8 log. |
 | M9 | NOT STARTED | — |
 
 Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See [the roadmap](13-roadmap.md).
@@ -382,6 +382,21 @@ Existing data, read only, nothing copied or deleted:
 | `/private/tmp/claude-501/s/203112003010/…/stack`, `507464809229/…/stack` (stopped) | Earlier milestone runs, not opened | 88 and 82 MB |
 | `/private/tmp/claude-501/s/247966517087/scratchpad/stack` | The films of this log | 98 MB |
 
+### M8C: release checks
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| T15 export formats | PASS | On the launched app with the pinned Chrome and FFmpeg: 1920x1080, 1280x720 and 1080x1920, H.264, 30 fps, 150 of 150 frames; the welcome template with sound, 1,119 frames and AAC. Checked with `ffprobe` and by eye (`m8/t15/`) |
+| Cancel and retry | PASS | A cancelled export has no file. The retry has exactly the same frames as the first export |
+| Edit during an export | PASS | The film was changed at 15 %. The export kept every frame of the version it started from; the next one shows the edit |
+| T16 local API security, again | PASS | `local-request-security.test.ts`; `/mcp` without a token and with the public default token is refused on the launched app |
+| T17 preview and renderer | PASS, one limit | Hostile film on the launched app, preview and export: my listener got nothing, and no Chrome process had `--no-sandbox` (`m8/launched/`). The limit is the WebRTC one under M8A |
+| T19 clean setup | PASS | New clone, `npm ci`, build, first start with an empty folder, upload, four exports, backup and restore (`m8/clean.log`). The MCP address and token of the guide answer. On the same Mac and user, not on a new one |
+| T20 attribution | PARTIAL | `THIRD_PARTY_NOTICES.md` comes from the real files, a test keeps it current, and no licence file was removed. Event rules: NOT RUN, part of M9. GSAP question: open |
+| Chinese test bar in the editor | PASS | Development builds only. It is not on the page the launcher serves |
+
+- Guide: [Motion Studio on your Mac](../motion-studio-local.md), linked from the README.
+
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
 |---|---|---|---|---|
@@ -392,6 +407,8 @@ Existing data, read only, nothing copied or deleted:
 | M4 approved creative brief | Upload tickets, asset library, `importAssets`, media worker, pinned transport in `gateway/brand-network.ts`, MCP project read | Versioned brief and approval, runs from a brief, reference video checks, isolated website capture, composer and review | `codex/motion-m4-creative-brief`; M4 log above | Eligibility not checked; M9 gate |
 | M6 shared memory | Version history and restore, M3 runs, M4 briefs, MCP project read, Geniffy SDK | Changes to a finished film, consented memory with a local record, film-only decisions, memory panel, shared request for Codex and Claude Code, handover tests | `codex/motion-m6-shared-memory`; M6 log above | Eligibility not checked; M9 gate |
 | M5 routes, styles, templates, visual check | Director, production, recreate and template guides, library skills, built-in templates and clone service, `render_thumbnail` job, timeline reader, M3 approvals | Route from the brief, guide record, style choice, start from a template, frames shown to the agent and the person, one approved repair, two demo films | `codex/motion-m5-skills-demos`; M5 log above | Eligibility not checked; M9 gate |
+| M7 AI panel in the editor | Dock, timeline, selection snapshot, pending-edit queue, change events, version history, M3 to M6 runs | One panel, strict selection field read by the server, saves tied to the run's version, read-only state during a run | `codex/motion-m7-m8-editor-release`; M7 log above | Eligibility not checked; M9 gate |
+| M8 safe rendering, launcher, release checks | HyperFrames engine, exporter, Chrome, FFmpeg, GSAP, migrations, template sync, runtime lock | Render guard and gate, local GSAP, launcher, storage proof, local guide, generated notices | `codex/motion-m7-m8-editor-release`; M8 log above | Eligibility not checked; M9 gate |
 
 ## Decisions and risk register
 | Risk | Gate | Mitigation / decision |
@@ -409,6 +426,6 @@ Existing data, read only, nothing copied or deleted:
 | Preview isolation inadequate | Closed in M3 and M8A | Preview and renderer are both limited; the WebRTC limit in the M8A log remains |
 | Reused code ineligible | Before M3 | Check rules; disclose actual contributions |
 | Current branch is cloud/diskless, not the plan's assumed file-backed runtime | M0/M1 | Preserve canonical services; design a supported local supervisor/storage profile before changing architecture |
-| Local S3 initializer incompatible with installed MinIO CORS API | M0/M8 | Use a compatible S3 runtime or add a separately tested compatibility path; do not ignore startup failure |
-| Native baseline versions drift from runtime lock | M0/M8 | Pin or explicitly support tested Chrome/FFmpeg versions before reproducible release |
-| Native service teardown is not dependency-ordered | M0/M1/M8 | Stop API and workers cleanly before Redis, PostgreSQL, and object storage; assert clean exits in the local supervisor |
+| Local S3 initializer incompatible with installed MinIO CORS API | M0/M8 | Closed in M8B. Accepted only after a real browser-style upload works for every page; other storage errors still stop the start |
+| Native baseline versions drift from runtime lock | M0/M8 | Closed in M8B. The launcher uses the pinned versions and checks them |
+| Native service teardown is not dependency-ordered | M0/M1/M8 | Closed in M8B. Reverse order, with clean exits checked |
