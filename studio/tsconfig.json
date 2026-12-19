@@ -1,0 +1,49 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "paths": {
+      "open-design-ui/*": ["../packages/open-design-ui/*"],
+      "@openmotion/observability": ["../packages/observability/index.ts"],
+      "@openmotion/observability/*": ["../packages/observability/*.ts"]
+    },
+    "jsx": "react-jsx",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": [
+      "vite/client",
+      "node"
+    ],
+    "lib": [
+      "dom",
+      "dom.iterable",
+      "esnext"
+    ],
+    "allowJs": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true
+  },
+  "include": [
+    "src",
+    "../packages/open-design-ui/site/**/*.tsx"
+  ],
+  "exclude": [
+    "build",
+    "node_modules",
+    "src/**/*.test.ts",
+    "src/**/*.test.tsx",
+    "src/**/test-*.ts",
+    "src/**/*TestMocks.ts",
+    "src/**/*TestHarness.ts",
+    "src/**/*Test*.ts",
+    "src/**/*Test*.tsx",
+    "src/**/*.test*.ts",
+    "src/**/*.test*.tsx",
+    "src/**/test*.ts"
+  ]
+}
