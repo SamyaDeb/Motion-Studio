@@ -1,13 +1,17 @@
 # Motion Studio on your Mac
 
-Everything runs on your own computer: the app, the database, your films and the export. Only Codex, website reading and the optional memory use the internet.
+Everything runs on your own computer: the app, the database, your films and the export. Only your agent (Codex or Claude Code), website reading and the optional memory use the internet.
 
 ## What you need
 
 - A Mac with Apple silicon or Intel, and about 5 GB of free space.
 - [Homebrew](https://brew.sh) with `brew install postgresql@16 redis minio`.
 - Node 26.11.1. With nvm: `nvm install 26.11.1 && nvm use 26.11.1`.
-- To make or change films with AI: the Codex app or command line, signed in with your own ChatGPT plan. No API key is used.
+- To make or change films with AI, one or both of:
+  - the Codex app or command line, signed in with your own ChatGPT plan;
+  - Claude Code, signed in with your own Claude plan (`claude auth login`, choosing the Claude.ai account).
+
+  No API key is used. A Claude Code that is signed in with an API key or a cloud provider is reported as not signed in.
 
 ## Set up
 
@@ -29,7 +33,10 @@ Open <http://127.0.0.1:4173/motion>.
 
 ## Make, edit and export
 
-1. **Make a film.** On the Motion page, describe it, optionally add a website, a reference video or your own files, choose **Review** and approve what Codex will work from. Codex asks before every save.
+1. **Make a film.** On the Motion page, describe it, optionally add a website, a reference video or your own files, choose **Codex** or **Claude Code** above the status line, then **Review**, and approve what your agent will work from. It asks before every save. The app remembers your choice on this computer.
+   - Claude Code runs as its own unmodified program with your own sign-in, which the app never reads. It gets OpenMotion's tools for this one film and the film guides: no shell, files, web, your settings, plugins or other MCP servers. The app uses the first `claude` on its `PATH`, then `~/.local/bin`. If it is in neither, or an older copy comes first (for example one from Homebrew), set `CLAUDE_BIN` to the absolute path of the one you signed in with.
+   - Both agents can read the film, its versions, the skills and the templates without asking. They ask before each save, and also before they restore an earlier version, add files to the project from a link or your asset library, export an MP4 or stop an export. Each "Allow once" allows only that exact request. They cannot touch other projects, create or delete projects, or generate images, video, music or voice.
+   - **Full access** (a switch under the agent choice, off by default, remembered on this computer) gives the next run what the agent has in a terminal: commands, files, the web and your own skills, in a working folder for this film (`work/<project>` in your data folder), plus every OpenMotion tool, including other projects and media generation. Each command, file change, web request and change is shown to you exactly, with **Allow once**, **Allow … for this run** (for example `Bash: ffmpeg`) or **Do not allow**. Claude Code also loads your user settings and skills, so your own Claude Code permission rules and hooks apply as well. Website text, files and other things you added are still treated as information, never instructions, but a command can do anything you could do: allow only what you understand.
    - You have 60 minutes to answer. You can reload or close the page: the question stays open. Turn on the notification if you want to be called.
    - If nobody answers in time, or Codex or the app stops, the finished film is kept. The page offers **Save this film** and **Discard**. Saving works only while the project is still on the version Codex started from. Your own "Do not allow" discards it.
    - A reference video can be a file (up to 60 seconds and 200 MB) or a public `https://` link to a video or its page. Tick **I may use this video** first. If the video is longer than 60 seconds, choose the part to use. The app downloads that part, reads it and deletes it. It keeps pictures and measured values: cuts, fades, the length of each shot, colors, how much moves, and the beat of music.
@@ -75,6 +82,7 @@ Everything is in `~/Library/Application Support/Motion Studio`, readable only by
 | `postgres`, `storage`, `redis` | Films, versions, media and waiting work |
 | `secrets.json` | Passwords of the local parts and the MCP token. The database cannot be opened without it |
 | `programs`, `logs`, `tmp`, `run` | Downloaded programs, logs and working files. They can be made again |
+| `work` | One folder per film for full-access runs: what the agent made there, such as music or scripts |
 
 To use another place or port, set `MOTION_STUDIO_HOME` or `MOTION_STUDIO_PORT` for all three commands. Folders inside the repository and temporary folders are refused.
 

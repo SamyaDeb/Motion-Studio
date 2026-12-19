@@ -3,7 +3,7 @@ import {
   boolean, check, foreignKey, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid, varchar,
 } from 'drizzle-orm/pg-core';
 import type {
-  AgentMemoryStatus, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState, FilmCheck, FilmSelection,
+  AgentAccess, AgentMemoryStatus, AgentProvider, RecalledPreference, AgentRunError, AgentRunEventBody, AgentRunRollback, AgentRunState, FilmCheck, FilmSelection,
 } from '../../../shared/agent-runs.ts';
 import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { workspaces } from './auth.ts';
@@ -19,6 +19,10 @@ export const agentRuns = pgTable(
     userId: uuid('user_id').notNull(),
     projectId: uuid('project_id').notNull().references(() => projects.id, { onDelete: 'cascade' }),
     requestId: varchar('request_id', { length: 64 }).notNull(),
+    /** The person's own local agent that worked on it. */
+    agent: varchar('agent', { length: 16 }).$type<AgentProvider>().notNull().default('codex'),
+    /** `full`: the agent's own tools and every OpenMotion tool, chosen for this run (migration 0016). */
+    access: varchar('access', { length: 8 }).$type<AgentAccess>().notNull().default('safe'),
     prompt: text('prompt').notNull(),
     /** The person's correction to a finished film. Null for a run that made the film. */
     changeRequest: text('change_request'),
@@ -56,6 +60,7 @@ export const agentRuns = pgTable(
       'chk_agent_runs_state',
       sql`${t.state} IN ('queued', 'running', 'awaiting_approval', 'validating', 'unsaved', 'succeeded', 'failed', 'cancelled', 'interrupted')`,
     ),
+    check('chk_agent_runs_access', sql`${t.access} IN ('safe', 'full')`),
     check('chk_agent_runs_success', sql`${t.state} <> 'succeeded' OR ${t.resultVersionId} IS NOT NULL`),
   ],
 );

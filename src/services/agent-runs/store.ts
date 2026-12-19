@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, getTableColumns, gt, inArray, like, max, notLike, isNull, or, sql } from 'drizzle-orm';
 import {
   ACTIVE_AGENT_RUN_STATES, canTransitionAgentRun,
-  type AgentMemoryStatus, type FilmSelection, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type FilmCheck,
+  type AgentAccess, type AgentMemoryStatus, type AgentProvider, type FilmSelection, type RecalledPreference, type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type FilmCheck,
 } from '../../../shared/agent-runs.ts';
 import type { FilmRoute, RunGuide } from '../../../shared/film-route.ts';
 import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
@@ -20,6 +20,10 @@ export interface NewAgentRun {
   readonly userId: string;
   readonly projectId: string;
   readonly requestId: string;
+  /** Codex when not given, as for every run older than the choice. */
+  readonly agent?: AgentProvider;
+  /** Safe when not given. */
+  readonly access?: AgentAccess;
   readonly prompt: string;
   /** Null only for a change to a film that was made without a brief. */
   readonly briefRevision: number | null;

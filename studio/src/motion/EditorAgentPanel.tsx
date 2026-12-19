@@ -1,6 +1,6 @@
 import { Button } from 'open-design-ui/button';
 import { useEffect, useId, useRef, useState } from 'react';
-import { isActiveAgentRun, MAX_CHANGE_LENGTH, type AgentRunView } from '../../../shared/agent-runs';
+import { AGENT_NAMES, isActiveAgentRun, MAX_CHANGE_LENGTH, type AgentRunView } from '../../../shared/agent-runs';
 import type { HandoffView } from '../../../shared/memory';
 import { Dock } from '../components/dock/Dock';
 import type { DomEditSelection } from '../components/editor/domEditing';
@@ -11,7 +11,8 @@ import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { usePlayerStore } from '../player/store/playerStore';
 import { ClaudeCodeView, PROBLEMS, RunView, UnsavedFilms, type Handoff } from './AgentRunView';
-import { approvedRevision } from './agentRuns';
+import { AccessToggle, AgentContext, AgentPicker, useAgentT } from './agentNames';
+import { agentProblem, approvedRevision } from './agentRuns';
 import { useEditorAgent } from './EditorAgentProvider';
 import { useGoBack } from './FinishedFilm';
 import { MemoryPanel, RememberChange } from './MemoryPanel';
@@ -63,8 +64,8 @@ function ChangedFilm({ run, memory, runMemory, busy, onFail, onClose }: {
 }
 
 function Body() {
-  const { t } = useI18n();
   const { agent, elsewhere, blocked, fromSavedVersion } = useEditorAgent()!;
+  const { t } = useAgentT(agent.run?.agent ?? agent.agent);
   const { projectId } = useStudioShellContext();
   const { domEditSelection, domEditGroupSelections } = useDomEditSelectionContext();
   const { clearDomSelection } = useDomEditActionsContext();
@@ -91,6 +92,8 @@ function Body() {
   useEffect(() => { if (target || empty) setAbout(target); }, [key, empty]);
   const lost = !target && !empty && about !== null;
 
+  /** Toasts take whole source sentences, so the agent's name is put in before the sentence is looked up. */
+  const named = (message: string) => message.replaceAll('{agent}', AGENT_NAMES[agent.agent].agent);
   const fail = (message: string) => { toast.showToast(t(message), 'error'); };
   const submit = async (work: (versionId: string) => Promise<void>, fallback: string) => {
     setBusy(true);
@@ -100,7 +103,7 @@ function Body() {
       fail(code === 'EDIT_BLOCKED' ? 'Your last edit is not saved. Solve that first, then ask again.'
         : code === 'VERSION_CONFLICT' ? 'The film was just saved somewhere else. Look at it, then ask again.'
         : details?.problem === 'SELECTION_GONE' ? 'The selected element is no longer in the film. Select another one, or ask about the whole film.'
-        : code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : fallback);
+        : code === 'AGENT_RUN_ACTIVE' ? named('{agent} is already working. Wait for it or cancel it first.') : fallback);
     } finally { setBusy(false); }
   };
   const remembers = useSaved && Boolean(memory.view?.enabled && memory.view.available);
@@ -113,7 +116,7 @@ function Body() {
   const focus = (element: { current: HTMLElement | null }) => requestAnimationFrame(() => element.current?.focus());
   const ask = () => {
     const { currentTime } = usePlayerStore.getState();
-    void submit(async versionId => { await start(await request(versionId, currentTime)); focus(heading); }, 'Could not start Codex. Try again.');
+    void submit(async versionId => { await start(await request(versionId, currentTime)); focus(heading); }, named('Could not start {agent}. Try again.'));
   };
   const handOff = () => {
     const { currentTime } = usePlayerStore.getState();
@@ -127,9 +130,9 @@ function Body() {
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
 
   const unsavedFailed = (error: unknown) => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film in your project was changed since then, so nothing was replaced. You can discard this version.'
-    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : 'Your answer was not received. Try again.');
+    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? named('{agent} is already working. Wait for it or cancel it first.') : 'Your answer was not received. Try again.');
 
-  const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
+  const problem = statusFailed ? 'UNAVAILABLE' : agentProblem(status, agent.agent);
   const ready = !busy && !empty && !lost && !blocked && !several && !problem && status !== null;
   const other = elsewhere.run && elsewhere.progress && isActiveAgentRun(elsewhere.progress.state) ? elsewhere : null;
 
@@ -157,9 +160,11 @@ function Body() {
       <div className="om-field"><textarea ref={field} rows={4} maxLength={MAX_CHANGE_LENGTH} value={text} aria-label={t('What should change?')} aria-describedby={`${hint}-about ${hint}`}
         placeholder={t('For example: make the title larger and hold the logo longer')} onChange={event => setText(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) { event.preventDefault(); if (ready) ask(); } }} /></div>
+      <AgentPicker agent={agent.agent} onChange={agent.chooseAgent} disabled={busy} />
+      <AccessToggle access={agent.access} onChange={agent.chooseAccess} disabled={busy} />
       <div className="om-agent-status" id={hint}>
         <p className={problem || blocked ? undefined : 'om-muted'} role="status">{t(blocked ? 'Your last edit is not saved. Solve that first, then ask again.' : problem ? PROBLEMS[problem]
-          : status ? 'Codex is ready. It uses your own ChatGPT plan and asks before saving.' : 'Checking Codex…')}</p>
+          : status ? '{agent} is ready. It uses your own {plan} plan and asks before saving.' : 'Checking {agent}…')}</p>
         {problem && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => void refresh()}>{t('Check again')}</Button>}
       </div>
       <div className="om-settings-row">
@@ -169,21 +174,21 @@ function Body() {
       </div>
       <div className="om-agent-actions">
         <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={!ready}>{t('Change film')}</Button>
-        <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || empty || lost || several || blocked} onClick={handOff}>{t('Use Claude Code instead')}</Button>
+        {agent.agent !== 'claude' && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || empty || lost || several || blocked} onClick={handOff}>{t('Use Claude Code instead')}</Button>}
       </div>
     </form>;
   }
-  return <section className="om-agent-panel" aria-labelledby={`${hint}-title`} onKeyDown={event => event.stopPropagation()}>
+  return <AgentContext.Provider value={agent.run?.agent ?? agent.agent}><section className="om-agent-panel" aria-labelledby={`${hint}-title`} onKeyDown={event => event.stopPropagation()}>
     <div className="om-agent-panel-head">
       <h2 className="om-subtitle" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t('Change this film')}</h2>
       <Button ref={memoryButton} type="button" variant="ghost" className="om-button h-auto" aria-haspopup="dialog" onClick={() => { setShowMemory(true); void memory.refresh().catch(() => {}); }}>{t('What is remembered')}</Button>
     </div>
-    {other && <p className="om-agent-elsewhere">{t(other.progress!.approval ? 'Codex needs your answer about another film.' : 'Codex is working on another film.')}{' '}
+    {other && <p className="om-agent-elsewhere">{t(other.progress!.approval ? '{agent} needs your answer about another film.' : '{agent} is working on another film.', AGENT_NAMES[other.run!.agent])}{' '}
       <a href={projectHref(other.run!.projectId)}>{t('Open film')}</a></p>}
     {body}
     {showMemory ? <MemoryPanel memory={memory} run={runMemory} busy={busy} onClose={() => setShowMemory(false)} returnFocus={memoryButton.current}
       onForgotten={() => void reload().catch(() => {})}><StudioToastViewport {...toast} /></MemoryPanel> : <StudioToastViewport {...toast} />}
-  </section>;
+  </section></AgentContext.Provider>;
 }
 
 export function EditorAgentPanel() {

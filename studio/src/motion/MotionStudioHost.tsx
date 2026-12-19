@@ -94,7 +94,7 @@ export function MotionEditorFrame({ children }: { children: ReactNode }) {
     renderQueue.isRendering && (!cloudDiskless || hasActiveBrowserLocalRender(renderQueue.jobs));
   const blocked = renderBlocksWorkspace || historyOperation.busy || Boolean(writeBlockedReason);
   useStudioAutosave({ projectId, blocked, flush: () => waitForPendingDomEditSaves({ blur: false }) });
-  const saveState = t(historyOperation.busy ? 'Updating version…' : renderQueue.isRendering ? 'Rendering…' : writeBlockedReason ? 'Needs attention' : editLock ? 'Codex is working' : saving ? 'Saving…' : '');
+  const saveState = t(historyOperation.busy ? 'Updating version…' : renderQueue.isRendering ? 'Rendering…' : writeBlockedReason ? 'Needs attention' : editLock ? 'Agent is working…' : saving ? 'Saving…' : '');
   useEffect(() => {
     register?.({ waitForSaves: waitForPendingDomEditSaves, blocked, saveState, message: writeBlockedReason || '' });
     return () => register?.(null);

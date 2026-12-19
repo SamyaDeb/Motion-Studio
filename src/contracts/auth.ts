@@ -69,7 +69,7 @@ export interface AuthContext {
   readonly clientId?: string | null;
   readonly entry?: AuthEntry;
   /** Set only for `agent_run`: the single project this caller may touch. */
-  readonly agentRun?: { readonly runId: string; readonly projectId: string };
+  readonly agentRun?: { readonly runId: string; readonly projectId: string; readonly full?: boolean };
   readonly amrWorkspaceMemberId?: string | null;
   readonly amrWorkspaceRole?: AmrWorkspaceRole | null;
   readonly amrWorkspaceLifecycleState?: string | null;

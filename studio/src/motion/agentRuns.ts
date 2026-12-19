@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import {
-  isActiveAgentRun, isFinalAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus,
-  type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type AgentRunView,
-} from '../../../shared/agent-runs';
+  AGENT_PROVIDERS, isActiveAgentRun, isAgentProvider, isFinalAgentRun, type AgentActivity, type AgentApprovalRequest, type AgentBridgeStatus, type AgentMemoryStatus, type AgentProvider,
+  type AgentRunError, type AgentRunEvent, type AgentRunRollback, type AgentRunState, type AgentRunView, type AgentAccess } from '../../../shared/agent-runs';
 import type { FilmSelectionRef } from '../../../shared/agent-runs';
 import type { BriefView } from '../../../shared/creative-brief';
 import { agentRunChanged } from './agentQuestion';
@@ -15,6 +14,27 @@ const remember = (key: string, id: string | null) => {
   try { if (id) localStorage.setItem(key, id); else localStorage.removeItem(key); } catch { /* Only this page knows, then. */ }
 };
 const remembered = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+/** The agent the person picked last, on this computer. */
+const AGENT_CHOICE = 'om-agent-choice';
+/** Full access is remembered on this computer, like the agent, and is always shown before a run starts. */
+const ACCESS_CHOICE = 'om-agent-access';
+export type AgentDecision = 'allow' | 'deny' | 'allow_for_run';
+
+/** The picked agent, or else the first one that is ready, or else Codex. */
+export function chosenAgent(status: AgentBridgeStatus | null, picked: AgentProvider | null): AgentProvider {
+  if (picked) return picked;
+  return AGENT_PROVIDERS.find(agent => status?.agents?.[agent] && !status.agents[agent].problem) ?? 'codex';
+}
+
+/** Whether one agent can be used now, and if not, why. */
+export function agentProblem(status: AgentBridgeStatus | null, agent: AgentProvider): AgentBridgeStatus['problem'] {
+  // A ready agent reports null, so only an agent the server does not list at all falls back.
+  // Still checking is not a problem: the panels say so on their own.
+  if (!status) return null;
+  const readiness = status.agents?.[agent];
+  if (readiness) return readiness.problem;
+  return agent === 'codex' ? status?.problem ?? null : 'UNAVAILABLE';
+}
 const json = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
 /** Everything on screen comes from events the server recorded. Nothing is estimated or animated ahead of them. */
@@ -80,6 +100,9 @@ export type RunScope = { only: string } | { except: string } | null;
 const inScope = (scope: RunScope, run: AgentRunView) => !scope || ('only' in scope ? run.projectId === scope.only : run.projectId !== scope.except);
 
 export interface StartRunInput {
+  /** Filled in from the person's choice when left out. */
+  agent?: AgentProvider;
+  access?: AgentAccess;
   projectId: string; briefRevision: number | null; memory: boolean; change?: string;
   expectedVersionId?: string; selection?: FilmSelectionRef;
 }
@@ -90,6 +113,11 @@ export function useAgentRun(scope: RunScope = null, enabled = true) {
   const openKey = only ? `${OPEN_RUN}:${only}` : OPEN_RUN;
   const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
+  const [picked, setPicked] = useState<AgentProvider | null>(() => { const saved = remembered(AGENT_CHOICE); return isAgentProvider(saved) ? saved : null; });
+  const agent = chosenAgent(status, picked);
+  const chooseAgent = useCallback((next: AgentProvider) => { setPicked(next); remember(AGENT_CHOICE, next); }, []);
+  const [access, setAccess] = useState<AgentAccess>(() => remembered(ACCESS_CHOICE) === 'full' ? 'full' : 'safe');
+  const chooseAccess = useCallback((next: AgentAccess) => { setAccess(next); remember(ACCESS_CHOICE, next === 'full' ? next : null); }, []);
   const [anyRun, setRun] = useState<AgentRunView | null>(null);
   // Opening another project shows nothing of the one before, not even for a moment.
   const run = anyRun && inScope(scope, anyRun) ? anyRun : null;
@@ -178,19 +206,20 @@ export function useAgentRun(scope: RunScope = null, enabled = true) {
     return () => { clearTimeout(settle); stream.close(); };
   }, [follow, reload, runId]);
 
-  const start = useCallback(async (input: StartRunInput) => {
+  const start = useCallback(async (asked: StartRunInput) => {
+    const input = { agent, access, ...asked };
     // Repeating a request that may have been received must not start a second run.
     const key = JSON.stringify(input);
     if (pendingRequest.current?.key !== key) pendingRequest.current = { key, id: crypto.randomUUID() };
     const started = await motionApi<AgentRunView>(BASE, json({ requestId: pendingRequest.current.id, ...input }));
     pendingRequest.current = null;
     open(started);
-  }, [open]);
+  }, [access, agent, open]);
 
   const cancel = useCallback(async () => {
     if (runId) await motionApi(`${BASE}/${runId}/cancel`, json({}));
   }, [runId]);
-  const decide = useCallback(async (approvalId: string, decision: 'allow' | 'deny') => {
+  const decide = useCallback(async (approvalId: string, decision: AgentDecision) => {
     if (runId) await motionApi(`${BASE}/${runId}/approvals/${approvalId}`, json({ decision }));
   }, [runId]);
   /** Save or discard a film that Codex finished but that is not in the project. */
@@ -205,5 +234,5 @@ export function useAgentRun(scope: RunScope = null, enabled = true) {
     if (left?.state === 'unsaved') { later.current.add(left.id); setUnsaved(list => list.some(item => item.id === left.id) ? list : [left, ...list]); }
     setRun(null); if (!except) remember(openKey, null); dispatch({ type: 'close' }); }, [except, openKey]);
 
-  return { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved };
+  return { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved, agent, chooseAgent, access, chooseAccess };
 }

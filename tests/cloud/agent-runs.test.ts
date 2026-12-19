@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, it } from 'node:test';
 import { phase1Tools } from '../../shared/phase1-tools.ts';
-import { AGENT_RUN_STATES, canTransitionAgentRun, isFinalAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
+import { AGENT_RUN_STATES, AGENT_RUN_TOOLS, canTransitionAgentRun, isFinalAgentRun, type AgentRunEvent, type AgentRunView } from '../../shared/agent-runs.ts';
 import { emptyBrief } from '../../shared/creative-brief.ts';
 import { AgentRunService } from '../../src/services/agent-runs/service.ts';
 import { AgentRunGrants } from '../../src/auth/agent-run-grants.ts';
@@ -560,6 +563,39 @@ describe('Agent runs — browser API', () => {
     assert.equal(f.pgClient.rows('projects').length, 1);
   });
 
+  it('runs the agent the person chose, and reports each agent on its own', async t => {
+    const f = await agentFixture(t, 'save');
+    const status = (await f.api('GET', '/motion-api/agent-runs/status')).body as unknown as { problem: unknown; agents: Record<string, { problem: unknown }> };
+    assert.deepEqual(Object.keys(status.agents).sort(), ['claude', 'codex']);
+    assert.equal(status.agents.claude.problem, null);
+    const run = await f.start({ agent: 'claude' });
+    assert.equal(run.agent, 'claude');
+    assert.equal(f.store.rows.get(run.id)!.agent, 'claude');
+    const { approval } = await f.eventOf(run.id, 'approval_requested');
+    assert.equal(approval.summary, 'Add the title');
+    await f.decide(run.id, 'allow');
+    assert.equal((await f.settled(run.id)).state, 'succeeded');
+    assert.equal(f.claudeUse.runs, 1);
+    const codex = await f.start();
+    assert.equal(codex.agent, 'codex');
+    await f.eventOf(codex.id, 'approval_requested');
+    await f.api('POST', `/motion-api/agent-runs/${codex.id}/cancel`, {});
+    await f.settled(codex.id);
+    assert.equal(f.claudeUse.runs, 1);
+    // A repeated request may not switch agents.
+    const body = await f.startBody({ agent: 'claude' });
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', body)).status, 202);
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', { ...body, agent: 'codex' })).body.code, 'REQUEST_ID_CONFLICT');
+    assert.equal((await f.api('POST', '/motion-api/agent-runs', { ...await f.startBody(), agent: '/usr/bin/claude' })).status, 400);
+  });
+
+  it('refuses a run with an agent that is not ready', async t => {
+    const f = await agentFixture(t, 'save', { deps: { agentRunners: {} } });
+    const res = await f.api('POST', '/motion-api/agent-runs', await f.startBody({ agent: 'claude' }));
+    assert.equal(res.status, 503);
+    assert.equal(res.body.code, 'AGENT_UNAVAILABLE');
+  });
+
   it('accepts no executable, flag, path or unknown field', async t => {
     const f = await agentFixture(t, 'wait');
     const requestId = randomUUID();
@@ -655,10 +691,17 @@ describe('Agent runs — what Codex can reach', () => {
     assert.equal(thread.approvalsReviewer, 'user');
     assert.equal(thread.config.mcp_servers.railway.enabled, false);
     assert.equal(thread.config.mcp_servers.openmotion.enabled, false);
-    assert.deepEqual(thread.config.mcp_servers.motion_studio.tools!.openmotion_edit_project, { approval_mode: 'prompt' });
+    const modes = thread.config.mcp_servers.motion_studio.tools!;
+    for (const tool of ['openmotion_edit_project', 'openmotion_restore_version', 'openmotion_import_assets', 'openmotion_export_request', 'openmotion_export_cancel']) {
+      assert.deepEqual(modes[tool], { approval_mode: 'prompt' }, tool);
+    }
+    for (const tool of ['openmotion_get_project', 'openmotion_list_versions', 'openmotion_list_skills', 'openmotion_get_skill', 'openmotion_list_templates', 'openmotion_get_template']) {
+      assert.deepEqual(modes[tool], { approval_mode: 'approve' }, tool);
+    }
+    assert.equal(Object.keys(modes).length, AGENT_RUN_TOOLS.length);
   });
 
-  it('can use two tools on one project, and its token works nowhere else', async t => {
+  it('can use the OpenMotion tools for one project, and its token works nowhere else', async t => {
     const other = randomUUID();
     const f = await agentFixture(t, 'probe', { env: { HOME: `${process.env.HOME}#${other}` } });
     const run = await f.start();
@@ -666,14 +709,16 @@ describe('Agent runs — what Codex can reach', () => {
     const { calls, env, error } = await f.readRecord();
     assert.equal(error, undefined);
     const listed = calls.find(call => call.method === 'tools/list')!.body as unknown as { result: { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] } };
-    assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), ['openmotion_edit_project', 'openmotion_get_project']);
+    assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), [...AGENT_RUN_TOOLS].sort());
     const offered = Object.fromEntries(listed.result.tools.map(tool => [tool.name, Object.keys(tool.inputSchema.properties)]));
     // Everything offered is accepted: an option that is offered and then refused costs the user a second question.
     for (const [tool, keys] of Object.entries(offered)) {
-      assert.ok(keys.includes('projectId'));
+      assert.equal(keys.includes('projectId'), !/_(skills?|templates?)$/.test(tool), tool);
       scopeAgentRunCall({ runId: 'r', projectId: 'p' }, tool, Object.fromEntries(keys.map(key => [key, key === 'projectId' ? 'p' : undefined])));
     }
     assert.ok(!offered.openmotion_edit_project.includes('presentation'));
+    assert.ok(!offered.openmotion_import_assets.includes('files'));
+    assert.deepEqual((listed.result.tools.find(tool => tool.name === 'openmotion_import_assets')!.inputSchema.properties.action as { enum: string[] }).enum, ['import']);
     const results = calls.filter(call => call.method === 'tools/call').map(call => (call.body as unknown as { result: { isError?: boolean } }).result.isError === true);
     assert.deepEqual(results, [false, true, true, true, true, true]);
     for (const call of calls.filter(item => item.http)) assert.equal(call.status, 401, call.http);
@@ -681,6 +726,84 @@ describe('Agent runs — what Codex can reach', () => {
 
     const late = await fetch(`${f.origin}/mcp`, { method: 'POST', headers: { Authorization: `Bearer ${env.MOTION_STUDIO_RUN_TOKEN}`, 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(late.status, 401, 'the token ends with the run');
+  });
+
+  it('asks before each restore, import or export, and allows only the exact call the person saw', async t => {
+    const f = await agentFixture(t, 'actions');
+    const run = await f.start();
+    const asked = () => f.store.events.get(run.id)!.filter(event => event.type === 'approval_requested');
+    for (let answered = 0; answered < 2; answered++) {
+      const event = await f.waitFor('a question', () => asked()[answered]);
+      if (event.type !== 'approval_requested') throw new Error('not a question');
+      assert.equal(event.approval.kind, 'action');
+      assert.equal(event.approval.action, 'restore');
+      await f.api('POST', `/motion-api/agent-runs/${run.id}/approvals/${event.approval.id}`, { decision: 'allow' });
+    }
+    await f.settled(run.id);
+    const { calls, error } = await f.readRecord();
+    assert.equal(error, undefined);
+    const results = calls.filter(call => call.method === 'tools/call').map(call => {
+      const text = (call.body as unknown as { result: { isError?: boolean; content: { text: string }[] } }).result;
+      return [call.name, text.isError === true ? /not allowed/.test(text.content[0]!.text) ? 'refused' : 'error' : 'ok'];
+    });
+    assert.deepEqual(results.slice(0, 3), [
+      ['openmotion_get_project', 'ok'], ['openmotion_list_versions', 'ok'],
+      // Never asked.
+      ['openmotion_export_cancel', 'refused'],
+    ]);
+    // Allowed, then sent with other arguments.
+    assert.deepEqual(results[3], ['openmotion_restore_version', 'refused']);
+    // Allowed and sent as allowed.
+    assert.deepEqual(results[4], ['openmotion_restore_version', 'ok']);
+    // The same call again, unasked.
+    assert.deepEqual(results[5], ['openmotion_restore_version', 'refused']);
+    // An upload is never put to the person.
+    assert.deepEqual(calls.filter(call => call.method === 'approval').map(call => [call.name, call.reply]).at(-1), ['openmotion_import_assets', 'decline']);
+    assert.equal(asked().length, 2);
+  });
+
+  it('with full access, works in the film\'s folder, asks before each command or other tool, and remembers "for this run"', async t => {
+    const work = await mkdtemp(path.join(tmpdir(), 'motion-work-'));
+    t.after(() => rm(work, { recursive: true, force: true }));
+    const f = await agentFixture(t, 'full', { config: { AGENT_WORK_DIR: work } });
+    const run = await f.start({ access: 'full' });
+    assert.equal(run.access, 'full');
+    const asked = () => f.store.events.get(run.id)!.flatMap(event => event.type === 'approval_requested' ? [event.approval] : []);
+    const answers: [string, string][] = [];
+    for (const decision of ['allow', 'allow_for_run', 'deny'] as const) {
+      const question = await f.waitFor('a question', () => asked()[answers.length]);
+      answers.push([question.tool!, question.files[0] ?? '']);
+      assert.equal(question.kind, 'command');
+      const res = await f.api('POST', `/motion-api/agent-runs/${run.id}/approvals/${question.id}`, { decision });
+      assert.equal(res.status, 200, JSON.stringify(res.body));
+    }
+    await f.settled(run.id);
+    const record = await f.readRecord();
+    assert.equal(record.error, undefined);
+    assert.equal(record.cwd, path.join(await realpath(work), run.projectId));
+    assert.ok(record.argv.includes('permissions.motion_full.network.enabled=true'));
+    assert.ok(!record.argv.includes('features.shell_tool=false'));
+    assert.deepEqual(answers.map(([tool]) => tool), ['openmotion_create_project', 'command', 'command']);
+    assert.deepEqual(answers.slice(1).map(([, detail]) => detail), ['ffmpeg -version', 'rm -rf ~']);
+    // The second ffmpeg was allowed for the run, so it was not asked about.
+    assert.deepEqual(record.calls.filter(call => call.method === 'command').map(call => (call.reply as { decision: string }).decision), ['accept', 'accept', 'decline']);
+    const listed = record.calls.find(call => call.method === 'tools/list')!.body as unknown as { result: { tools: { name: string }[] } };
+    for (const name of ['openmotion_create_project', 'openmotion_media_use', 'openmotion_edit_project']) assert.ok(listed.result.tools.some(tool => tool.name === name), name);
+    const results = record.calls.filter(call => call.method === 'tools/call').map(call => {
+      const result = (call.body as unknown as { result: { isError?: boolean; content: { text: string }[] } }).result;
+      return [call.name, result.isError === true && /not allowed/.test(result.content[0]!.text) ? 'refused' : 'reached'];
+    });
+    assert.deepEqual(results.slice(1), [['openmotion_create_project', 'refused'], ['openmotion_create_project', 'reached'], ['openmotion_get_project', 'reached']]);
+  });
+
+  it('refuses "for this run" where a question cannot be allowed for the run', async t => {
+    const f = await agentFixture(t, 'actions');
+    const run = await f.start();
+    const { approval } = await f.eventOf(run.id, 'approval_requested');
+    const res = await f.api('POST', `/motion-api/agent-runs/${run.id}/approvals/${approval.id}`, { decision: 'allow_for_run' });
+    assert.equal(res.status, 400);
+    await f.api('POST', `/motion-api/agent-runs/${run.id}/cancel`, {});
+    await f.settled(run.id);
   });
 
   it('cannot save without a fresh answer from the user', async t => {
@@ -723,8 +846,15 @@ describe('Agent runs — what Codex can reach', () => {
     const grants = new AgentRunGrants();
     const owner = { workspaceId: 'w', userId: 'u', role: 'owner', scopes: [], authMode: 'dev', authMethod: 'dev_bypass' } as const;
     const token = grants.issue({ runId: 'r', projectId: 'p', owner, ttlMs: 1_000 });
-    assert.deepEqual(grants.verify(token)!.scopes, ['mcp:tools', 'projects:read', 'projects:write']);
+    assert.deepEqual(grants.verify(token)!.scopes, ['mcp:tools', 'projects:read', 'projects:write', 'assets:write', 'exports:write']);
     assert.throws(() => grants.enter('r', { save: true }), /not allowed/);
+    assert.throws(() => grants.enter('r', { save: false, action: 'a' }), /not allowed/);
+    grants.allowAction('r', 'a');
+    assert.throws(() => grants.enter('r', { save: false, action: 'b' }), /not allowed/);
+    assert.throws(() => grants.enter('r', { save: false, action: 'a' }), /not allowed/, 'a refused action uses up the answer');
+    grants.allowAction('r', 'a');
+    grants.enter('r', { save: false, action: 'a' })();
+    assert.throws(() => grants.enter('r', { save: false, action: 'a' }), /not allowed/, 'one answer, one call');
     grants.allowSave('r', 'v1');
     assert.throws(() => grants.enter('r', { save: true, onVersion: 'v2' }), { code: 'VERSION_CONFLICT' });
     assert.throws(() => grants.enter('r', { save: true, onVersion: 'v1' }), /not allowed/, 'a refused save uses up the permission');

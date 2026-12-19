@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { isActiveAgentRun } from '../../../shared/agent-runs';
+import { AGENT_NAMES, isActiveAgentRun } from '../../../shared/agent-runs';
 import { useDockLayoutStore } from '../components/dock/dockLayoutStore';
 import { useStudioShellContext } from '../contexts/StudioContext';
 import { useI18n } from '../i18n/I18n';
@@ -8,7 +8,7 @@ import { setEditLock, useEditLock } from '../utils/editLock';
 import { useAgentRun } from './agentRuns';
 import { motionApi } from './useWorkspace';
 
-const LOCKED = 'Codex is changing this film. You can still play it. Editing comes back when Codex is done.';
+const LOCKED = '{agent} is changing this film. You can still play it. Editing comes back when {agent} is done.';
 
 export class EditBlockedError extends Error { readonly code = 'EDIT_BLOCKED'; }
 
@@ -42,7 +42,9 @@ function Connected({ children }: { children: ReactNode }) {
   now.current = { blocked, projectId };
 
   const working = starting || Boolean(agent.progress && isActiveAgentRun(agent.progress.state));
-  useEffect(() => { setEditLock(projectId, working ? LOCKED : null); }, [projectId, working]);
+  // Shown in several places that know nothing of agents, so it goes there with the name already in it.
+  const locked = t(LOCKED, AGENT_NAMES[agent.run?.agent ?? agent.agent]);
+  useEffect(() => { setEditLock(projectId, working ? locked : null); }, [locked, projectId, working]);
   useEffect(() => () => setEditLock(projectId, null), [projectId]);
 
   const fromSavedVersion = useCallback(async (work: (versionId: string) => Promise<void>) => {
@@ -54,7 +56,7 @@ function Connected({ children }: { children: ReactNode }) {
     };
     await drain();
     setStarting(true);
-    setEditLock(projectId, LOCKED);
+    setEditLock(projectId, locked);
     try {
       // The lock takes hold with the next render. Then save anything that slipped in before it.
       await new Promise(resolve => setTimeout(resolve));
@@ -63,7 +65,7 @@ function Connected({ children }: { children: ReactNode }) {
       if (!currentVersionId) throw new EditBlockedError();
       await work(currentVersionId);
     } finally { setStarting(false); }
-  }, [projectId, waitForPendingDomEditSaves]);
+  }, [locked, projectId, waitForPendingDomEditSaves]);
 
   // A question is only useful where it can be seen. This shows the panel and leaves the keyboard focus alone.
   const question = agent.progress?.approval?.id;
@@ -71,7 +73,7 @@ function Connected({ children }: { children: ReactNode }) {
   const questionElsewhere = elsewhere.progress?.approval?.id;
   useEffect(() => {
     if (!questionElsewhere) return;
-    showToast(t('Codex needs your answer about another film. Open the AI panel.'), 'info');
+    showToast(t('{agent} needs your answer about another film. Open the AI panel.', AGENT_NAMES[elsewhere.run?.agent ?? 'codex']), 'info');
     // The message is only for a new question, not for a new language.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionElsewhere]);

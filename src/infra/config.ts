@@ -172,12 +172,16 @@ const rawConfigSchema = z.object({
 
   STUDIO_PROFILE: z.enum(['full', 'motion']).default('full'),
 
-  // Lets Studio start the signed-in user's own Codex on this machine. Local single-user use only.
+  // Lets Studio start the signed-in user's own Codex or Claude Code on this machine. Local single-user use only.
   /** Lets a person read a public website into a brief. Off unless this server may open websites. */
   WEBSITE_CAPTURE: booleanEnv.default(false),
   AGENT_BRIDGE: z.enum(['off', 'codex']).default('off'),
   // Absolute path to Codex when it is not on PATH or in a standard location.
   CODEX_BIN: optionalNonEmptyString.refine(value => !value || value.startsWith('/'), 'must be an absolute path'),
+  // Absolute path to Claude Code when it is not on PATH or in a standard location. Used with the bridge on.
+  CLAUDE_BIN: optionalNonEmptyString.refine(value => !value || value.startsWith('/'), 'must be an absolute path'),
+  /** Where full-access runs get a working folder per film. */
+  AGENT_WORK_DIR: optionalNonEmptyString.refine(value => !value || value.startsWith('/'), 'must be an absolute path'),
 
   // Auth & sessions
   TEXT_PATCH_WRITES: booleanEnv.default(false),

@@ -49,10 +49,43 @@ export type AgentActivity = 'starting' | 'thinking' | 'reading_guide' | 'reading
 /** `denied` is only ever the person's own answer. `disconnected`: Codex went away before there was one. */
 export type AgentApprovalOutcome = 'allowed' | 'denied' | 'timed_out' | 'disconnected' | 'cancelled';
 
+/**
+ * The OpenMotion tools a run can use, all on its own project only. Commands, files, the web, other projects and
+ * media generation are never among them.
+ */
+export const AGENT_RUN_SAVE_TOOL = 'openmotion_edit_project';
+/** Used without asking: they only read. */
+export const AGENT_RUN_READ_TOOLS = [
+  'openmotion_get_project', 'openmotion_list_versions',
+  'openmotion_list_skills', 'openmotion_get_skill', 'openmotion_list_templates', 'openmotion_get_template',
+] as const;
+/** Each call is put to the person first, like a save. */
+export const AGENT_RUN_ACTION_TOOLS = {
+  openmotion_restore_version: 'restore',
+  openmotion_import_assets: 'import',
+  openmotion_export_request: 'export',
+  openmotion_export_cancel: 'cancel_export',
+} as const;
+export type AgentRunActionTool = keyof typeof AGENT_RUN_ACTION_TOOLS;
+export type AgentRunAction = (typeof AGENT_RUN_ACTION_TOOLS)[AgentRunActionTool];
+export const AGENT_RUN_TOOLS: readonly string[] = [...AGENT_RUN_READ_TOOLS, AGENT_RUN_SAVE_TOOL, ...Object.keys(AGENT_RUN_ACTION_TOOLS)];
+export const isAgentRunActionTool = (name: unknown): name is AgentRunActionTool => typeof name === 'string' && Object.hasOwn(AGENT_RUN_ACTION_TOOLS, name);
+
 export interface AgentApprovalRequest {
   id: string;
-  /** Codex may only ask to save: commands, file patches and wider permissions are refused by the server. */
-  kind: 'save';
+  /**
+   * `save`: a film. `action`: one of the other changes in AGENT_RUN_ACTION_TOOLS, named by `action`, with `files` listing
+   * what the server read from its arguments. Commands, file patches and wider permissions are refused by the server.
+   */
+  kind: 'save' | 'action' | 'command';
+  action?: AgentRunAction;
+  /**
+   * For `command` (full access only): the agent's own tool, such as Bash, Write or WebFetch, or an OpenMotion tool
+   * name. `files` then holds the command, path or address exactly as it will be used.
+   */
+  tool?: string;
+  /** For `command`: what "Allow for this run" would allow from then on, such as `Bash: ffmpeg`. Absent when it cannot be allowed for the run. */
+  remember?: string;
   summary: string | null;
   files: string[];
   fileCount: number;
@@ -123,12 +156,35 @@ export interface FilmSelectionRef {
 export interface FilmSelection extends FilmSelectionRef { tag: string; text: string | null }
 export const MAX_SELECTED_TEXT = 300;
 
+/** The local agents a run can use. Each signs in with its own plan, on this computer only. */
+export const AGENT_PROVIDERS = ['codex', 'claude'] as const;
+export type AgentProvider = (typeof AGENT_PROVIDERS)[number];
+export const isAgentProvider = (value: unknown): value is AgentProvider => (AGENT_PROVIDERS as readonly unknown[]).includes(value);
+/** Product names, never translated. `plan` is whose subscription the agent uses. */
+export const AGENT_NAMES: Record<AgentProvider, { agent: string; plan: string }> = {
+  codex: { agent: 'Codex', plan: 'ChatGPT' },
+  claude: { agent: 'Claude Code', plan: 'Claude' },
+};
+
+/**
+ * `safe`: only OpenMotion's tools for this film. `full`, chosen per run on this computer: the agent's own commands,
+ * files, web and skills in a working folder for the film, and every OpenMotion tool. Anything that is not a read is
+ * put to the person first, in both.
+ */
+export const AGENT_ACCESS = ['safe', 'full'] as const;
+export type AgentAccess = (typeof AGENT_ACCESS)[number];
+export const isAgentAccess = (value: unknown): value is AgentAccess => (AGENT_ACCESS as readonly unknown[]).includes(value);
+
 /** What is sent to the agent for one turn. */
 export type AgentInputItem = { type: 'text'; text: string } | { type: 'image'; url: string };
 
 export interface AgentRunView {
   id: string;
   projectId: string;
+  /** The agent that worked on it. */
+  agent: AgentProvider;
+  /** `full`: the agent also had its own tools (commands, files, web, skills) and every OpenMotion tool, each change asked. */
+  access: AgentAccess;
   /** The approved brief it was built from. Null only for runs older than briefs. */
   briefRevision: number | null;
   prompt: string;
@@ -155,11 +211,20 @@ export interface AgentRunView {
   finishedAt: string | null;
 }
 
+export type AgentProblem = 'NOT_INSTALLED' | 'SIGN_IN_REQUIRED' | 'UNAVAILABLE';
+export interface AgentReadiness {
+  /** Null when this agent can be used now. */
+  problem: AgentProblem | null;
+  version: string | null;
+}
+
 export interface AgentBridgeStatus {
   enabled: boolean;
-  /** Null when the bridge is off or Codex can be used now. */
-  problem: 'NOT_INSTALLED' | 'SIGN_IN_REQUIRED' | 'UNAVAILABLE' | null;
+  /** Codex, as before there was a choice. */
+  problem: AgentProblem | null;
   version: string | null;
+  /** Each agent on its own. */
+  agents: Record<AgentProvider, AgentReadiness>;
   memoryAvailable: boolean;
   /** Whether this server may read a public website into a brief. */
   websiteCapture: boolean;

@@ -1,21 +1,24 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import {
-  isActiveAgentRun, isFinalAgentRun,
-  type AgentApprovalOutcome, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
+  AGENT_ACCESS, AGENT_NAMES, AGENT_PROVIDERS, isActiveAgentRun, isAgentAccess, isAgentProvider, isFinalAgentRun, type AgentAccess,
+  type AgentApprovalOutcome, type AgentProvider, type AgentReadiness, type AgentBridgeStatus, type AgentRunError, type AgentRunEvent, type AgentRunEventBody,
   MAX_CHANGE_LENGTH, type FilmSelection, type FilmSelectionRef, type AgentInputItem, type AgentRunRollback, type AgentRunState, type AgentRunView, type FilmCheck, type FilmFrame,
 } from '../../../shared/agent-runs.ts';
 import { claudeCodeBrief, emptyBrief, isPlainText, type ApprovedBrief, type CreativeBrief, type RunRequest } from '../../../shared/creative-brief.ts';
 import { filmRoute } from '../../../shared/film-route.ts';
 import type { FilmStyle } from '../../../shared/film-styles.ts';
 import { isUuid } from '../../../shared/project-validation.ts';
-import { agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
+import { agentRunActionDigest, agentRunRequestPrefix } from '../../mcp/agent-run-scope.ts';
 import type { AgentRunGrants } from '../../auth/agent-run-grants.ts';
 import type { AuthContext, AuthMode } from '../../contracts/auth.ts';
 import { CloudError, isCloudError } from '../../contracts/errors.ts';
 import type { Logger } from '../../infra/logger.ts';
 import type { HandoffView } from '../../../shared/memory.ts';
 import type { MemoryService } from '../memory-service.ts';
-import type { AgentRunner, AgentRunOutcome, SaveRequest } from './codex-runner.ts';
+import type { ActionRequest, AgentRunner, AgentRunOutcome, CommandRequest, SaveRequest } from './codex-runner.ts';
 import { loadStyle } from '../briefs/styles.ts';
 import { addedFaults } from './projects.ts';
 import { routeGuides, withOpened } from './guides.ts';
@@ -56,13 +59,18 @@ export interface AgentRunServiceDeps {
   readonly briefs: AgentRunBriefs;
   readonly store: AgentRunStore;
   readonly projects: AgentRunProjects;
+  /** Codex. */
   readonly runner: AgentRunner;
+  /** The other local agents a person may choose. One that is missing here is reported as unavailable. */
+  readonly runners?: Partial<Record<Exclude<AgentProvider, 'codex'>, AgentRunner>>;
   readonly frames: FilmFrames;
   readonly grants: AgentRunGrants;
   /** The save tool itself, with everything it checks for a run. Throws when it refuses. */
   readonly save: (auth: AuthContext, args: Record<string, unknown>) => Promise<void>;
   readonly memory: MemoryService;
   readonly mcpUrl: string;
+  /** Where a full-access run gets its working folder, one per film. Absolute. */
+  readonly workDir?: string;
   readonly authMode: AuthMode;
   readonly logger: Pick<Logger, 'info' | 'warn' | 'error'>;
   readonly timeoutMs?: number;
@@ -70,7 +78,7 @@ export interface AgentRunServiceDeps {
   readonly approvalTimeoutMs?: number;
 }
 
-interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): void }
+interface PendingApproval { id: string; settle(outcome: AgentApprovalOutcome): void; remember?: string }
 
 interface LiveRun {
   readonly row: AgentRunRow;
@@ -93,6 +101,8 @@ interface LiveRun {
   /** `recovered`: taken over from an earlier process. `late`: no agent any more, only the person's answer about an unsaved film. */
   readonly phase: 'agent' | 'recovered' | 'late';
   approval: PendingApproval | null;
+  /** What the person allowed "for this run" in full access, such as `Bash: ffmpeg`. Gone when the run ends. */
+  readonly trusted: Set<string>;
   readonly listeners: Set<(event: AgentRunEvent) => void>;
   done: Promise<void>;
 }
@@ -121,7 +131,7 @@ const stored = ({ timeSec, shows, key, flat }: RenderedFrame): FilmFrame => ({ t
 
 function view(row: AgentRunRow, film: KeptFilmInfo | null = null): AgentRunView {
   return {
-    id: row.id, projectId: row.projectId, briefRevision: row.briefRevision, prompt: row.prompt,
+    id: row.id, projectId: row.projectId, agent: row.agent, access: row.access, briefRevision: row.briefRevision, prompt: row.prompt,
     change: row.changeRequest, selection: row.selection, route: row.route, guides: row.guides, recalled: row.recalled, baseVersionId: row.baseVersionId, check: row.check, state: row.state, memory: row.memoryStatus,
     error: row.errorCode, rollback: row.rollback, resultVersionId: row.resultVersionId,
     unsaved: row.state !== 'unsaved' ? null : { kind: row.resultVersionId ? 'repair' : 'film', summary: film?.summary ?? null, files: film?.files ?? [], fileCount: film?.fileCount ?? 0 },
@@ -131,7 +141,7 @@ function view(row: AgentRunRow, film: KeptFilmInfo | null = null): AgentRunView 
 
 /** `briefRevision` is null only for a change to a film that was made without a brief. */
 export interface StartAgentRunInput {
-  requestId: string; projectId: string; briefRevision: number | null; memory: boolean; change: string | null;
+  requestId: string; agent: AgentProvider; access: AgentAccess; projectId: string; briefRevision: number | null; memory: boolean; change: string | null;
   /** The version the person was looking at. When given, nothing starts from any other one. */
   expectedVersionId: string | null;
   selection: FilmSelectionRef | null;
@@ -171,17 +181,20 @@ export function parseStartAgentRun(body: unknown): StartAgentRunInput {
 
 export function parseAgentRequest(body: unknown): Omit<StartAgentRunInput, 'requestId'> {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw invalid('Expected a JSON object.');
-  const { projectId, briefRevision, memory, change, expectedVersionId, selection, ...extra } = body as Record<string, unknown>;
+  const { agent, access, projectId, briefRevision, memory, change, expectedVersionId, selection, ...extra } = body as Record<string, unknown>;
   // Anything else, including a prompt, executable, flag or path, is refused instead of ignored.
   if (Object.keys(extra).length > 0) throw invalid(`Unknown field: ${Object.keys(extra)[0]}`);
   if (!isUuid(projectId)) throw invalid('projectId must be a UUID.');
+  // Only a name from the fixed list. Which program it means is decided by the server.
+  if (agent !== undefined && !isAgentProvider(agent)) throw invalid(`agent must be one of ${AGENT_PROVIDERS.join(', ')}.`);
+  if (access !== undefined && !isAgentAccess(access)) throw invalid(`access must be one of ${AGENT_ACCESS.join(', ')}.`);
   const wanted = parseChange(change);
   if (!(briefRevision === null && wanted !== null) && (!Number.isSafeInteger(briefRevision) || (briefRevision as number) < 1)) throw invalid('briefRevision must be an approved revision.');
   if (memory !== undefined && typeof memory !== 'boolean') throw invalid('memory must be true or false.');
   if (expectedVersionId !== undefined && expectedVersionId !== null && !isUuid(expectedVersionId)) throw invalid('expectedVersionId must be a UUID.');
   const selected = parseSelection(selection);
   if (selected && (wanted === null || !expectedVersionId)) throw invalid('selection needs a change and the version it was made in.');
-  return { projectId, briefRevision: briefRevision as number | null, memory: memory === true, change: wanted, expectedVersionId: expectedVersionId as string | null ?? null, selection: selected };
+  return { agent: isAgentProvider(agent) ? agent : 'codex', access: access === 'full' ? 'full' : 'safe', projectId, briefRevision: briefRevision as number | null, memory: memory === true, change: wanted, expectedVersionId: expectedVersionId as string | null ?? null, selection: selected };
 }
 
 /**
@@ -230,9 +243,23 @@ export class AgentRunService {
 
   async status(): Promise<Omit<AgentBridgeStatus, 'websiteCapture' | 'videoPages'>> {
     const memoryAvailable = this.deps.memory.available;
-    if (!this.accepting) return { enabled: true, problem: 'UNAVAILABLE', version: null, memoryAvailable };
-    const { problem, version } = await this.deps.runner.status();
-    return { enabled: true, problem, version, memoryAvailable };
+    if (!this.accepting) {
+      const off = { problem: 'UNAVAILABLE' as const, version: null };
+      return { enabled: true, ...off, agents: { codex: off, claude: off }, memoryAvailable };
+    }
+    const agents = Object.fromEntries(await Promise.all(AGENT_PROVIDERS.map(async agent => [agent, await this.readiness(agent)] as const))) as Record<AgentProvider, AgentReadiness>;
+    return { enabled: true, ...agents.codex, agents, memoryAvailable };
+  }
+
+  private runnerFor(agent: AgentProvider): AgentRunner | undefined {
+    return agent === 'codex' ? this.deps.runner : this.deps.runners?.[agent];
+  }
+
+  private async readiness(agent: AgentProvider): Promise<AgentReadiness> {
+    const runner = this.runnerFor(agent);
+    if (!runner) return { problem: 'UNAVAILABLE', version: null };
+    const { problem, version } = await runner.status().catch(() => ({ problem: 'UNAVAILABLE' as const, version: null }));
+    return { problem, version };
   }
 
   private owned(row: AgentRunRow | null, auth: AuthContext): AgentRunRow {
@@ -270,14 +297,15 @@ export class AgentRunService {
     const existing = await this.deps.store.findByRequest(auth.workspaceId, input.requestId);
     if (existing) {
       this.owned(existing, auth);
-      if (existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision || existing.changeRequest !== input.change
+      if (existing.agent !== input.agent || existing.access !== input.access || existing.projectId !== input.projectId || existing.briefRevision !== input.briefRevision || existing.changeRequest !== input.change
         || !sameSelection(existing.selection, input.selection)) {
         throw new CloudError('REQUEST_ID_CONFLICT', 'This requestId was used for a different run.', { status: 409, applied: false });
       }
       return view(existing);
     }
-    const { problem } = await this.status();
-    if (problem) throw new CloudError('AGENT_UNAVAILABLE', 'Codex is not ready.', { status: 503, applied: false, details: { problem } });
+    if (!this.accepting) throw new CloudError('AGENT_UNAVAILABLE', `${AGENT_NAMES[input.agent].agent} is not ready.`, { status: 503, applied: false, details: { problem: 'UNAVAILABLE', agent: input.agent } });
+    const { problem } = await this.readiness(input.agent);
+    if (problem) throw new CloudError('AGENT_UNAVAILABLE', `${AGENT_NAMES[input.agent].agent} is not ready.`, { status: 503, applied: false, details: { problem, agent: input.agent } });
     if (this.live.size >= MAX_ACTIVE_RUNS) throw this.busy();
     if ([...this.live.values()].some(run => run.row.projectId === input.projectId)) throw this.busy();
     const approved = await this.approvedFor(auth, input);
@@ -288,7 +316,7 @@ export class AgentRunService {
     // Read after the brief's files are in place, so undoing a run keeps them.
     const { base, selection } = await this.startingPoint(auth, input);
     const row = await this.deps.store.create({
-      workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId,
+      workspaceId: auth.workspaceId, userId: auth.userId, projectId: base.projectId, requestId: input.requestId, agent: input.agent, access: input.access,
       briefRevision: input.briefRevision, prompt: brief.prompt, changeRequest: input.change, selection, memoryEnabled: input.memory, route, guides, baseVersionId: base.versionId, baseRevision: base.revision,
     });
     if (!row) {
@@ -326,7 +354,7 @@ export class AgentRunService {
   }
 
   private busy(): CloudError {
-    return new CloudError('AGENT_RUN_ACTIVE', 'Codex is already working. Wait for it or cancel it first.', { status: 409, applied: false });
+    return new CloudError('AGENT_RUN_ACTIVE', 'An agent is already working. Wait for it or cancel it first.', { status: 409, applied: false });
   }
 
   /** The same request, brief, decisions and memory as a run, as text for the person to paste into another agent. */
@@ -353,12 +381,16 @@ export class AgentRunService {
     return view(row);
   }
 
-  async decide(auth: AuthContext, id: string, approvalId: string, allow: boolean): Promise<void> {
+  /** `forRun`: also allow what the question names as `remember` for the rest of this run. */
+  async decide(auth: AuthContext, id: string, approvalId: string, allow: boolean, forRun = false): Promise<void> {
     this.owned(isUuid(id) ? await this.deps.store.get(id) : null, auth);
-    const approval = this.live.get(id)?.approval;
+    const live = this.live.get(id);
+    const approval = live?.approval;
     if (!approval || approval.id !== approvalId) {
       throw new CloudError('NOT_FOUND', 'This request is no longer waiting for an answer.', { status: 409, applied: false });
     }
+    if (forRun && (!allow || !approval.remember)) throw invalid('This request cannot be allowed for the whole run.');
+    if (forRun) live!.trusted.add(approval.remember!);
     approval.settle(allow ? 'allowed' : 'denied');
   }
 
@@ -429,7 +461,7 @@ export class AgentRunService {
 
   private track(row: AgentRunRow, seq: number, { brief = emptyBrief(), style = null, phase = 'agent' }: { brief?: CreativeBrief; style?: FilmStyle | null; phase?: LiveRun['phase'] } = {}): LiveRun {
     const run: LiveRun = {
-      row, brief, style, known: { faults: [], fonts: [] }, firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, refusal: null, phase,
+      row, brief, style, known: { faults: [], fonts: [] }, firstFilm: null, repair: 'none', check: row.check, state: row.state, seq, writes: Promise.resolve(), stop: new AbortController(), stopReason: null, refusal: null, trusted: new Set(), phase,
       approval: null, listeners: new Set(), done: Promise.resolve(),
       auth: {
         workspaceId: row.workspaceId, userId: row.userId, role: 'owner', authMode: this.deps.authMode, authMethod: 'dev_bypass',
@@ -519,6 +551,90 @@ export class AgentRunService {
     return true;
   }
 
+  /**
+   * Puts one restore, import, export or export cancel to the person. A refusal only refuses that call: the film and
+   * the run go on. A restore is refused once anyone else saved, as a save would be.
+   */
+  private async askToAct(run: LiveRun, request: ActionRequest): Promise<boolean> {
+    if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    if (run.refusal === 'SAVE_TIMED_OUT') return false;
+    if (request.action === 'restore') {
+      const { others } = await this.deps.store.versions(run.row);
+      if (others && others.versionId !== run.row.baseVersionId) return false;
+    }
+    if (run.approval || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    const id = randomUUID();
+    let settle!: (outcome: AgentApprovalOutcome) => void;
+    const decided = new Promise<AgentApprovalOutcome>(resolve => { settle = resolve; });
+    run.approval = { id, settle };
+    const expiresAt = new Date(Date.now() + this.approvalTimeoutMs).toISOString();
+    const timer = setTimeout(() => settle('timed_out'), this.approvalTimeoutMs);
+    request.signal.addEventListener('abort', () => settle('disconnected'), { once: true });
+    const release = this.deps.grants.hold(run.row.id);
+    let outcome: AgentApprovalOutcome = 'disconnected';
+    try {
+      await this.move(run, 'awaiting_approval');
+      this.emit(run, { type: 'approval_requested', approval: {
+        id, kind: 'action', action: request.action, summary: null, files: request.details, fileCount: request.details.length, expiresAt,
+      } });
+      outcome = await decided;
+    } finally {
+      clearTimeout(timer);
+      release();
+      run.approval = null;
+    }
+    // The run's outcome speaks only of its film, so an unanswered action is not recorded as a refusal.
+    this.emit(run, { type: 'approval_resolved', approvalId: id, outcome });
+    if (run.stopReason || !await this.move(run, 'running') || outcome !== 'allowed') return false;
+    this.deps.grants.allowAction(run.row.id, agentRunActionDigest(request.tool, request.args));
+    return true;
+  }
+
+  /**
+   * Full access only: one of the agent's own tools (a command, a file write, a web request) or an OpenMotion tool
+   * outside the run's own set. Something the person allowed for this run is not asked again.
+   */
+  private async askToRun(run: LiveRun, request: CommandRequest): Promise<boolean> {
+    if (run.row.access !== 'full' || run.stopReason || request.signal.aborted || run.state !== 'running') return false;
+    const allow = () => {
+      if (request.mcp) this.deps.grants.allowAction(run.row.id, agentRunActionDigest(request.mcp.tool, request.mcp.args));
+      return true;
+    };
+    if (request.remember && run.trusted.has(request.remember)) return allow();
+    if (run.approval) return false;
+    const id = randomUUID();
+    let settle!: (outcome: AgentApprovalOutcome) => void;
+    const decided = new Promise<AgentApprovalOutcome>(resolve => { settle = resolve; });
+    run.approval = { id, settle, ...(request.remember && { remember: request.remember }) };
+    const expiresAt = new Date(Date.now() + this.approvalTimeoutMs).toISOString();
+    const timer = setTimeout(() => settle('timed_out'), this.approvalTimeoutMs);
+    request.signal.addEventListener('abort', () => settle('disconnected'), { once: true });
+    const release = this.deps.grants.hold(run.row.id);
+    let outcome: AgentApprovalOutcome = 'disconnected';
+    try {
+      await this.move(run, 'awaiting_approval');
+      this.emit(run, { type: 'approval_requested', approval: {
+        id, kind: 'command', tool: request.tool, summary: null, files: request.details, fileCount: request.details.length, expiresAt,
+        ...(request.remember && { remember: request.remember }),
+      } });
+      outcome = await decided;
+    } finally {
+      clearTimeout(timer);
+      release();
+      run.approval = null;
+    }
+    this.emit(run, { type: 'approval_resolved', approvalId: id, outcome });
+    if (run.stopReason || !await this.move(run, 'running') || outcome !== 'allowed') return false;
+    return allow();
+  }
+
+  /** A folder of its own for each film, kept between runs so that the agent's work files stay. Only the person can read it. */
+  private async workFolder(projectId: string): Promise<string> {
+    const folder = path.join(this.deps.workDir ?? path.join(tmpdir(), 'motion-studio-work'), projectId);
+    await mkdir(folder, { recursive: true, mode: 0o700 });
+    return folder;
+  }
+
   private async recall(run: LiveRun): Promise<string[]> {
     const { id, userId, memoryEnabled, changeRequest, prompt } = run.row;
     const found = memoryEnabled
@@ -543,14 +659,18 @@ export class AgentRunService {
       const input = await this.deps.briefs.agentInput(run.auth, row.projectId, row.briefRevision, { change: row.changeRequest, selection: row.selection, style: run.style, recalled });
       const runToken = this.deps.grants.issue({
         // The token outlives the turn limit only long enough to finish stopping.
-        runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000,
+        runId: row.id, projectId: row.projectId, owner: run.auth, ttlMs: this.timeoutMs + 60_000, full: row.access === 'full',
       });
-      outcome = run.stopReason ? { status: 'interrupted' } : await this.deps.runner.run({
-        runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId,
-        instructions: runInstructions(row.projectId, row.briefRevision === null ? null : run.brief, row.changeRequest !== null), input,
+      const workDir = row.access === 'full' ? await this.workFolder(row.projectId) : undefined;
+      const runner = this.runnerFor(row.agent);
+      outcome = run.stopReason ? { status: 'interrupted' } : !runner ? { status: 'failed', error: 'NOT_INSTALLED' } : await runner.run({
+        runToken, mcpUrl: this.deps.mcpUrl, projectId: row.projectId, access: row.access, workDir,
+        instructions: runInstructions(row.projectId, row.briefRevision === null ? null : run.brief, row.changeRequest !== null, row.access === 'full'), input,
         timeoutMs: this.timeoutMs, approvalTimeoutMs: this.approvalTimeoutMs + 5_000, signal: run.stop.signal,
         onProgress: event => this.emit(run, event),
         onSave: request => this.askToSave(run, request),
+        onAction: request => this.askToAct(run, request),
+        onCommand: request => this.askToRun(run, request),
         onReview: deadline => this.review(run, deadline),
       });
     } catch (error) {

@@ -1,12 +1,14 @@
 import { Button } from 'open-design-ui/button';
 import { useId, useRef, useState } from 'react';
+import { AGENT_NAMES } from '../../../shared/agent-runs';
 import { BRIEF_LIMITS, type BriefProblem } from '../../../shared/creative-brief';
 import type { HandoffView } from '../../../shared/memory';
 import { StudioToastViewport } from '../components/StudioToastViewport';
 import { useToast } from '../hooks/useToast';
 import { useI18n } from '../i18n/I18n';
 import { ClaudeCodeView, PROBLEMS, RunView, UnsavedFilms, type Handoff } from './AgentRunView';
-import { approvedRevision, useAgentRun } from './agentRuns';
+import { AccessToggle, AgentContext, AgentPicker, useAgentT } from './agentNames';
+import { agentProblem, approvedRevision, useAgentRun } from './agentRuns';
 import { isBlocked, needsFontRights, ReviewBrief, Sources, StartFrom } from './BriefComposer';
 import { FinishedFilm } from './FinishedFilm';
 import { MemoryPanel, RememberChange } from './MemoryPanel';
@@ -38,9 +40,9 @@ const PROBLEM_MESSAGES: Record<BriefProblem, string> = {
 };
 
 export function AgentCreatePanel() {
-  const { t } = useI18n();
   const toast = useToast();
-  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved } = useAgentRun();
+  const { status, statusFailed, refresh, reload, run, progress, connected, start, cancel, decide, close, unsaved, open, settleUnsaved, agent, chooseAgent, access, chooseAccess } = useAgentRun();
+  const { t } = useAgentT(run?.agent ?? agent);
   const brief = useBrief();
   const [review, setReview] = useState(false);
   const memory = useMemory(Boolean(status?.enabled));
@@ -57,7 +59,7 @@ export function AgentCreatePanel() {
   // Without the local connection there is nothing useful to show here.
   if (status && !status.enabled) return null;
 
-  const problem = statusFailed ? 'UNAVAILABLE' : status?.problem;
+  const problem = statusFailed ? 'UNAVAILABLE' : agentProblem(status, agent);
   /** Both are needed: memory is on, and this request may use it. */
   const remembers = useSaved && Boolean(memory.view?.enabled && memory.view.available);
   // Until the settings have loaded, ask for memory: the server knows whether it is on. Sending "off" would skip it without a word.
@@ -65,10 +67,12 @@ export function AgentCreatePanel() {
   const request = brief.brief.prompt.trim();
   const unfinished = isBlocked(brief);
   const blocked = unfinished || needsFontRights(brief);
+  /** Toasts take whole source sentences, so the agent's name is put in before the sentence is looked up. */
+  const named = (message: string) => message.replaceAll('{agent}', AGENT_NAMES[agent].agent);
   const fail = (message: string) => { toast.showToast(t(message), 'error'); };
   const explain = (error: unknown, fallback: string) => {
     const { code, details } = error as { code?: string; details?: { problem?: BriefProblem | 'STYLE_MISSING' } };
-    fail(code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.'
+    fail(code === 'AGENT_RUN_ACTIVE' ? named('{agent} is already working. Wait for it or cancel it first.')
       : code === 'BRIEF_NOT_READY' && details?.problem && details.problem !== 'STYLE_MISSING' ? PROBLEM_MESSAGES[details.problem]
         : code === 'TOO_MANY_DOCUMENTS' ? 'Use at most two text files.'
         : code === 'TOO_MANY_FONTS' ? 'Use at most four fonts.'
@@ -87,7 +91,7 @@ export function AgentCreatePanel() {
   };
   const answer = (work: Promise<unknown>) => work.then(() => {}, error => { fail('Your answer was not received. Try again.'); throw error; });
   const unsavedFailed = (error: unknown) => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film in your project was changed since then, so nothing was replaced. You can discard this version.'
-    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? 'Codex is already working. Wait for it or cancel it first.' : 'Your answer was not received. Try again.');
+    : (error as { code?: string }).code === 'AGENT_RUN_ACTIVE' ? named('{agent} is already working. Wait for it or cancel it first.') : 'Your answer was not received. Try again.');
   const show = (next: boolean) => { setReview(next); requestAnimationFrame(() => heading.current?.focus()); };
   const startOver = () => submit(async () => {
     // A request without a film would otherwise stay behind as an empty project, so ask what to do with it.
@@ -125,7 +129,7 @@ export function AgentCreatePanel() {
       finished={ended => <FinishedFilm key={ended.id} run={ended} busy={busy}
         onChange={change => submit(async () => {
           await start({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), memory: asksMemory, change });
-        }, 'Could not start Codex. Try again.')}
+        }, named('Could not start {agent}. Try again.'))}
         onHandoff={change => submit(async () => handOff({ projectId: run.projectId, briefRevision: await approvedRevision(run.projectId), change }), 'Could not prepare the request. Try again.')}
         onFail={error => fail((error as { code?: string }).code === 'VERSION_CONFLICT' ? 'The film was changed since then, so nothing was replaced. Open it and use its history.' : 'That did not work. Try again.')}
         onClose={leave}>{ended.state === 'succeeded' && offer(run.projectId, run.change)}</FinishedFilm>} />;
@@ -136,7 +140,7 @@ export function AgentCreatePanel() {
       else void submit(async () => {
         const { projectId, approved } = await brief.approve();
         await start({ projectId, briefRevision: approved.revision, memory: asksMemory });
-      }, 'Could not start Codex. Try again.');
+      }, named('Could not start {agent}. Try again.'));
     }}>
       {brief.other && <section className="om-card om-card-stack om-agent-approval" role="alert">
         <h4 className="om-subtitle">{t('This request was changed in another window.')}</h4>
@@ -151,9 +155,11 @@ export function AgentCreatePanel() {
       {review && <ReviewBrief brief={brief} onFail={inputFailed} />}
       {!review && <StartFrom brief={brief} />}
       <Sources brief={brief} websiteCapture={Boolean(status?.websiteCapture)} videoPages={Boolean(status?.videoPages)} onFail={inputFailed} />
+      <AgentPicker agent={agent} onChange={chooseAgent} disabled={busy} />
+      <AccessToggle access={access} onChange={chooseAccess} disabled={busy} />
       <div className="om-agent-status" id={hint}>
         <p className={problem ? undefined : 'om-muted'} role="status">{problem ? t(PROBLEMS[problem]) : status
-          ? t('Codex is ready. It uses your own ChatGPT plan and asks before saving.') : t('Checking Codex…')}</p>
+          ? t('{agent} is ready. It uses your own {plan} plan and asks before saving.') : t('Checking {agent}…')}</p>
         {problem && <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => void refresh()}>{t('Check again')}</Button>}
       </div>
       {review && <div className="om-settings-row">
@@ -168,10 +174,10 @@ export function AgentCreatePanel() {
         {review
           ? <>
               <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || blocked || !request || !status || Boolean(problem) || Boolean(brief.other)}>{t(brief.isApproved ? 'Create film' : 'Approve and create film')}</Button>
-              <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || blocked || !request || Boolean(brief.other)} onClick={() => void submit(async () => {
+              {agent !== 'claude' && <Button type="button" variant="ghost" className="om-button h-auto" disabled={busy || blocked || !request || Boolean(brief.other)} onClick={() => void submit(async () => {
                 const { projectId, approved } = await brief.approve();
                 await handOff({ projectId, briefRevision: approved.revision });
-              }, 'Could not approve the request. Try again.')}>{t(brief.isApproved ? 'Use Claude Code instead' : 'Approve for Claude Code')}</Button>
+              }, 'Could not approve the request. Try again.')}>{t(brief.isApproved ? 'Use Claude Code instead' : 'Approve for Claude Code')}</Button>}
               <Button type="button" variant="ghost" className="om-button h-auto" onClick={() => show(false)}>{t('Back')}</Button>
             </>
           : <Button type="submit" variant="ghost" className="om-button h-auto" data-primary disabled={busy || !request || Boolean(brief.other)}>{t('Review')}</Button>}
@@ -190,13 +196,13 @@ export function AgentCreatePanel() {
         onOpen={projectId => void submit(async () => { await brief.open(projectId); show(true); }, 'Could not open this request. Try again.')} />}
     </form>;
   }
-  return <section className="om-card om-card-stack om-agent-create" aria-labelledby={`${hint}-title`}>
+  return <AgentContext.Provider value={run?.agent ?? agent}><section className="om-card om-card-stack om-agent-create" aria-labelledby={`${hint}-title`}>
     <div className="om-settings-row">
-      <h2 className="om-title" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t(review && !run && !external ? 'Check your request' : 'Make a film with Codex')}</h2>
+      <h2 className="om-title" id={`${hint}-title`} ref={heading} tabIndex={-1}>{t(review && !run && !external ? 'Check your request' : 'Make a film with {agent}')}</h2>
       <Button ref={memoryButton} type="button" variant="ghost" className="om-button h-auto" aria-haspopup="dialog" onClick={() => { setShowMemory(true); void memory.refresh().catch(() => {}); }}>{t('What is remembered')}</Button>
     </div>
     {body}
     {showMemory ? <MemoryPanel memory={memory} run={runMemory} busy={busy} onClose={() => setShowMemory(false)} returnFocus={memoryButton.current}
       onForgotten={() => void reload().catch(() => {})}><StudioToastViewport {...toast} /></MemoryPanel> : <StudioToastViewport {...toast} />}
-  </section>;
+  </section></AgentContext.Provider>;
 }

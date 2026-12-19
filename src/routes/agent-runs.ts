@@ -8,7 +8,8 @@ import { browserOnly, readJson } from './browser-only.ts';
 import { parseAgentRequest, parseStartAgentRun, type AgentRunService } from '../services/agent-runs/service.ts';
 
 const HEARTBEAT_MS = 15_000;
-const OFF = { enabled: false, problem: null, version: null, memoryAvailable: false };
+const NONE = { problem: null, version: null };
+const OFF = { enabled: false, ...NONE, agents: { codex: NONE, claude: NONE }, memoryAvailable: false };
 
 /**
  * Browser-only routes. They are deliberately absent from MCP and refuse every token, so an agent
@@ -37,10 +38,10 @@ export function createAgentRunRoutes(service: AgentRunService | undefined, reads
 
   app.post('/:id/approvals/:approvalId', async c => {
     const body = await readJson(c) as { decision?: unknown } | null;
-    if (body?.decision !== 'allow' && body?.decision !== 'deny') {
-      throw new CloudError('INVALID_ARGUMENT', 'decision must be "allow" or "deny".', { status: 400, applied: false });
+    if (body?.decision !== 'allow' && body?.decision !== 'deny' && body?.decision !== 'allow_for_run') {
+      throw new CloudError('INVALID_ARGUMENT', 'decision must be "allow", "allow_for_run" or "deny".', { status: 400, applied: false });
     }
-    await required().decide(getAuthContext(c), c.req.param('id'), c.req.param('approvalId'), body.decision === 'allow');
+    await required().decide(getAuthContext(c), c.req.param('id'), c.req.param('approvalId'), body.decision !== 'deny', body.decision === 'allow_for_run');
     return c.json({ ok: true });
   });
 
