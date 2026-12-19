@@ -1,0 +1,31 @@
+{
+  "id": "crazy-crowd-brawl",
+  "title": "Crazy Crowd Brawl",
+  "description": "Recruit a growing gang across chaotic urban arenas, outnumber rival squads, smash into brawls with hilarious physics, and dominate the entire street map.",
+  "genre": "casual",
+  "genreId": "strategy",
+  "style": "3d",
+  "setting": "modern",
+  "multiplayer": false,
+  "maxPlayers": 1,
+  "status": "published",
+  "cover": "cover.webp",
+  "entry": "index.html",
+  "controls": "Drag on screen to steer your squad around the arena, absorb neutral fighters, and overwhelm smaller enemy groups.",
+  "plays": 0,
+  "likes": 0,
+  "dislikes": 0,
+  "createdAt": "2026-11-25T00:00:00.000Z",
+  "updatedAt": "2026-11-25T00:00:00.000Z",
+  "orientation": "portrait",
+  "tags": [
+    "TOP赚钱"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "疯狂打群架",
+      "description": "魔性爆笑 3D 街头打群架：四处招兵买马壮大你的小弟军团，见人就干以多打少横扫全场成为街头最强老大！",
+      "controls": "按住屏幕拖动控制队伍走位，收编散落队友壮大阵营，围攻并击败场上所有对手。"
+    }
+  }
+}

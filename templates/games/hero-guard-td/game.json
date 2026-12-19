@@ -1,0 +1,31 @@
+{
+  "id": "hero-guard-td",
+  "title": "Hero Guard Defense",
+  "description": "Command heroic castle defenders and stack roguelike skill cards to crush waves of raiding monsters storming your fortress gate.",
+  "genre": "strategy",
+  "genreId": "shooter",
+  "style": "3d",
+  "setting": "medieval",
+  "multiplayer": false,
+  "maxPlayers": 1,
+  "status": "published",
+  "cover": "cover.webp",
+  "entry": "index.html",
+  "controls": "Tap skill upgrades, build defensive fortifications, and guide your hero to defend the fortress against escalating enemy waves.",
+  "plays": 0,
+  "likes": 0,
+  "dislikes": 0,
+  "createdAt": "2026-11-25T00:00:00.000Z",
+  "updatedAt": "2026-11-25T00:00:00.000Z",
+  "orientation": "portrait",
+  "tags": [
+    "TOP赚钱"
+  ],
+  "i18n": {
+    "zh-CN": {
+      "title": "英雄守卫战",
+      "description": "高燃中世纪城门塔防守卫：指挥英勇骑士与箭塔军团正面迎敌，每波三选一狂叠肉鸽大招守住最后防线！",
+      "controls": "点击升级城防与英雄技能，三选一搭配超强肉鸽流派击溃所有进攻波次。"
+    }
+  }
+}
