@@ -1,0 +1,572 @@
+{
+ "note": "Sanitized M2 evidence. Tool names, IDs, revisions and statuses only; no prompts, model text, account details or tokens. Raw logs stay outside Git.",
+ "runs": [
+  {
+   "run": "T03",
+   "client": "codex exec",
+   "version": "0.176.0-alpha.10",
+   "authMode": "ChatGPT (codex login status; forced_login_method=chatgpt)",
+   "terminal": "turn.completed",
+   "usage": {
+    "input_tokens": 112717,
+    "cached_input_tokens": 97769,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 512,
+    "reasoning_output_tokens": 0
+   },
+   "mcpCalls": [
+    {
+     "tool": "openmotion_list_templates",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "returnedRevision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/start"
+    }
+   ]
+  },
+  {
+   "run": "T04",
+   "client": "codex exec",
+   "version": "0.176.0-alpha.10",
+   "authMode": "ChatGPT (codex login status; forced_login_method=chatgpt)",
+   "terminal": "turn.completed",
+   "usage": {
+    "input_tokens": 587313,
+    "cached_input_tokens": 537239,
+    "cache_write_input_tokens": 0,
+    "output_tokens": 3478,
+    "reasoning_output_tokens": 220
+   },
+   "mcpCalls": [
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/start"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/native"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/SKILL.md"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/SKILL.md"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/context"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/edit"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/production"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://workflow/production/typography"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/references/format.md"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/references/runtimes.md"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/references/film.md"
+    },
+    {
+     "tool": "read_mcp_resource",
+     "status": "completed",
+     "uri": "openmotion://engine/references/motion.md"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "returnedRevision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "expectedRevision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9",
+     "returnedRevision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9"
+    },
+    {
+     "tool": "openmotion_edit_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "requestId": "type-drop-4a324e01-v1-01",
+     "expectedRevision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9",
+     "expectedVersionId": "2303dc37-2494-403c-9e6d-bab663dd4b41",
+     "files": [
+      "index.html"
+     ],
+     "returnedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "returnedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "expectedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9",
+     "returnedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "expectedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9",
+     "returnedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "status": "completed",
+     "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+     "expectedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9",
+     "returnedRevision": "8159b92b88f75653a7ffba57f5e200b4f4c23c9d20ecacc7ee40200116ee34a9"
+    }
+   ]
+  },
+  {
+   "run": "T03",
+   "client": "claude -p",
+   "version": "2.1.348",
+   "authMode": "claude.ai Pro (claude auth status; run apiKeySource=none)",
+   "model": "claude-sonnet-4-6",
+   "modelsUsed": [
+    "claude-sonnet-4-6"
+   ],
+   "terminal": "success",
+   "permissionDenials": [],
+   "mcpCalls": [
+    {
+     "tool": "openmotion_list_templates",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/start",
+     "status": "completed"
+    }
+   ]
+  },
+  {
+   "run": "T05",
+   "client": "claude -p",
+   "version": "2.1.348",
+   "authMode": "claude.ai Pro (claude auth status; run apiKeySource=none)",
+   "model": "claude-opus-5-5",
+   "modelsUsed": [
+    "claude-opus-5-5"
+   ],
+   "terminal": "success",
+   "permissionDenials": [
+    "Grep"
+   ],
+   "mcpCalls": [
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/start",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/native",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://engine/SKILL.md",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://engine/references/format.md",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://engine/references/motion.md",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://engine/references/runtimes.md",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/typography",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "error"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/production",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://engine/references/film.md",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/portable",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/edit",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/production/verification",
+     "status": "completed"
+    },
+    {
+     "tool": "ListMcpResourcesTool",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/recreate/rendercode",
+     "status": "completed"
+    },
+    {
+     "tool": "ReadMcpResourceTool",
+     "uri": "openmotion://workflow/director/craft",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_edit_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "requestId": "words-find-rhythm-v1",
+     "expectedRevision": "5d8e7ab7597638b86d80980d22780524fd15b95675f11d2e1b6aaac22acf7935",
+     "expectedVersionId": "5ccb69dd-d597-4084-aac4-c4bcc6c9af5c",
+     "files": [
+      "index.html"
+     ],
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    },
+    {
+     "tool": "openmotion_get_project",
+     "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+     "status": "completed"
+    }
+   ]
+  }
+ ],
+ "projects": {
+  "codex": {
+   "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+   "revision": "2b82007ee22d4cb60a0c1ccf23b87172c2a4165ed9ecade459868043a123b9d9",
+   "versionId": "2303dc37-2494-403c-9e6d-bab663dd4b41",
+   "files": 4
+  },
+  "claude": {
+   "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+   "revision": "5d8e7ab7597638b86d80980d22780524fd15b95675f11d2e1b6aaac22acf7935",
+   "versionId": "5ccb69dd-d597-4084-aac4-c4bcc6c9af5c",
+   "files": 4
+  }
+ },
+ "exports": {
+  "codex": {
+   "jobId": "618e2c7d-e7dc-4437-ab74-d5670a437c8d",
+   "projectId": "4a324e01-b750-49a7-a9b6-f4884ccb10c8",
+   "revision": "f60e8da863c525157fe0af0e8459764d2aed90be03eaa186f2dae13aa6911c5e",
+   "versionId": "697208f3-0fe6-4795-b0ff-98d0cd111e3f",
+   "versionNumber": 6,
+   "renderMs": 9988,
+   "createdAt": "2026-12-16T07:30:46.971Z",
+   "startedAt": "2026-12-16T07:30:46.989Z",
+   "bytes": 333787,
+   "sha256": "6dbfd77747082ed4c645b841ea7e8db315cb4fe5e9173373e3c5ba3fec28f03c",
+   "path": "/private/tmp/openmotion-m0.FMDBXY/evidence/m2/M2-codex.mp4"
+  },
+  "claude": {
+   "jobId": "819f6370-8944-444a-b733-d4dc11872657",
+   "projectId": "2556a590-d3eb-46d9-bf4e-2364885ce48c",
+   "revision": "9364734f6a03b494f06ae773f83791f3eca37b312c63597ba9865b191ba42741",
+   "versionId": "13f5880d-cf32-44b5-965c-dbcdc39f1e29",
+   "versionNumber": 11,
+   "renderMs": 8033,
+   "createdAt": "2026-12-16T07:40:35.145Z",
+   "startedAt": "2026-12-16T07:40:35.149Z",
+   "bytes": 930343,
+   "sha256": "a6e533c8be18c06be048ef60162654b680087206dd769dde217ac06dd9d56075",
+   "path": "/private/tmp/openmotion-m0.FMDBXY/evidence/m2/M2-claude.mp4"
+  }
+ },
+ "codexAppServer": {
+  "handshake": [
+   {
+    "type": "probe",
+    "step": "initialized"
+   },
+   {
+    "type": "probe",
+    "step": "auth",
+    "mode": "chatgpt"
+   },
+   {
+    "type": "probe",
+    "step": "thread",
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": "readOnly",
+    "cwdMatches": true
+   },
+   {
+    "type": "probe",
+    "step": "closed"
+   }
+  ],
+  "approval": [
+   {
+    "type": "probe",
+    "step": "initialized"
+   },
+   {
+    "type": "probe",
+    "step": "auth",
+    "mode": "chatgpt"
+   },
+   {
+    "type": "probe",
+    "step": "thread",
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": "readOnly",
+    "cwdMatches": true
+   },
+   {
+    "type": "state",
+    "state": "running"
+   },
+   {
+    "type": "activity",
+    "phase": "started",
+    "item": "commandExecution",
+    "status": "inProgress"
+   },
+   {
+    "type": "approval",
+    "phase": "requested",
+    "kind": "command"
+   },
+   {
+    "type": "approval",
+    "phase": "decided",
+    "kind": "command",
+    "decision": "accept"
+   },
+   {
+    "type": "approval",
+    "phase": "resolved"
+   },
+   {
+    "type": "activity",
+    "phase": "completed",
+    "item": "commandExecution",
+    "status": "completed"
+   },
+   {
+    "type": "state",
+    "state": "completed"
+   },
+   {
+    "type": "probe",
+    "step": "terminal",
+    "status": "completed",
+    "interruptRequested": false,
+    "error": null
+   },
+   {
+    "type": "probe",
+    "step": "closed"
+   }
+  ],
+  "denial": [
+   {
+    "type": "probe",
+    "step": "initialized"
+   },
+   {
+    "type": "probe",
+    "step": "auth",
+    "mode": "chatgpt"
+   },
+   {
+    "type": "probe",
+    "step": "thread",
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": "readOnly",
+    "cwdMatches": true
+   },
+   {
+    "type": "state",
+    "state": "running"
+   },
+   {
+    "type": "activity",
+    "phase": "started",
+    "item": "commandExecution",
+    "status": "inProgress"
+   },
+   {
+    "type": "approval",
+    "phase": "requested",
+    "kind": "command"
+   },
+   {
+    "type": "approval",
+    "phase": "decided",
+    "kind": "command",
+    "decision": "decline"
+   },
+   {
+    "type": "approval",
+    "phase": "resolved"
+   },
+   {
+    "type": "activity",
+    "phase": "completed",
+    "item": "commandExecution",
+    "status": "declined"
+   },
+   {
+    "type": "state",
+    "state": "completed"
+   },
+   {
+    "type": "probe",
+    "step": "terminal",
+    "status": "completed",
+    "interruptRequested": false,
+    "error": null
+   },
+   {
+    "type": "probe",
+    "step": "closed"
+   }
+  ],
+  "interrupt": [
+   {
+    "type": "probe",
+    "step": "initialized"
+   },
+   {
+    "type": "probe",
+    "step": "auth",
+    "mode": "chatgpt"
+   },
+   {
+    "type": "probe",
+    "step": "thread",
+    "approvalPolicy": "untrusted",
+    "approvalsReviewer": "user",
+    "sandbox": "readOnly",
+    "cwdMatches": true
+   },
+   {
+    "type": "state",
+    "state": "running"
+   },
+   {
+    "type": "activity",
+    "phase": "started",
+    "item": "mcpToolCall",
+    "tool": "openmotion_get_project",
+    "status": "inProgress"
+   },
+   {
+    "type": "activity",
+    "phase": "completed",
+    "item": "mcpToolCall",
+    "tool": "openmotion_get_project",
+    "status": "completed"
+   },
+   {
+    "type": "state",
+    "state": "interrupted"
+   },
+   {
+    "type": "probe",
+    "step": "terminal",
+    "status": "interrupted",
+    "interruptRequested": true,
+    "error": null
+   },
+   {
+    "type": "probe",
+    "step": "closed"
+   }
+  ]
+ }
+}
