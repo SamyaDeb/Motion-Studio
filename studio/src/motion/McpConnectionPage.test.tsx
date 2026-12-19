@@ -1,0 +1,870 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import englishReadme from '../../../README.md?raw';
+import chineseReadme from '../../../README.zh-CN.md?raw';
+import { I18nProvider, languages, translate, type Locale } from '../i18n/I18n';
+import { McpConnectionPage } from './McpConnectionPage';
+import { setCloudFeatureOverridesForTest } from '../utils/cloudFeatures';
+import { setCachedCloudDisklessMode } from '../utils/cloudRuntime';
+import { formatMcpAgentPrompt, localizedMcpExample, mcpHeroBeats, mcpShowcaseModules } from './mcpShowcaseData';
+import { mcpGalleryCards } from './mcpGallery';
+import { buildCloudIntegrationInfo, containerIntegration, manualConnection, setupPrompt, type IntegrationInfo } from '../../../shared/integration';
+
+// Reporting is covered separately. Its lazy initialization/retries must not
+// add transport requests to this page's discovery and read-only assertions.
+vi.mock('./tracking', () => ({ trackMotion: vi.fn(async () => 'disabled') }));
+vi.mock('./useWorkspace', () => ({ motionApi: async (path: string, options: RequestInit) => {
+  const response = await fetch('/motion-api' + path, options);
+  if (!response.ok) throw new Error('Unavailable');
+  return response.json();
+} }));
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+const info = { name: 'OpenMotion', version: '1.2.3', previewUrl: 'http://127.0.0.1:4567', dataDirectory: '/fixture/data', templateSource: 'repository',
+  transport: { type: 'stdio', command: 'node', args: ['/fixture/mcp.ts'], cwd: '/fixture', env: { MOTION_DATA_DIR: '/fixture/data' } }, tools: [{ name: 'openmotion_media_use', description: 'Media Use' }] };
+let root: Root | undefined;
+afterEach(() => { act(() => root?.unmount()); root = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('button')].find(node => (node.getAttribute('aria-label') || node.textContent?.trim()) === name)!;
+const tab = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(node => node.textContent === name)!;
+async function mount(locale: Locale = 'en', projectId?: string) {
+  const host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  const openLibrary = vi.fn(), openProviders = vi.fn();
+  await act(async () => root!.render(<I18nProvider initialLocale={locale}><McpConnectionPage projectId={projectId} openLibrary={openLibrary} openProviders={openProviders} /></I18nProvider>));
+  return { openLibrary, openProviders };
+}
+
+it.each(languages.filter(({ locale }) => locale !== 'en'))('localizes MCP copy in $label without changing setup targets', ({ locale }) => {
+  const t = (message: string) => translate(locale, message);
+  expect(t('Manual setup')).not.toBe('Manual setup');
+  for (const module of mcpShowcaseModules) expect(t(module.title)).not.toBe(module.title);
+  for (const label of ['Juicy Splash Poster', 'Ink Ribbon', 'Faceless explainer']) expect(t(label)).not.toBe(label);
+  const examples = [
+    ...mcpHeroBeats,
+    ...mcpShowcaseModules.flatMap(module => module.slides),
+    ...mcpGalleryCards,
+  ];
+  for (const { content } of examples) {
+    const localized = localizedMcpExample(content, t);
+    expect(localized.title, content.title).not.toBe(content.title);
+    expect(localized.prompt, content.title).not.toBe(content.prompt);
+  }
+
+  const copyLanguage = locale === 'zh-CN' ? 'zh-CN' : 'en';
+  for (const discovery of [info, containerIntegration(info as IntegrationInfo, 'openmotion')]) {
+    const prompt = setupPrompt(discovery as IntegrationInfo, 'codex', copyLanguage, (message, values) => translate(locale, message, values));
+    expect(prompt).not.toBe(setupPrompt(discovery as IntegrationInfo, 'codex', 'en'));
+    expect(prompt).toContain('Codex');
+    expect(prompt).toContain('https://github.com/nexu-io/openmotion#quick-start');
+    expect(prompt).toContain('openmotion_get_project');
+  }
+});
+
+it.each(['en', 'zh-CN'] as const)('copies a workspace-bound review read plan and exposes raw-data/action guidance in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount(locale, 'review-project');
+  const card = document.querySelector('[data-mcp-scenario="review-comments"]')!;
+  const details = card.querySelector('details')!;
+  await act(async () => details.querySelector('summary')!.click());
+  expect(details.open).toBe(true);
+  expect(details.textContent).toContain('HTML/CSS/JS');
+  expect(details.textContent).toContain(locale === 'en' ? 'not screenshots' : '不是画面截图');
+  const trigger = card.querySelector('button')!;
+  await act(async () => trigger.click());
+  const instruction = copy.mock.calls[0][0];
+  for (const value of ['Project ID: review-project', info.dataDirectory, info.previewUrl, 'file.nextOffset', 'expectedCommentRevision=latestComment.revision', 'operation="delete"']) expect(instruction).toContain(value);
+  const requests = JSON.parse(instruction.split('Read requests (JSON):\n')[1].split('\n\n')[0]);
+  expect(requests[2]).toEqual({ name: 'openmotion_manage_project', arguments: { action: 'comments', operation: 'list', projectId: 'review-project' } });
+  expect(instruction).toContain('ask which IDs');
+  copy.mockRejectedValue(new Error('Clipboard unavailable'));
+  await act(async () => trigger.click());
+  expect(card.querySelector('textarea')?.value).toBe(instruction);
+});
+
+it('does not copy a review handoff without workspace discovery and recovers from discovery failure', async () => {
+  let failed = true;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('template-catalog') ? Response.json({ items: [] }) : failed ? new Response('', { status: 503 }) : Response.json(info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount();
+  const card = document.querySelector('[data-mcp-scenario="review-comments"]')!;
+  const trigger = card.querySelector<HTMLButtonElement>('.om-text-link')!;
+  expect(trigger.disabled).toBe(true);
+  expect(copy).not.toHaveBeenCalled();
+  failed = false;
+  await act(async () => card.querySelector<HTMLButtonElement>('button')!.click());
+  expect(trigger.disabled).toBe(false);
+  await act(async () => trigger.click());
+  expect(copy.mock.calls[0][0]).toContain('Identify the project with me');
+});
+
+it('loads Docker discovery through the real hook and enables container setup, copying and downloads', async () => {
+  const docker = containerIntegration(info as IntegrationInfo, 'openmotion');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : docker)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount();
+  await act(async () => button('Copy setup instructions for Codex').click());
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('existing OpenMotion Docker deployment'));
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('deploy/README.md'));
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('welcome and video cards'));
+  for (const [client, host] of [['Codex', 'codex'], ['Claude Code', 'claude'], ['DeepSeek Harness', 'deepseek'], ['Other MCP clients', 'mcp']] as const) {
+    await act(async () => tab(client).click());
+    expect(document.body.textContent).not.toContain('Could not load settings');
+    expect(button('Manual setup').getAttribute('aria-expanded')).toBe('false');
+    await act(async () => button('Manual setup').click());
+    expect([...document.querySelectorAll('a')].find(link => link.textContent?.trim() === 'Connection guide')?.href).toContain('deploy/README.md');
+    const code = document.querySelector('.om-mcp-manual-code')!;
+    expect(code.textContent).not.toContain('docker');
+    const full = manualConnection(docker, host, 'en');
+    expect(button('Copy configuration').disabled).toBe(false);
+    await act(async () => button('Copy configuration').click());
+    expect(copy).toHaveBeenLastCalledWith(full);
+    expect(code.textContent).not.toBe(full);
+    await act(async () => button('View full configuration').click());
+    expect(code.textContent).toBe(full);
+    expect(document.querySelector('a[download]')?.getAttribute('href')).toBe('/connect/config?host=' + host);
+  }
+});
+
+it.each(['en', 'zh-CN'] as const)('explains optional in-client MCP Apps and Studio playback in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  await mount(locale);
+  const faq = [...document.querySelectorAll<HTMLDetailsElement>('.om-mcp-faq details')]
+    .find(item => item.querySelector('summary')?.textContent?.includes(locale === 'en' ? 'Can I see templates' : '看模板'))!;
+  expect(faq).toBeDefined();
+  await act(async () => faq.querySelector('summary')!.click());
+  expect(faq.open).toBe(true);
+  expect(faq.textContent).toContain('MCP Apps');
+  expect(faq.textContent).toContain('Studio');
+});
+
+it.each(['zh-CN', 'en', 'ja'] as const)('links the FAQ and footer to the README community for %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  await mount(locale);
+  const readme = locale === 'zh-CN' ? chineseReadme : englishReadme;
+  const channel = locale === 'zh-CN' ? '飞书群' : 'Discord';
+  for (const selector of ['.om-mcp-contact', '.om-mcp-footer-intro']) {
+    const link = Array.from(document.querySelectorAll<HTMLAnchorElement>(`${selector} a`)).find(item => item.textContent?.includes(channel));
+    expect(link).toBeDefined();
+    expect(readme).toContain(`[${channel}](${link!.href})`);
+    expect(link!.target).toBe('_blank');
+  }
+});
+
+it('switches client-specific setup, copies example prompts and performs no mutations', async () => {
+  await (await import('./reporting')).loadReportingTransport();
+  const fetcher = vi.fn(async () => Response.json(info));
+  vi.stubGlobal('fetch', fetcher);
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  const { openLibrary } = await mount();
+  expect(document.querySelector('h1')?.textContent).toContain('Codex');
+  expect([...document.querySelectorAll('.om-mcp-client-dock [role=tab]')].map(button => button.textContent)).toEqual([
+    'Codex', 'Claude Code', 'Claude Desktop', 'Cursor', 'DeepSeek Harness', 'Other MCP clients',
+  ]);
+  const otherClients = tab('Other MCP clients');
+  await act(async () => otherClients.click());
+  const dockPlug = otherClients.querySelector('svg path');
+  expect(dockPlug).not.toBeNull();
+  expect(document.querySelector('#mcp-title .om-mcp-generic-icon svg path')?.getAttribute('d')).toBe(dockPlug?.getAttribute('d'));
+  await act(async () => tab('Codex').click());
+  await act(async () => button('Manual setup').click());
+  expect(button('Manual setup').getAttribute('aria-expanded')).toBe('true');
+  await act(async () => tab('Claude Code').click());
+  expect(button('Manual setup').getAttribute('aria-expanded')).toBe('false');
+  expect(document.querySelector('h1')?.textContent).toContain('Claude');
+  expect(button('Copy setup instructions for Claude Code')).toBeDefined();
+  await act(async () => tab('Claude Desktop').click());
+  expect(tab('Claude Desktop').getAttribute('aria-selected')).toBe('true');
+  expect(tab('Claude Desktop').querySelector('img')?.getAttribute('src')).toContain('/providers/claude-color.svg');
+  expect(tab('Claude Code').querySelector('img')?.getAttribute('src')).toContain('/providers/claudecode-color.svg');
+  expect(document.querySelector('h1')?.textContent).toContain('Claude Desktop');
+  await act(async () => tab('Claude Code').click());
+  await act(async () => button('Manual setup').click());
+  expect(document.querySelector('pre')?.textContent).toContain('claude mcp add');
+  expect(document.querySelector('a[download]')?.getAttribute('href')).toBe('/connect/config?host=claude');
+  await act(async () => tab('Claude Desktop').click());
+  expect(button('Configure Claude Desktop').getAttribute('aria-expanded')).toBe('false');
+  await act(async () => button('Configure Claude Desktop').click());
+  expect(button('Configure Claude Desktop').getAttribute('aria-expanded')).toBe('true');
+  expect(document.querySelector('.om-mcp-manual-title')?.textContent).toBe('Merge the JSON into MCP settings, keep the other servers, then reload.');
+  expect(document.querySelector('pre')?.textContent).toContain('"mcpServers"');
+  expect(document.querySelector('pre')?.textContent).not.toContain('/fixture/data');
+  await act(async () => tab('DeepSeek Harness').click());
+  expect(document.querySelectorAll('.om-mcp-hero-cta-row > *')).toHaveLength(2);
+  await act(async () => button('Manual setup').click());
+  expect(document.querySelector('.om-mcp-manual-note a')?.getAttribute('href')).toContain('/integrations/dsh');
+  await act(async () => tab('Claude Code').click());
+  const galleryCopy = document.querySelector<HTMLButtonElement>('.om-mcp-demo-actions button')!;
+  expect(galleryCopy.textContent).toBe('Copy prompt');
+  await act(async () => galleryCopy.click());
+  const example = copy.mock.calls[0][0];
+  expect(example).toMatch(/^@OpenDesign Adapt template "Glean Agents Launch"/);
+  expect(example).toContain('[OpenMotion template: motion-f6f244d1-c549-4081-8a5d-f0e1e3660044]');
+  expect(example).not.toContain('openmotion#quick-start');
+  for (const actions of document.querySelectorAll('.om-mcp-demo-actions')) {
+    expect(actions.querySelectorAll('button')).toHaveLength(1);
+  }
+  await act(async () => button('Copy setup instructions for Claude Code').click());
+  expect(copy.mock.calls[1][0]).toContain('Claude Code');
+  expect(copy.mock.calls[1][0]).toContain('https://github.com/nexu-io/openmotion#quick-start');
+  expect(copy.mock.calls[1][0]).not.toContain('127.0.0.1');
+  expect(copy.mock.calls[1][0]).not.toContain(example);
+  const feedback = [...document.querySelectorAll('.motion-feedback-layer [role=status]')].map(status => status.textContent);
+  expect(feedback).toContain('Copied. Paste into Claude Code to finish setup.');
+  expect(document.querySelector('.om-mcp-content [role=status]')).toBeNull();
+  await act(async () => button('All templates').click()); expect(openLibrary).toHaveBeenCalledOnce();
+  expect([...document.querySelectorAll('.om-mcp-entitlement-strip button')].map(node => node.textContent)).toEqual(['Sign in']);
+  expect(tab('ChatGPT')).toBeUndefined();
+  expect(document.querySelectorAll('#showcase .om-mcp-carousel-module')).toHaveLength(3);
+  expect(document.querySelectorAll('#mcp-faq .om-mcp-faq-acc')).toHaveLength(6);
+  expect(document.querySelector('#dev-drawer')?.getAttribute('data-open')).toBeNull();
+  expect(fetcher).toHaveBeenCalledOnce();
+  for (const [, init] of fetcher.mock.calls as unknown as [string, RequestInit][]) expect(init?.method ?? 'GET').toBe('GET');
+});
+
+it('explains unavailable remote connections for existing ChatGPT links', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  const previousUrl = location.href;
+  history.replaceState(null, '', '?page=mcp&host=chatgpt');
+  try { await mount(); } finally { history.replaceState(null, '', previousUrl); }
+  expect(document.body.textContent).toContain('Remote connection unavailable');
+  expect(document.querySelector<HTMLButtonElement>('.om-mcp-demo-actions button')?.disabled).toBe(false);
+  expect(document.querySelector('a[download]')).toBeNull();
+
+});
+
+it('preserves cloud connection, manual download and project-file guidance on the redesigned page', async () => {
+  const cloud = buildCloudIntegrationInfo({ publicOrigin: 'https://motion.example.com', version: '1', workspaceId: 'w', authMode: 'oidc', tools: info.tools });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloud)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  setCachedCloudDisklessMode(true);
+  try {
+    const { openProviders } = await mount('en', 'project');
+    expect(document.querySelector('[data-mcp-endpoint]')?.textContent).toContain('https://motion.example.com/mcp');
+    expect(document.querySelectorAll('[data-mcp-gallery-card]')).toHaveLength(10);
+    expect(document.querySelector('[data-mcp-scenario="review-comments"]')).toBeNull();
+    expect(document.querySelector('[data-mcp-scenario="scenario-workflows"]')).toBeNull();
+    expect(tab('ChatGPT')).toBeUndefined();
+    await act(async () => button('Manual setup').click());
+    expect(document.querySelector('a[href$="/install.md"]')).toBeNull();
+    await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
+    const card = document.querySelector('[data-mcp-scenario="project-file"]')!;
+    await act(async () => card.querySelector('button')!.click());
+    expect(copy.mock.calls[0][0]).toContain('openmotion_get_project({"projectId":"project","file":{"path":"index.html","mode":"sync"');
+    await act(async () => tab('Costs & local permissions').click());
+    await act(async () => button('Model gateway').click());
+    expect(openProviders).toHaveBeenCalledOnce();
+  } finally {
+    setCachedCloudDisklessMode(null);
+  }
+});
+
+it('retains ChatGPT Cloud setup download when cloudHostedGames feature flag is enabled', async () => {
+  const cloud = buildCloudIntegrationInfo({ publicOrigin: 'https://motion.example.com', version: '1', workspaceId: 'w', authMode: 'oidc', tools: info.tools });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloud)));
+  setCachedCloudDisklessMode(true);
+  setCloudFeatureOverridesForTest({ cloudHostedGames: true });
+  try {
+    await mount('en', 'project');
+    await act(async () => tab('ChatGPT').click());
+    await act(async () => button('Manual setup').click());
+    const download = document.querySelector<HTMLAnchorElement>('a[download="openmotion-chatgpt.json"]');
+    expect(download?.getAttribute('href')).toContain('https%3A%2F%2Fmotion.example.com%2Fmcp');
+    expect(button('Manage API tokens (PAT)')).toBeDefined();
+  } finally {
+    setCloudFeatureOverridesForTest(null);
+    setCachedCloudDisklessMode(null);
+  }
+});
+
+it('loads public cloud MCP discovery via /connect/integration when unauthenticated guests visit /mcp-setup', async () => {
+  const publicCloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://motion.example.com',
+    version: '1.0.0',
+    authMode: 'oidc',
+    tools: info.tools,
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/connect/integration') return Response.json(publicCloud);
+    return new Response('', { status: 401 });
+  }));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  setCachedCloudDisklessMode(true);
+  try {
+    await mount('zh-CN');
+    expect(document.querySelector('[data-mcp-endpoint]')?.textContent).toContain('https://motion.example.com/mcp');
+    await act(async () => button('复制 Codex 安装指令').click());
+    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('https://motion.example.com/install.md'));
+    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('https://motion.example.com/mcp'));
+    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('打开新的 Codex 聊天并发送创作需求'));
+    expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('https://motion.example.com/mcp-setup'));
+    expect(copy).not.toHaveBeenLastCalledWith(expect.stringContaining('openmotion#quick-start'));
+  } finally {
+    setCachedCloudDisklessMode(null);
+  }
+});
+
+it('explains the HTTPS requirement on an HTTP-only ChatGPT workspace', async () => {
+  const cloud = buildCloudIntegrationInfo({ publicOrigin: 'http://127.0.0.1:4173', version: '1', workspaceId: 'w', authMode: 'dev', tools: info.tools });
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(cloud)));
+  await mount();
+  await act(async () => tab('ChatGPT').click());
+  expect(document.querySelector('.om-mcp-unavailable h2')?.textContent).toBe('HTTPS required for ChatGPT Cloud');
+  expect(document.querySelector('a[download]')).toBeNull();
+  await act(async () => button('Use Codex instead').click());
+  expect(tab('Codex').getAttribute('aria-selected')).toBe('true');
+});
+
+it('keeps example prompts available while setup discovery is unavailable and can retry', async () => {
+  let broken = true;
+  vi.stubGlobal('fetch', vi.fn(async () => broken ? Response.json({}, { status: 503 }) : Response.json(info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount();
+  expect(button('Copy setup instructions for Codex').disabled).toBe(false);
+  await act(async () => button('Copy setup instructions for Codex').click());
+  expect(copy).toHaveBeenCalledWith(expect.stringContaining('https://github.com/nexu-io/openmotion#quick-start'));
+  expect(copy.mock.calls[0][0]).not.toContain('127.0.0.1');
+  expect(document.querySelector('.motion-feedback-layer [role=status]')?.textContent).toBe('Copied. Paste into Codex to finish setup.');
+  expect(document.querySelector('.om-mcp-hero-top')?.textContent).not.toContain('Copied. Paste into Codex');
+  copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+  await act(async () => button('Copy setup instructions for Codex').click());
+  const instruction = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Connection instruction"]');
+  expect(instruction?.readOnly).toBe(true);
+  expect(instruction?.value).toBe(copy.mock.calls[1][0]);
+  await act(async () => tab('Claude Code').click());
+  expect(document.querySelector('textarea[aria-label="Connection instruction"]')).toBeNull();
+  await act(async () => tab('Codex').click());
+  await act(async () => button('Manual setup').click());
+  expect(document.body.textContent).toContain('Could not load settings');
+  expect(document.querySelector('a[download]')).toBeNull();
+  expect(document.querySelectorAll('[data-mcp-gallery-card]')).toHaveLength(12);
+  expect(document.body.textContent).toContain('Your visual MCP guide');
+  broken = false;
+  for (const retry of [...document.querySelectorAll<HTMLButtonElement>('button')].filter(node => node.textContent === 'Retry')) await act(async () => retry.click());
+  expect(button('Copy setup instructions for Codex').disabled).toBe(false);
+  expect(document.querySelectorAll('[data-mcp-gallery-card]')).toHaveLength(12);
+});
+
+it('aborts pending setup discovery when leaving the page', async () => {
+  const reads: { path: string; signal: AbortSignal | null | undefined }[] = [];
+  vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) => {
+    const path = new URL(url, 'http://localhost').pathname;
+    // Tracking initialization can retry between tests; it is not owned by this page.
+    if (path === '/motion-api/tracking') return Promise.resolve(Response.json({ enabled: false }));
+    reads.push({ path, signal: init.signal });
+    return new Promise(() => {});
+  }));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount();
+  expect(reads.map(read => read.path)).toEqual(['/motion-api/account/integration']);
+  for (const { path, signal } of reads) expect(signal?.aborted, path).toBe(false);
+  expect(button('Copy setup instructions for Codex').disabled).toBe(false);
+  await act(async () => button('Copy setup instructions for Codex').click());
+  expect(copy).toHaveBeenCalledWith(expect.stringContaining('https://github.com/nexu-io/openmotion#quick-start'));
+  expect(document.querySelector('a[download]')).toBeNull();
+  act(() => root!.unmount()); root = undefined;
+  for (const { path, signal } of reads) expect(signal?.aborted, path).toBe(true);
+});
+
+it('shows all twelve curated examples, filters by section and previews video, brand showcase and prompt', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('Clipboard unavailable'));
+  await mount();
+  const gallery = document.querySelector('#gallery')!;
+  expect(gallery.querySelectorAll('[data-mcp-gallery-card]')).toHaveLength(12);
+  for (const [label, count] of [
+    ['Product & AI launches (4)', 4],
+    ['Brand & visual motion (3)', 3],
+    ['Top Skills (3)', 3],
+    ['Official Brand Kits (2)', 2],
+  ] as const) {
+    await act(async () => tab(label).click());
+    expect(gallery.querySelectorAll('[data-mcp-gallery-card]')).toHaveLength(count);
+  }
+  expect([...gallery.querySelectorAll('.om-mcp-demo-kind')].map(label => label.textContent)).toEqual(['Brand Kit', 'Brand Kit']);
+  expect(gallery.querySelector('.om-mcp-demo-duration')).toBeNull();
+  await act(async () => button('Preview Apple official Brand Kit').click());
+  const brandPreview = document.querySelector('[role=dialog]')!;
+  expect(brandPreview.textContent).toContain('Apple official Brand Kit');
+  expect(brandPreview.querySelector('iframe')?.getAttribute('src')).toContain('/motion-api/brand-kits/catalog/apple/showcase');
+  await act(async () => button('Close').click());
+
+  await act(async () => tab('Product & AI launches (4)').click());
+  const gleanCover = button('Preview Glean Agents · Enterprise workflow launch');
+  expect(gleanCover.querySelector('.om-mcp-demo-duration')?.textContent).toBe('1:01');
+  await act(async () => gleanCover.click());
+  const preview = document.querySelector('[role=dialog]')!;
+  expect(preview.textContent).toContain('Glean Agents · Enterprise workflow launch');
+  expect(preview.querySelector('video')?.getAttribute('src')).toContain('https://r.open-design.ai/files/');
+  await act(async () => [...preview.querySelectorAll('button')].find(node => node.textContent === 'Copy Prompt')!.click());
+  expect(preview.querySelector('textarea')?.value).toBe(copy.mock.calls[0][0]);
+  expect([...preview.querySelectorAll('footer button')].map(node => node.textContent)).toEqual(['Copy Prompt']);
+  await act(async () => preview.querySelector<HTMLButtonElement>('.om-mcp-demo-dismiss')!.click());
+  expect(document.querySelector('[role=dialog]')).toBeNull();
+});
+
+it.each(['en', 'zh-CN'] as const)('copies the complete media onboarding flow in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount(locale);
+  const card = [...document.querySelectorAll('article')].find(node => node.querySelector('h3')?.textContent === (locale === 'en' ? 'Generate images, video, music and voice' : '生成图片、视频、音乐与配音'))!;
+  await act(async () => card.querySelector('button')!.click());
+  const instruction = copy.mock.calls[0][0];
+  expect(instruction).toContain('entry=agent_media_handbook');
+  for (const entry of ['agent_media_upgrade_go', 'agent_media_upgrade_free', 'agent_media_signed_out']) {
+    expect(instruction).toContain(entry);
+  }
+  expect(instruction).not.toContain('agent_media_key_rejected');
+  expect(instruction).toContain('target=providers');
+  expect(instruction).toContain(locale === 'en' ? 'Subscription & usage > Manage subscription for OpenDesign Plus or above' : '订阅与用量 > 管理订阅');
+  expect(instruction).not.toContain('install.md');
+  expect(instruction).not.toContain('quick-start');
+  expect(instruction).toContain(locale === 'en' ? 'inspect again' : '重新 inspect');
+  expect(instruction).toContain(locale === 'en' ? 'original request' : '恢复原始请求');
+  expect(document.querySelector('.motion-feedback-layer [role=status]')?.textContent).toContain(locale === 'en' ? 'Copied to clipboard' : '已复制');
+});
+
+it.each(['en', 'zh-CN'] as const)('copies the maintained platform workflow with explicit source selection in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount(locale);
+  const card = [...document.querySelectorAll<HTMLElement>('.om-mcp-feature')].find(node => node.textContent?.includes(locale === 'en' ? 'Prepare a platform version' : '制作平台适配版本'))!;
+  await act(async () => card.querySelector('button')!.click());
+  const { platformExportExample } = await import('./mcpCapabilities');
+  expect(copy.mock.calls[0][0]).toBe(platformExportExample(locale, info));
+  expect(copy.mock.calls[0][0]).toContain('/fixture/data');
+  expect(copy.mock.calls[0][0]).not.toContain('Project ID:');
+  copy.mockRejectedValue(new Error('Denied'));
+  await act(async () => card.querySelector('button')!.click());
+  expect(card.querySelector('textarea')?.value).toBe(copy.mock.calls[1][0]);
+  expect(document.querySelector('.motion-feedback-layer')).not.toBeNull();
+});
+
+it.each(['en', 'zh-CN', 'ja'] as const)('copies the asset naming scenario in %s with shared project safeguards', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount(locale);
+  const title = { en: 'Name project assets', 'zh-CN': '整理素材名称', ja: '素材名を整理' }[locale];
+  const card = [...document.querySelectorAll('article')].find(node => node.querySelector('h3')?.textContent === title)!;
+  expect(card).toBeDefined();
+  await act(async () => card.querySelector('button')!.click());
+  expect(copy).toHaveBeenCalledOnce();
+  const instruction = copy.mock.calls[0][0];
+  for (const token of ['openmotion_get_project', 'namingLanguage', 'openmotion_edit_project', 'assetNames']) expect(instruction).toContain(token);
+  if (locale === 'zh-CN') expect(instruction).toContain('保留已有可读名称');
+});
+
+it.each([
+  ['en', 'Prefer the host’s video preview', 'never both for the same video'],
+  ['zh-CN', '优先使用宿主自带的视频预览', '同一成片不同时展示两种预览'],
+  ['ja', 'ホストの動画プレビューを優先', '同じ動画を両方に表示しません'],
+] as const)('renders native-first final-video guidance in the real handbook component for %s', async (locale, priority, exclusive) => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  await mount(locale);
+  const faq = [...document.querySelectorAll<HTMLDetailsElement>('.om-mcp-faq details')]
+    .find(item => item.textContent?.includes(priority))!;
+  expect(faq).toBeDefined();
+  await act(async () => faq.querySelector('summary')!.click());
+  expect(faq.open).toBe(true);
+  expect(faq.textContent).toContain(exclusive);
+  expect(faq.textContent).toContain('Codex');
+  expect(faq.textContent).toContain('OpenMotion');
+});
+
+it.each(['en', 'zh-CN'] as const)('copies the Black Friday campaign workflow handoff with workspace context in %s', async locale => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => Response.json(url.includes('template-catalog') ? { items: [] } : info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount(locale);
+  expect(document.querySelector('[data-mcp-scenario="scenario-workflows"]')).not.toBeNull();
+  expect(document.querySelector('[data-mcp-scenario="design-embed-assets"]')).not.toBeNull();
+  const card = document.querySelector('[data-mcp-scenario="scenario-black-friday"]')!;
+  expect(card).not.toBeNull();
+  expect(card.querySelector('h3')?.textContent).toBe(locale === 'en' ? 'Run the Black Friday campaign workflow' : '运行黑五电商活动工作流');
+  await act(async () => card.querySelector('button')!.click());
+  expect(copy).toHaveBeenCalledOnce();
+  const instruction = copy.mock.calls[0][0];
+  for (const token of ['openmotion_assets_use', 'action=scenario', 'openmotion_design_project', 'openmotion_design_edit', 'import_asset', 'openmotion_create_project', 'openmotion_open_preview', info.dataDirectory, info.previewUrl, `Reply and write visible copy in: ${locale}`]) {
+    expect(instruction).toContain(token);
+  }
+  expect(document.querySelector('.motion-feedback-layer [role=status]')?.textContent).toContain(locale === 'en' ? 'Copied' : '已复制');
+  copy.mockRejectedValue(new Error('Clipboard blocked'));
+  await act(async () => card.querySelector('button')!.click());
+  expect(card.querySelector('textarea')?.value).toBe(instruction);
+});
+
+it('uses a different case for every workflow step and feature slide', () => {
+  const cases = [...mcpHeroBeats, ...mcpShowcaseModules.flatMap(module => module.slides)];
+  const caseIds = cases.map(item => formatMcpAgentPrompt('Preview', item.target));
+  const media = cases.map(item => item.video ?? item.image);
+  expect(new Set(caseIds).size).toBe(cases.length);
+  expect(new Set(media).size).toBe(cases.length);
+});
+
+it('plays the workflow clips through, then resumes rotation after manual selection', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  vi.useFakeTimers();
+  try {
+    await mount();
+    const steps = document.querySelectorAll<HTMLButtonElement>('.om-mcp-stage-step');
+    const video = () => document.querySelector<HTMLVideoElement>('.om-mcp-stage-slide[data-active] video')!;
+    await act(async () => steps[2].click());
+    expect(video().getAttribute('aria-label')).toBe('BIOJUSS product showcase reel');
+
+    await act(async () => { vi.advanceTimersByTime(6000); });
+    expect(steps[2].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { video().dispatchEvent(new Event('ended')); });
+    expect(steps[3].getAttribute('aria-pressed')).toBe('true');
+    expect(video().loop).toBe(false);
+
+    await act(async () => { video().dispatchEvent(new Event('ended')); });
+    expect(steps[0].getAttribute('aria-pressed')).toBe('true');
+    expect(video().getAttribute('aria-label')).toBe('Selecting the Figma Motion template and writing a product launch brief');
+    await act(async () => { video().dispatchEvent(new Event('ended')); });
+    expect(steps[1].getAttribute('aria-pressed')).toBe('true');
+    await act(async () => { vi.advanceTimersByTime(5500); });
+    expect(steps[2].getAttribute('aria-pressed')).toBe('true');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  ['.om-mcp-stage-col', '.om-mcp-stage-prompt-copy'],
+  ['#band-ecom', '.om-mcp-carousel-primary'],
+])('offers the complete failed clipboard payload below %s and clears it on retry', async (section, selector) => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  copy.mockRejectedValueOnce(new Error('Clipboard unavailable'));
+  await mount();
+  const scope = document.querySelector(section)!;
+  const trigger = scope.querySelector<HTMLButtonElement>(selector)!;
+  await act(async () => trigger.click());
+  const fallback = scope.querySelector('textarea');
+  expect(fallback?.readOnly).toBe(true);
+  expect(fallback?.value).toBe(copy.mock.calls[0][0]);
+  expect(fallback?.value).toMatch(/\[OpenMotion template: motion-[\w-]+\]/);
+  await act(async () => trigger.click());
+  expect(copy.mock.calls[1][0]).toBe(copy.mock.calls[0][0]);
+  expect(scope.querySelector('textarea')).toBeNull();
+});
+
+it('renders the 4-step hero stage, 3 feature carousels, standalone 6-item FAQ and collapsed developer drawer', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => Response.json(info)));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+  await mount('zh-CN');
+  expect(document.querySelector('.om-mcp-demo-actions button')?.textContent).toBe('复制 Prompt');
+  expect(document.querySelectorAll('.om-mcp-stage-step')).toHaveLength(4);
+  const step2 = document.querySelectorAll<HTMLButtonElement>('.om-mcp-stage-step')[1];
+  await act(async () => step2.click());
+  expect(document.querySelector('.om-mcp-stage-prompt-text')?.textContent).toContain('Framer 3.0');
+  await act(async () => button('复制 prompt').click());
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('@OpenDesign 基于「Framer 3.0 品牌与产品发布」'));
+
+  const modules = document.querySelectorAll('#showcase .om-mcp-carousel-module');
+  expect(modules).toHaveLength(3);
+  const firstMod = modules[0];
+  await act(async () => firstMod.querySelectorAll<HTMLButtonElement>('.om-mcp-carousel-tab')[1].click());
+  expect(firstMod.querySelector('.om-mcp-carousel-title')?.textContent).toContain('Harvey II');
+  await act(async () => firstMod.querySelector<HTMLButtonElement>('.om-mcp-carousel-primary')!.click());
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('@OpenDesign 用「Harvey II」模板'));
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('[OpenMotion template: motion-4cab572a-4d2a-4058-8a06-84cf3fda0df0]'));
+  expect(firstMod.querySelector('.om-mcp-carousel-actions')?.textContent).toBe('已复制');
+
+  const quickFaqItems = document.querySelectorAll<HTMLDetailsElement>('#mcp-faq .om-mcp-faq-acc');
+  expect(quickFaqItems).toHaveLength(6);
+  expect([...quickFaqItems].every(item => !item.open)).toBe(true);
+  await act(async () => quickFaqItems[0].querySelector('summary')!.click());
+  expect(quickFaqItems[0].open).toBe(true);
+
+  const drawer = document.querySelector('#dev-drawer')!;
+  expect(drawer.getAttribute('data-open')).toBeNull();
+  await act(async () => drawer.querySelector<HTMLButtonElement>('.om-mcp-dev-toggle')!.click());
+  expect(drawer.getAttribute('data-open')).toBe('true');
+});
+
+it('never renders DesktopConnectPanel on /mcp-setup in web or desktop hosts', async () => {
+  const { buildCloudIntegrationInfo } = await import('../../../shared/integration');
+  const { HOST_CAPABILITIES, hostErr } = await import('../../../shared/desktop-contract');
+  const cloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://app.open-design.ai',
+    version: '1.2.3',
+    workspaceId: 'ws-prod',
+    authMode: 'oidc',
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: info.tools,
+  });
+
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes('template-catalog')) return Response.json({ items: [] });
+    return Response.json(cloud);
+  });
+  vi.stubGlobal('fetch', fetchMock);
+
+  // Ordinary web browser
+  await mount();
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  expect(document.querySelector('[data-desktop-connect-panel]')).toBeNull();
+  expect(document.querySelector('[data-connect-script-form]')).toBeNull();
+  expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/motion-api/connections'))).toBe(false);
+
+  // Desktop host bridge present — still omitted from /mcp-setup
+  window.__OPENMOTION_HOST__ = {
+    info: vi.fn(async () => ({
+      hostKind: 'desktop' as const,
+      shellVersion: '1.0.0',
+      contractVersion: '1.0.0',
+      platform: 'darwin' as const,
+      arch: 'arm64',
+      releaseChannel: 'stable' as const,
+      isPackaged: true,
+    })),
+    capabilities: vi.fn(async () => [
+      { name: HOST_CAPABILITIES.ATOM_DETECT, version: '1.0.0', status: 'available' as const, methods: ['run'] },
+      { name: HOST_CAPABILITIES.ATOM_EXEC, version: '1.0.0', status: 'available' as const, methods: ['run'] },
+    ]),
+    invoke: vi.fn(async () => hostErr('UNSUPPORTED', 'Unsupported')) as NonNullable<Window['__OPENMOTION_HOST__']>['invoke'],
+    subscribe: () => () => {},
+  };
+
+  try {
+    await mount();
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(document.querySelector('[data-desktop-connect-panel]')).toBeNull();
+    expect(document.querySelector('[data-connect-script-form]')).toBeNull();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/motion-api/connections'))).toBe(false);
+  } finally {
+    delete window.__OPENMOTION_HOST__;
+  }
+});
+
+it('matches cloud manual configuration instructions to each client transport and auth mode', async () => {
+  const cloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://app.open-design.ai',
+    version: '1.2.3',
+    workspaceId: 'ws-prod',
+    authMode: 'oidc',
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: info.tools,
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('template-catalog')) return Response.json({ items: [] });
+    return Response.json(cloud);
+  }));
+  const copy = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+
+  await mount('en', 'project');
+
+  // Claude Code uses canonical flag ordering matching install.md.
+  await act(async () => tab('Claude Code').click());
+  await act(async () => button('Manual setup').click());
+  expect(document.querySelector('.om-mcp-manual-code')?.textContent).toContain(
+    "claude mcp add --transport http --scope user openmotion 'https://app.open-design.ai/mcp'",
+  );
+
+  // Claude Desktop in cloud mode uses Settings -> Connectors -> Add custom connector (no openmotion.mcp.json).
+  await act(async () => tab('Claude Desktop').click());
+  await act(async () => button('Configure Claude Desktop').click());
+  expect(document.querySelector('.om-mcp-manual-title')?.textContent).toContain(
+    'Claude Desktop Settings -> Connectors -> Add custom connector',
+  );
+  expect(document.querySelector('.om-mcp-manual-code')?.textContent).toContain('Add custom connector');
+  expect(document.querySelector('.om-mcp-manual-code')?.textContent).not.toContain('"mcpServers"');
+  expect(document.querySelector('a[download]')).toBeNull();
+
+  // Cursor's cloud CTA copies the safe Agent instruction; it never launches an install URI.
+  await act(async () => tab('Cursor').click());
+  expect(button('Install OpenDesign in Cursor')).toBeUndefined();
+  const launch = vi.spyOn(HTMLAnchorElement.prototype, 'click');
+  await act(async () => button('Copy setup instructions for Cursor').click());
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('explicit user consent'));
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('https://app.open-design.ai/mcp'));
+  expect(launch).not.toHaveBeenCalled();
+  launch.mockRestore();
+
+  // Cursor / Other MCP clients with OAuth 2.1 do not tell users to provide OPENMOTION_TOKEN when JSON omits headers.
+  await act(async () => button('Manual setup').click());
+  expect(document.querySelector('.om-mcp-manual-title')?.textContent).toContain('OAuth 2.1');
+  expect(document.querySelector('.om-mcp-manual-title')?.textContent).not.toContain('OPENMOTION_TOKEN');
+  expect(document.querySelector('.om-mcp-manual-code')?.textContent).toContain('"url": "https://app.open-design.ai/mcp"');
+  expect(document.querySelector('.om-mcp-manual-code')?.textContent).not.toContain('OPENMOTION_TOKEN');
+
+  // Developer drawer task examples omit "Wait for my creative brief" so they don't contradict the appended task.
+  await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
+  const card = document.querySelector('[data-mcp-scenario="create"]')!;
+  await act(async () => card.querySelector('button')!.click());
+  expect(copy).toHaveBeenLastCalledWith(expect.stringContaining('https://app.open-design.ai/install.md'));
+  expect(copy).not.toHaveBeenLastCalledWith(expect.stringContaining('Wait for my creative brief'));
+});
+
+it('shows exact contract descriptions for MCP tools in zh-CN without misattributing scenario copy (OPEND-5678)', async () => {
+  const cloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://app.open-design.ai',
+    version: '1.2.3',
+    workspaceId: 'ws-prod',
+    authMode: 'oidc',
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: [
+      { name: 'openmotion_get_template', description: 'Read one exact template ID and its TEMPLATE.md guidance.' },
+      { name: 'openmotion_list_templates', description: 'Index templates from the cloud template catalog.' },
+      { name: 'openmotion_open_preview', description: 'For video production, action=begin...' },
+    ],
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('template-catalog')) return Response.json({ items: [] });
+    return Response.json(cloud);
+  }));
+  await mount('zh-CN');
+  await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
+  const chips = Object.fromEntries(
+    [...document.querySelectorAll('.om-mcp-tool-chip')].map(el => [
+      el.querySelector('code')?.textContent ?? '',
+      el.querySelector('span')?.textContent ?? '',
+    ]),
+  );
+  expect(chips.openmotion_get_template).toContain('templateId');
+  expect(chips.openmotion_get_template).toContain('TEMPLATE.md');
+  expect(chips.openmotion_get_template).not.toContain('Explore');
+  expect(chips.openmotion_get_template).not.toContain('创作者');
+  expect(chips.openmotion_list_templates).toContain('模板目录');
+  expect(chips.openmotion_open_preview).toContain('预览');
+});
+
+it.each(['en', 'zh-CN'] as const)('shows local-to-cloud migration guidance on /mcp-setup in %s without cluttering ChatGPT or local stdio mode', async locale => {
+  const cloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://app.open-design.ai',
+    version: '1.2.3',
+    workspaceId: 'ws-prod',
+    authMode: 'oidc',
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: info.tools,
+  });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.includes('template-catalog')) return Response.json({ items: [] });
+    return Response.json(cloud);
+  }));
+  await mount(locale);
+
+  // Codex (default tab) shows hero upgrade hint + manual migration note + cloud FAQ entry.
+  const heroHint = document.querySelector('[data-mcp-local-migration-hint]');
+  expect(heroHint?.textContent).toContain(locale === 'en' ? 'keep using local OpenMotion' : '继续使用本地版 OpenMotion');
+  await act(async () => button(locale === 'en' ? 'Manual setup' : '手动配置').click());
+  const manualNote = document.querySelector('[data-mcp-manual-migration-note]');
+  expect(manualNote?.textContent).toContain(locale === 'en' ? 'explicit consent' : '明确同意');
+  expect(manualNote?.textContent).toContain(locale === 'en' ? 'Back up' : '备份');
+  expect(manualNote?.textContent).not.toContain('mcp remove');
+
+  const faqItem = [...document.querySelectorAll<HTMLDetailsElement>('#mcp-faq .om-mcp-faq-acc')]
+    .find(item => item.querySelector('summary')?.textContent?.includes(
+      locale === 'en' ? 'switch from local OpenMotion to Cloud' : '本地版 OpenMotion',
+    ));
+  expect(faqItem).toBeDefined();
+
+  // Claude Desktop omits the "paste instruction" hero hint (its primary button opens manual setup) but keeps the manual migration note.
+  await act(async () => tab('Claude Desktop').click());
+  expect(document.querySelector('[data-mcp-local-migration-hint]')).toBeNull();
+  await act(async () => button(locale === 'en' ? 'Configure Claude Desktop' : '配置 Claude Desktop').click());
+  expect(document.querySelector('[data-mcp-manual-migration-note]')).not.toBeNull();
+
+  // ChatGPT never had a local stdio install, so both hints stay hidden.
+  await act(async () => tab('ChatGPT').click());
+  expect(document.querySelector('[data-mcp-local-migration-hint]')).toBeNull();
+  await act(async () => button(locale === 'en' ? 'Manual setup' : '手动配置').click());
+  expect(document.querySelector('[data-mcp-manual-migration-note]')).toBeNull();
+});
+
+it('keeps Stage 1 client tabs stable with P0/P1 visible from first paint and hides ChatGPT (OPEND-6070 / OPEND-6074)', async () => {
+  const { phase1Tools } = await import('../../../shared/phase1-tools');
+  const cloud = buildCloudIntegrationInfo({
+    publicOrigin: 'https://openmotion.example.com',
+    version: '1.2.3',
+    workspaceId: 'ws-stage1',
+    authMode: 'oidc',
+    oauth2Enabled: true,
+    patEnabled: true,
+    tools: phase1Tools,
+  });
+  let resolveFetch!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.includes('template-catalog')) return Promise.resolve(Response.json({ items: [] }));
+    if (url.includes('integration')) return new Promise<Response>(resolve => { resolveFetch = resolve; });
+    return Promise.resolve(new Response('', { status: 401 }));
+  }));
+  setCachedCloudDisklessMode(true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<I18nProvider initialLocale="zh-CN"><McpConnectionPage openLibrary={vi.fn()} openProviders={vi.fn()} /></I18nProvider>));
+
+    const dockTabNames = () => [...document.querySelectorAll('.om-mcp-client-dock [role=tab]')].map(node => node.textContent);
+    const expectedTabs = ['Codex', 'Claude Code', 'Cursor', 'DeepSeek Harness', 'WorkBuddy', '豆包工作', 'Claude Desktop', '其他 MCP 客户端'];
+    // Initial state BEFORE /connect/integration resolves already shows WorkBuddy & Doubao Work and hides ChatGPT.
+    expect(dockTabNames()).toEqual(expectedTabs);
+    expect(tab('ChatGPT')).toBeUndefined();
+
+    // Selecting Cursor and resolving /connect/integration never introduces a tab jump or ChatGPT.
+    await act(async () => tab('Cursor').click());
+    await act(async () => {
+      resolveFetch(Response.json(cloud));
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 0));
+    });
+    expect(dockTabNames()).toEqual(expectedTabs);
+    expect(tab('ChatGPT')).toBeUndefined();
+    expect(document.title).toContain('OpenDesign');
+
+    // Stage 1 FAQ hides ChatGPT Cloud question.
+    const faqText = [...document.querySelectorAll('#mcp-faq summary')].map(node => node.textContent).join(' ');
+    expect(faqText).not.toContain('ChatGPT');
+
+    // Developer drawer omits ChatGPT compatibility column and ChatGPT FAQ entry in Stage 1.
+    await act(async () => (document.querySelector('#dev-drawer > button') as HTMLButtonElement).click());
+    await act(async () => tab('客户端能力对照').click());
+    expect(document.querySelector('#mcp-clients table')?.textContent).not.toContain('ChatGPT Cloud');
+    await act(async () => document.querySelectorAll<HTMLButtonElement>('.om-mcp-dev-tab')[3]!.click());
+    const drawerFaqSummaries = [...document.querySelectorAll('.om-mcp-dev-faq-list summary')];
+    expect(drawerFaqSummaries.length).toBeGreaterThan(0);
+    expect(drawerFaqSummaries.map(node => node.textContent).join(' ')).not.toContain('ChatGPT');
+  } finally {
+    setCachedCloudDisklessMode(null);
+  }
+});
+
+it('keeps local stdio client tabs free of cloud-only hosts before and after discovery resolves', async () => {
+  let resolveFetch!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn((url: string) => {
+    if (url.includes('template-catalog')) return Promise.resolve(Response.json({ items: [] }));
+    if (url.includes('integration')) return new Promise<Response>(resolve => { resolveFetch = resolve; });
+    return Promise.resolve(new Response('', { status: 404 }));
+  }));
+  setCachedCloudDisklessMode(false);
+  const host = document.createElement('div');
+  document.body.append(host);
+  root = createRoot(host);
+  try {
+    await act(async () => root!.render(<I18nProvider initialLocale="zh-CN"><McpConnectionPage openLibrary={vi.fn()} openProviders={vi.fn()} /></I18nProvider>));
+
+    const dockTabNames = () => [...document.querySelectorAll('.om-mcp-client-dock [role=tab]')].map(node => node.textContent);
+    const initialTabs = dockTabNames();
+    expect(initialTabs).not.toContain('WorkBuddy');
+    expect(initialTabs).not.toContain('豆包工作');
+    expect(initialTabs).not.toContain('ChatGPT');
+
+    await act(async () => {
+      resolveFetch(Response.json(info));
+      await new Promise(resolveDelay => setTimeout(resolveDelay, 0));
+    });
+    expect(dockTabNames()).toEqual(initialTabs);
+  } finally {
+    setCachedCloudDisklessMode(null);
+  }
+});

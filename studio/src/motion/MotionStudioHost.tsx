@@ -1,0 +1,163 @@
+import { EditorLayoutMenu } from "./EditorLayoutMenu";
+import { StudioErrorBoundary } from '../components/StudioErrorBoundary';
+import { I18nProvider, useI18n } from "../i18n/I18n";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useStudioShellContext } from '../contexts/StudioContext';
+import { TimelineHistoryButtons } from '../components/TimelineHistoryButtons';
+import { MotionHistoryPopover } from './MotionHistoryPopover';
+import { isStudioEditSaving, subscribeStudioEditSaving } from '../utils/studioPendingEdits';
+import { useCloudDisklessMode } from '../utils/cloudRuntime';
+import { blocksProjectWork, readRenderStatus } from '../components/renders/renderQueueState';
+import { useStudioAutosave } from '../hooks/useStudioAutosave';
+import { StudioHostContext, type StudioHost } from './StudioHost';
+import { WorkspaceFrame, useOptionalWorkspaceChrome } from './WorkspaceFrame';
+import { MotionHistoryProvider, useMotionHistoryOperation } from './MotionHistoryState';
+import { MediaGatewayProvider } from './MediaGatewayContext';
+import { usePlayerStore } from '../player/store/playerStore';
+import { workspacePresentation } from '../../../shared/workspace-url';
+import { WorkspaceProject } from './WorkspaceProject';
+import { ProjectAgentAction } from './ProjectAgentAction';
+import { EditorAgentPanel } from './EditorAgentPanel';
+import { EditorAgentProvider } from './EditorAgentProvider';
+import { useEditLock } from '../utils/editLock';
+import { WorkspaceSaveStatus } from './WorkspaceSaveStatus';
+import {
+  recordPerformanceMetric,
+  setObservabilityContext,
+} from '@openmotion/observability/browser';
+import { trackMotion } from './tracking';
+import { installEditorTracking, openTemplateFields, projectFields, projectScaleFields, setProjectTemplate } from './editorTracking';
+import { OpenMotionAgentTools } from './OpenMotionAgentTools';
+import { bindThumbnailPageLifecycle } from '../player/lib/thumbnailPageLifecycle';
+
+installEditorTracking(trackMotion);
+
+function hasActiveBrowserLocalRender(jobs: unknown): boolean {
+  if (!Array.isArray(jobs)) return false;
+  return jobs.some((job) => {
+    if (!job || typeof job !== 'object') return false;
+    const record = job as { browserLocal?: unknown; status?: unknown; workerActive?: unknown };
+    if (record.browserLocal !== true) return false;
+    const status = readRenderStatus(record.status);
+    return status
+      ? blocksProjectWork({
+          status,
+          workerActive: typeof record.workerActive === 'boolean' ? record.workerActive : undefined,
+        })
+      : false;
+  });
+}
+
+export function MotionEditorFrame({ children }: { children: ReactNode }) {
+  const { t } = useI18n();
+  const { projectId, waitForPendingDomEditSaves, writeBlockedReason: blockedReason, renderQueue } = useStudioShellContext();
+  const editLock = useEditLock(projectId);
+  /** An agent at work is not a problem to solve: the person may still leave this project. */
+  const writeBlockedReason = blockedReason === editLock ? null : blockedReason;
+  const cloudDiskless = useCloudDisklessMode();
+  const historyOperation = useMotionHistoryOperation();
+  const chrome = useOptionalWorkspaceChrome();
+  const register = chrome?.registerEditor;
+  useEffect(() => {
+    if (chrome?.settingsOpen) usePlayerStore.getState().requestPlayback(false);
+  }, [chrome?.settingsOpen]);
+  const saving = useSyncExternalStore(subscribeStudioEditSaving, isStudioEditSaving, isStudioEditSaving);
+  const load = useRef({ id: crypto.randomUUID(), sent: false });
+  // The workspace catalogue already says which template a project came from; exports are attributed to it.
+  const templateId = chrome?.workspace.projects.find(project => project.id === projectId)?.templateId;
+  useEffect(() => { setProjectTemplate(templateId); return () => setProjectTemplate(undefined); }, [templateId]);
+  useEffect(() => { setObservabilityContext({ projectId: projectId ?? null }); }, [projectId]);
+  useEffect(() => {
+    if (load.current.sent) return;
+    load.current.sent = true;
+    setProjectTemplate(templateId);
+    // Whatever is in memory right now; the timeline and file tree are usually still loading, so `unknown`.
+    const player = usePlayerStore.getState();
+    const loadDurationMs = Math.min(86_400_000, Math.round(performance.now()));
+    const embedded = workspacePresentation(location.search).embedded;
+    const project = projectFields(projectId);
+    recordPerformanceMetric('openmotion.studio.load_ms', loadDurationMs, {
+      unit: 'millisecond',
+      attributes: {
+        embedded,
+        ...(project.project_scope ? { project_scope: project.project_scope } : {}),
+      },
+    });
+    void trackMotion('studio_load_result', { load_id: load.current.id, outcome: 'success',
+      embedded, duration_ms: loadDurationMs, ...project,
+      ...projectScaleFields(player.timelineReady ? player.elements.length : undefined), ...openTemplateFields() });
+  }, []);
+  // Cloud server-side exports run asynchronously on worker-render against an immutable frozen
+  // snapshot, so keep autosave and project switching available unless an in-tab browser-local
+  // WebCodecs render or a local-disk native render is active.
+  const renderBlocksWorkspace =
+    renderQueue.isRendering && (!cloudDiskless || hasActiveBrowserLocalRender(renderQueue.jobs));
+  const blocked = renderBlocksWorkspace || historyOperation.busy || Boolean(writeBlockedReason);
+  useStudioAutosave({ projectId, blocked, flush: () => waitForPendingDomEditSaves({ blur: false }) });
+  const saveState = t(historyOperation.busy ? 'Updating version…' : renderQueue.isRendering ? 'Rendering…' : writeBlockedReason ? 'Needs attention' : editLock ? 'Codex is working' : saving ? 'Saving…' : '');
+  useEffect(() => {
+    register?.({ waitForSaves: waitForPendingDomEditSaves, blocked, saveState, message: writeBlockedReason || '' });
+    return () => register?.(null);
+  }, [register, waitForPendingDomEditSaves, blocked, saveState, writeBlockedReason]);
+  const editor = <MediaGatewayProvider><HistoryRestoreFeedback /><EditorAgentProvider>{children}</EditorAgentProvider></MediaGatewayProvider>;
+  if (chrome) return editor;
+  return <WorkspaceFrame projectId={projectId} waitForSaves={waitForPendingDomEditSaves} blocked={blocked} message={writeBlockedReason || ''} saveState={saveState}>{editor}</WorkspaceFrame>;
+}
+
+function HistoryRestoreFeedback() {
+  const { projectId, showToast } = useStudioShellContext();
+  const status = useOptionalWorkspaceChrome()?.workspace.status;
+  const shown = useRef(new Set<string>());
+  useEffect(() => {
+    const error = status?.historyRestoreError;
+    if (status?.projectId !== projectId || !error || shown.current.has(error.requestId)) return;
+    shown.current.add(error.requestId);
+    showToast(error.message, 'error');
+  }, [projectId, status, showToast]);
+  return null;
+}
+
+function WorkspaceHistoryActions() {
+  const operation = useMotionHistoryOperation();
+  const off = useEditLock(useStudioShellContext().projectId) !== null || operation.busy;
+  return <div className="motion-history-actions motion-header-history-actions">
+    <div className="motion-history-actions">
+      <TimelineHistoryButtons canUndo={off ? false : undefined} canRedo={off ? false : undefined} />
+    </div>
+    <MotionHistoryPopover />
+  </div>;
+}
+
+function WorkspaceHeaderActions() {
+  const chrome = useOptionalWorkspaceChrome();
+  return <>{chrome?.projectNavigation}<WorkspaceSaveStatus /></>;
+}
+
+const host: StudioHost = {
+  mvpEditor: true,
+  headerActions: <WorkspaceHeaderActions />,
+  projectLabel: <WorkspaceProject />,
+  communityAction: <></>,
+  historyActions: <WorkspaceHistoryActions />,
+  previewAction: <></>,
+  windowMenu: <EditorLayoutMenu />,
+  projectAction: <ProjectAgentAction />,
+  panels: <EditorAgentPanel />,
+  themeToggle: false,
+
+  AppFrame: MotionEditorFrame,
+  desktopLink: false,
+  feedback: false,
+};
+
+export function MotionEditorHost({ children }: { children: ReactNode }) {
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    return bindThumbnailPageLifecycle(window, document);
+  }, []);
+  return <MotionHistoryProvider><StudioHostContext.Provider value={host}><OpenMotionAgentTools polyfillOnly />{children}</StudioHostContext.Provider></MotionHistoryProvider>;
+}
+
+export function MotionStudioHost({ children }: { children: ReactNode }) {
+  return <I18nProvider><MotionHistoryProvider><StudioHostContext.Provider value={host}><StudioErrorBoundary><OpenMotionAgentTools />{children}</StudioErrorBoundary></StudioHostContext.Provider></MotionHistoryProvider></I18nProvider>;
+}

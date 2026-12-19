@@ -1,0 +1,453 @@
+/* Single-screen SuperAgent Cloud Preview & Local MCP Onboarding Page. Design-system tokens only. */
+.om-superagent-prompt-page {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  box-sizing: border-box;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  padding: var(--motion-space-24) var(--motion-space-32);
+  background: var(--motion-mcp-page-bg);
+  color: var(--motion-text);
+  overflow-y: auto;
+  overflow-x: hidden;
+  container-type: inline-size;
+}
+
+.om-superagent-prompt-page > .om-mcp-ambient-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+  mask-image: radial-gradient(
+    ellipse 76% 78% at 50% 48%,
+    color-mix(in srgb, var(--motion-strong) 88%, transparent),
+    color-mix(in srgb, var(--motion-strong) 38%, transparent) 58%,
+    transparent 96%
+  );
+}
+
+/* Single-screen two-column showcase */
+.om-superagent-stage {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 1080px);
+  display: grid;
+  grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
+  gap: var(--motion-space-40);
+  align-items: center;
+}
+
+/* Left editorial column */
+.om-superagent-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--motion-space-16);
+  min-width: 0;
+}
+
+.om-superagent-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-8);
+  padding: var(--motion-space-4) var(--motion-space-12);
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-mcp-banner-bg);
+  border: 1px solid var(--motion-mcp-banner-border);
+  color: var(--motion-accent);
+  font-size: var(--motion-text-sm);
+  font-weight: var(--motion-weight-semibold);
+  line-height: 1.3;
+}
+
+.om-superagent-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-accent);
+}
+
+.om-superagent-hero-title {
+  margin: 0;
+  font-size: var(--motion-text-display);
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+  font-weight: var(--motion-weight-bold);
+  color: var(--motion-strong);
+  text-wrap: balance;
+}
+
+.om-superagent-prompt-lead {
+  margin: 0;
+  font-size: var(--motion-text-body);
+  line-height: var(--motion-leading-prose);
+  color: var(--motion-muted);
+}
+
+/* Compact single-line capability list */
+.om-superagent-points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--motion-space-10);
+  width: 100%;
+}
+
+.om-superagent-points li {
+  display: flex;
+  align-items: center;
+  gap: var(--motion-space-10);
+}
+
+.om-superagent-point-icon {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: var(--motion-radius-md);
+  background: var(--motion-accent-soft);
+  color: var(--motion-accent);
+}
+
+.om-superagent-point-text {
+  font-size: var(--motion-text-body);
+  line-height: var(--motion-leading-body);
+  color: var(--motion-muted);
+  min-width: 0;
+}
+
+.om-superagent-point-text strong {
+  color: var(--motion-strong);
+  font-weight: var(--motion-weight-semibold);
+  margin-inline-end: var(--motion-space-4);
+}
+
+/* Primary & secondary actions */
+.om-superagent-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--motion-space-12);
+  padding-top: var(--motion-space-4);
+}
+
+[data-motion-studio] .om-superagent-cta-primary {
+  height: var(--motion-space-40);
+  padding-inline: var(--motion-space-20);
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-action);
+  color: var(--motion-on-action);
+  border: 1px solid transparent;
+  font-size: var(--motion-text-body);
+  font-weight: var(--motion-weight-semibold);
+  box-shadow: var(--motion-shadow-sm);
+}
+
+[data-motion-studio] .om-superagent-cta-primary:hover {
+  background: var(--motion-action-hover);
+  color: var(--motion-on-action);
+}
+
+[data-motion-studio] .om-superagent-cta-link {
+  height: var(--motion-space-40);
+  padding-inline: var(--motion-space-12);
+  border-radius: var(--motion-radius-full);
+  color: var(--motion-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-4);
+  font-size: var(--motion-text-md);
+  font-weight: var(--motion-weight-medium);
+}
+
+[data-motion-studio] .om-superagent-cta-link:hover {
+  color: var(--motion-strong);
+  background: var(--motion-nav-hover);
+}
+
+/* Compact local Agent selector chips */
+.om-superagent-agent-strip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--motion-space-8);
+  padding-top: var(--motion-space-8);
+  width: 100%;
+  border-top: 1px solid var(--motion-border-subtle);
+}
+
+.om-superagent-agent-label {
+  font-size: var(--motion-text-xs);
+  color: var(--motion-dim);
+}
+
+.om-superagent-agent-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--motion-space-6);
+}
+
+[data-motion-studio] .om-superagent-agent-chip {
+  height: var(--motion-control-sm);
+  padding: 0 var(--motion-space-10);
+  border-radius: var(--motion-radius-full);
+  border: 1px solid var(--motion-mcp-gallery-border);
+  background: var(--motion-mcp-gallery-panel);
+  color: var(--motion-text);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-6);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  transition: border-color var(--motion-duration-fast) var(--motion-ease-out),
+    background-color var(--motion-duration-fast) var(--motion-ease-out),
+    color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+[data-motion-studio] .om-superagent-agent-chip:hover {
+  border-color: var(--motion-mcp-gallery-border-strong);
+  background: var(--motion-raised);
+  color: var(--motion-strong);
+}
+
+.om-superagent-agent-ico {
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+[data-motion-studio] .om-superagent-agent-ico .om-avatar {
+  width: 14px;
+  height: 14px;
+  background: transparent;
+  border: 0;
+}
+
+[data-motion-studio] .om-superagent-agent-ico :is(svg, img) {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+[data-motion-studio]:not([data-theme="paper"]) .om-superagent-agent-ico :is([data-provider="cursor-agent"], [data-provider="openai"]) img {
+  filter: brightness(0) invert(1);
+}
+
+/* Right Featured Looping Game Template Card */
+.om-superagent-visual-card {
+  border-radius: var(--motion-radius-step-18);
+  border: 1px solid var(--motion-mcp-gallery-border);
+  background: var(--motion-mcp-gallery-panel);
+  box-shadow: var(--motion-shadow-lg);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.om-superagent-visual-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--motion-space-10);
+  padding: var(--motion-space-12) var(--motion-space-16);
+  background: var(--motion-panel);
+  border-bottom: 1px solid var(--motion-border-subtle);
+}
+
+.om-superagent-featured-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-8);
+  min-width: 0;
+}
+
+.om-superagent-featured-name {
+  font-size: var(--motion-text-body);
+  font-weight: var(--motion-weight-semibold);
+  color: var(--motion-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.om-superagent-featured-author {
+  flex: none;
+  font-size: var(--motion-text-xs);
+  color: var(--motion-dim);
+  font-family: var(--motion-font-mono);
+}
+
+.om-superagent-live-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-6);
+  padding: var(--motion-space-4) var(--motion-space-10);
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-inset);
+  color: var(--motion-muted);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+}
+
+.om-superagent-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-status-on);
+}
+
+/* Continuous 16:9 Looping Video Showcase */
+.om-superagent-demo-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: var(--motion-mcp-stage-bg);
+  overflow: hidden;
+}
+
+.om-superagent-demo-poster,
+.om-superagent-demo-stage > .om-asset-hover-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Card Footer: Publish Platforms + Direct Remix CTA */
+.om-superagent-visual-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--motion-space-12);
+  padding: var(--motion-space-14) var(--motion-space-16);
+  background: var(--motion-panel);
+  border-top: 1px solid var(--motion-border-subtle);
+}
+
+.om-superagent-footer-platforms {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-8);
+}
+
+.om-superagent-stage-footer-label {
+  font-size: var(--motion-text-xs);
+  color: var(--motion-muted);
+  white-space: nowrap;
+}
+
+.om-superagent-stage-platforms {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--motion-space-6);
+}
+
+.om-superagent-platform-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--motion-space-6);
+  padding: var(--motion-space-4) var(--motion-space-8);
+  border-radius: var(--motion-radius-md);
+  background: var(--motion-inset);
+  border: 1px solid var(--motion-border-subtle);
+  color: var(--motion-text);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  white-space: nowrap;
+}
+
+.om-superagent-platform-pill img {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: block;
+  border-radius: var(--motion-radius-xs);
+  background: var(--motion-asset-logo-bg);
+}
+
+.om-superagent-platform-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: var(--motion-radius-xs);
+  background: var(--motion-asset-logo-bg);
+  color: var(--motion-asset-logo-ink);
+  display: inline-grid;
+  place-items: center;
+  font-size: var(--motion-text-step-9);
+  font-weight: var(--motion-weight-bold);
+}
+
+[data-motion-studio] .om-superagent-remix-btn {
+  height: var(--motion-space-32);
+  padding-inline: var(--motion-space-16);
+  border-radius: var(--motion-radius-full);
+  background: var(--motion-brand);
+  color: var(--motion-on-brand);
+  border: 1px solid transparent;
+  font-size: var(--motion-text-md);
+  font-weight: var(--motion-weight-semibold);
+}
+
+[data-motion-studio] .om-superagent-remix-btn:hover {
+  background: var(--motion-signature-band-hover);
+  color: var(--motion-on-brand);
+}
+
+/* Responsive Breakpoints */
+@media (max-width: 940px) {
+  .om-superagent-prompt-page {
+    align-content: start;
+    padding: var(--motion-space-24);
+  }
+}
+
+@container (max-width: 940px) {
+  .om-superagent-stage {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--motion-space-24);
+  }
+}
+
+@media (max-width: 640px) {
+  .om-superagent-prompt-page {
+    padding: var(--motion-space-16);
+  }
+  .om-superagent-hero-title {
+    font-size: var(--motion-text-section);
+  }
+  .om-superagent-prompt-actions {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .om-superagent-prompt-actions > button {
+    width: 100%;
+    justify-content: center;
+  }
+  .om-superagent-visual-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .om-superagent-remix-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}

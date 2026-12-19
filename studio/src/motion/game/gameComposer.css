@@ -1,0 +1,405 @@
+/*
+ * Game Studio composer option pills and pickers (Genre, Art style, Setting, Screen layout).
+ * Ported from OpenGame's Super Agent game composer (studio/src/super-agent/superAgent.css,
+ * ModeComposerControls game top bar) so the hosted Game Studio composer matches the plugin.
+ * Class names keep OpenGame's `om-sa-` prefix to make later syncs a straight diff.
+ */
+
+.om-sa-popover-pill {
+  padding: 4px var(--motion-space-10);
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--motion-muted);
+  font-size: var(--motion-text-xs);
+  text-transform: capitalize;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-popover-pill:hover:not([data-active]) {
+  background: var(--motion-hover);
+  color: var(--motion-text);
+}
+
+.om-sa-popover-pill[data-active] {
+  background: var(--motion-raised);
+  color: var(--motion-text);
+  font-weight: var(--motion-weight-semibold);
+}
+
+.om-sa-composer-top-bar {
+  width: 100%;
+  max-width: 780px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--motion-space-6);
+}
+
+.om-sa-composer-top-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 100%;
+  gap: 6px;
+  height: 32px;
+  padding: 0 var(--motion-space-12);
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--motion-border-subtle) 85%, transparent);
+  background: var(--motion-panel);
+  color: var(--motion-text);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: var(--motion-shadow-xs);
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), border-color var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out), box-shadow var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-game-composer .om-sa-composer-top-pill {
+  padding-inline: var(--motion-space-8);
+  gap: var(--motion-space-4);
+}
+
+.om-game-composer .om-sa-pill-swap {
+  gap: var(--motion-space-4);
+}
+
+.om-sa-composer-top-pill:hover:not(:disabled) {
+  background: var(--motion-hover);
+  border-color: var(--motion-border);
+  box-shadow: var(--motion-shadow-sm);
+}
+
+.om-sa-composer-top-pill[data-active] {
+  background: color-mix(in srgb, var(--motion-accent) 10%, var(--motion-panel));
+  border-color: color-mix(in srgb, var(--motion-accent) 34%, transparent);
+  color: var(--motion-accent);
+  font-weight: var(--motion-weight-semibold);
+}
+
+.om-game-composer .om-sa-composer-top-pill[data-active] {
+  background: color-mix(in srgb, var(--motion-neutral-n0) 15%, transparent) padding-box;
+  border-color: color-mix(in srgb, var(--motion-neutral-n0) 32%, transparent);
+  color: var(--motion-neutral-n1);
+}
+
+:where([data-motion-studio][data-theme='paper']) .om-game-composer .om-sa-composer-top-pill[data-active] {
+  background: var(--motion-neutral-n3);
+  border-color: var(--motion-neutral-n4);
+  color: var(--motion-neutral-n11);
+}
+
+.om-sa-composer-top-pill > svg,
+.om-sa-pill-swap > svg {
+  color: var(--motion-muted);
+  flex-shrink: 0;
+}
+
+.om-sa-composer-top-pill[data-active] > svg,
+.om-sa-composer-top-pill[data-active] .om-sa-pill-swap > svg {
+  color: currentColor;
+}
+
+.om-sa-pill-chevron {
+  transition: transform var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-composer-top-pill[data-open] .om-sa-pill-chevron,
+.om-sa-mode-param-trigger[data-open] .om-sa-pill-chevron {
+  transform: rotate(180deg);
+}
+
+.om-sa-pill-swap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  animation: om-sa-pill-swap 180ms var(--motion-ease-out);
+}
+
+.om-sa-composer-top-pill-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.om-sa-mode-popover {
+  width: min(312px, calc(100vw - 24px));
+  padding: 0;
+  border-radius: var(--motion-radius-lg);
+  border: 1px solid color-mix(in srgb, var(--motion-border-subtle) 85%, transparent);
+  background: var(--motion-panel);
+  box-shadow: var(--motion-shadow-lg);
+}
+
+.om-sa-mode-menu {
+  display: flex;
+  flex-direction: column;
+  padding: var(--motion-space-10);
+  gap: var(--motion-space-10);
+}
+
+.om-sa-mode-menu-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--motion-space-4);
+}
+
+.om-sa-mode-popover .om-sa-mode-menu {
+  max-height: min(440px, 68vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.om-sa-game-pill-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--motion-radius-full);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.om-sa-game-art-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: stretch;
+  gap: var(--motion-space-6);
+}
+
+.om-sa-game-art-option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--motion-space-6);
+  height: auto;
+  min-height: 0;
+  padding: var(--motion-space-8) var(--motion-space-6);
+  box-sizing: border-box;
+  border: 0;
+  border-radius: var(--motion-radius-md);
+  background: transparent;
+  color: var(--motion-muted);
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  line-height: 1.25;
+  text-align: center;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-game-art-option:hover {
+  background: var(--motion-hover);
+  color: var(--motion-text);
+}
+
+.om-sa-game-art-option[data-active] {
+  background: var(--motion-accent-soft);
+  color: var(--motion-accent);
+}
+
+.om-sa-game-art-option img,
+.om-sa-game-art-fallback {
+  width: 56px;
+  height: 56px;
+  border-radius: var(--motion-radius-md);
+  object-fit: cover;
+  background: var(--motion-inset);
+  display: grid;
+  place-items: center;
+}
+
+.om-sa-game-pill-thumb[data-genre-figure],
+.om-sa-game-art-option img[data-genre-figure] {
+  object-fit: contain;
+  border-radius: 0;
+  background: transparent;
+}
+
+.om-sa-game-choice-popover {
+  min-width: 264px;
+  max-width: 310px;
+}
+
+.om-sa-game-choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.om-sa-game-choice-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--motion-space-10);
+  padding: var(--motion-space-8) var(--motion-space-10);
+  border-radius: var(--motion-radius-md);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--motion-text);
+  text-align: left;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), border-color var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-game-choice-row:hover {
+  background: var(--motion-hover);
+}
+
+.om-sa-game-choice-row[data-active] {
+  background: color-mix(in srgb, var(--motion-accent) 10%, var(--motion-panel));
+  border-color: color-mix(in srgb, var(--motion-accent) 28%, transparent);
+}
+
+.om-sa-game-choice-visual {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--motion-radius-md);
+  background: var(--motion-inset);
+  color: var(--motion-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: background var(--motion-duration-fast) var(--motion-ease-out), color var(--motion-duration-fast) var(--motion-ease-out), transform var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-game-choice-row:hover .om-sa-game-choice-visual {
+  transform: scale(1.04);
+  color: var(--motion-text);
+}
+
+.om-sa-game-choice-row[data-active] .om-sa-game-choice-visual {
+  background: color-mix(in srgb, var(--motion-accent) 16%, var(--motion-panel));
+  color: var(--motion-accent);
+}
+
+.om-sa-ratio-glyph {
+  position: relative;
+  display: inline-block;
+  border: 1.5px solid currentColor;
+  border-radius: 3px;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-out);
+}
+
+.om-sa-ratio-glyph[data-ratio='16:9'] {
+  width: 22px;
+  height: 14px;
+}
+
+.om-sa-ratio-glyph[data-ratio='9:16'] {
+  width: 13px;
+  height: 21px;
+}
+
+.om-sa-ratio-glyph::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 4px;
+  height: 1.5px;
+  border-radius: 999px;
+  background: currentColor;
+  transform: translateX(-50%);
+  opacity: 0.7;
+}
+
+.om-sa-game-choice-copy {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.om-sa-game-choice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.om-sa-game-choice-title > strong {
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-semibold);
+  color: var(--motion-strong);
+}
+
+.om-sa-game-choice-title > small {
+  font-family: var(--motion-font-mono);
+  font-size: 10px;
+  font-weight: var(--motion-weight-medium);
+  padding: 1px 5px;
+  border-radius: var(--motion-radius-sm);
+  background: var(--motion-inset);
+  color: var(--motion-muted);
+}
+
+.om-sa-game-choice-row[data-active] .om-sa-game-choice-title > small {
+  background: color-mix(in srgb, var(--motion-accent) 16%, var(--motion-panel));
+  color: var(--motion-accent);
+}
+
+.om-sa-game-choice-copy > span:last-child {
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--motion-muted);
+}
+
+.om-sa-game-choice-check {
+  width: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--motion-accent);
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .om-sa-game-art-option,
+  .om-sa-pill-chevron,
+  .om-sa-pill-swap,
+  .om-sa-game-choice-row,
+  .om-sa-game-choice-visual,
+  .om-sa-ratio-glyph {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+.om-sa-popover-label {
+  display: block;
+  font-size: var(--motion-text-xs);
+  font-weight: var(--motion-weight-medium);
+  color: var(--motion-muted);
+}
+
+@keyframes om-sa-pill-swap {
+  from {
+    opacity: 0.45;
+    transform: translateY(2px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* OpenMotion composer placement: pills sit above the prompt inside the input card. */
+.om-game-composer .om-sa-composer-top-bar {
+  max-width: none;
+  margin: 0;
+}
+
+.om-game-composer .om-game-switch.om-sa-composer-top-pill {
+  gap: var(--motion-space-8);
+  cursor: pointer;
+}
+
+/* The collapsed dock keeps only the prompt line and the send button. */
+.om-game-dock .om-sa-composer-top-bar[data-collapsed='true'] {
+  display: none;
+}
