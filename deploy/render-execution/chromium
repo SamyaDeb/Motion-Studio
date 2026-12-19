@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+NODE_OPTIONS= node /app/deploy/render-execution/chromium-guard.mjs "$@"
+exec /usr/lib/chromium/chromium --site-per-process "$@"

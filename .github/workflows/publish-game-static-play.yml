@@ -1,0 +1,150 @@
+name: Publish and verify OpenGame static play assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Dry-run mode (compute hashes / stage without uploading to R2)
+        type: boolean
+        default: true
+      publish_in_repo_zips:
+        description: Package and publish missing in-repo template zips to releases R2 (e.g. tidebreaker)
+        type: boolean
+        default: true
+      deploy_static_play:
+        description: Unpack and sync official templates to the cookieless static playable bucket
+        type: boolean
+        default: false
+      verify_live:
+        description: Run live verification against GAME_PLAY_PUBLIC_ORIGIN, R2 bundles, and community links
+        type: boolean
+        default: true
+      check_live_assets:
+        description: Also HEAD-check all HTML-referenced local assets and chunk parts during live verification
+        type: boolean
+        default: false
+      template_ids:
+        description: Optional comma-separated subset of template IDs for targeted deploy/verify
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: opengame-static-play-publish
+  cancel-in-progress: false
+
+jobs:
+  publish-in-repo-zips:
+    if: github.repository == 'nexu-io/openmotion' && inputs.publish_in_repo_zips
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Package or publish missing in-repo game template zips
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFLARE_R2_RELEASES_AK }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFLARE_R2_RELEASES_SK }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_PAGER: ''
+          MOTION_R2_ENDPOINT: ${{ vars.CLOUDFLARE_R2_RELEASES_URL }}
+          MOTION_R2_BUCKET: ${{ vars.CLOUDFLARE_R2_RELEASES_BUCKET }}
+          GAME_BUNDLE_PUBLIC_ORIGIN: ${{ vars.CLOUDFLARE_R2_RELEASES_PUBLIC_ORIGIN || 'https://releases.open-design.ai' }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            node --experimental-strip-types scripts/package-in-repo-game-templates.ts \
+              --dry-run \
+              --output "$RUNNER_TEMP/opengame-inrepo-stage"
+          else
+            if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$MOTION_R2_ENDPOINT" ] || [ -z "$MOTION_R2_BUCKET" ]; then
+              echo "::error::CLOUDFLARE_R2_RELEASES_* secrets/vars are required when dry_run=false."
+              exit 1
+            fi
+            node --experimental-strip-types scripts/package-in-repo-game-templates.ts \
+              --publish \
+              --output "$RUNNER_TEMP/opengame-inrepo-stage"
+          fi
+
+  deploy-static-play:
+    if: github.repository == 'nexu-io/openmotion' && inputs.deploy_static_play
+    needs: [publish-in-repo-zips]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install dependencies for S3 SDK uploads
+        run: npm ci --no-audit --no-fund
+      - name: Unpack and deploy static game play site
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+          TEMPLATE_IDS: ${{ inputs.template_ids }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.GAME_PLAY_R2_AK }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.GAME_PLAY_R2_SK }}
+          AWS_EC2_METADATA_DISABLED: 'true'
+          AWS_PAGER: ''
+          GAME_PLAY_R2_ENDPOINT: ${{ vars.GAME_PLAY_R2_ENDPOINT || vars.CLOUDFLARE_R2_RELEASES_URL }}
+          GAME_PLAY_R2_BUCKET: ${{ vars.GAME_PLAY_R2_BUCKET || 'opengame-static-play' }}
+          GAME_PLAY_PUBLIC_ORIGIN: ${{ vars.GAME_PLAY_PUBLIC_ORIGIN || 'https://play.open-design.app' }}
+          APP_PUBLIC_ORIGIN: ${{ vars.APP_PUBLIC_ORIGIN || 'https://apps.open-design.ai' }}
+          GAME_BUNDLE_PUBLIC_ORIGIN: ${{ vars.CLOUDFLARE_R2_RELEASES_PUBLIC_ORIGIN || 'https://releases.open-design.ai' }}
+        run: |
+          args=(--cache-dir "$RUNNER_TEMP/opengame-zip-cache" --output "$RUNNER_TEMP/opengame-static-site")
+          if [ -n "$TEMPLATE_IDS" ]; then
+            args+=(--ids "$TEMPLATE_IDS")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          else
+            if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$GAME_PLAY_R2_ENDPOINT" ] || [ -z "$GAME_PLAY_R2_BUCKET" ]; then
+              echo "::error::GAME_PLAY_R2_* secrets/vars are required when dry_run=false."
+              exit 1
+            fi
+            args+=(--upload)
+          fi
+          node --experimental-strip-types scripts/deploy-static-game-play.ts "${args[@]}"
+
+  verify-live:
+    if: >-
+      always() && !cancelled() &&
+      github.repository == 'nexu-io/openmotion' &&
+      inputs.verify_live &&
+      needs.publish-in-repo-zips.result != 'failure' &&
+      needs.deploy-static-play.result != 'failure'
+    needs: [publish-in-repo-zips, deploy-static-play]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify live cookieless static play domain, R2 bundles, and community links
+        env:
+          TEMPLATE_IDS: ${{ inputs.template_ids }}
+          CHECK_LIVE_ASSETS: ${{ inputs.check_live_assets }}
+          GAME_PLAY_PUBLIC_ORIGIN: ${{ vars.GAME_PLAY_PUBLIC_ORIGIN || 'https://play.open-design.app' }}
+          APP_PUBLIC_ORIGIN: ${{ vars.APP_PUBLIC_ORIGIN || 'https://apps.open-design.ai' }}
+          GAME_BUNDLE_PUBLIC_ORIGIN: ${{ vars.CLOUDFLARE_R2_RELEASES_PUBLIC_ORIGIN || 'https://releases.open-design.ai' }}
+        run: |
+          args=(--expect-listed 375 --expect-top-earning 243 --check-live --check-r2 --check-community)
+          if [ "$CHECK_LIVE_ASSETS" = "true" ]; then
+            args+=(--check-live-assets)
+          fi
+          if [ -n "$TEMPLATE_IDS" ]; then
+            args+=(--ids "$TEMPLATE_IDS")
+          fi
+          node --experimental-strip-types scripts/verify-static-game-templates.ts "${args[@]}"

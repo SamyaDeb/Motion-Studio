@@ -1,0 +1,53 @@
+name: Motion Studio Windows check
+
+# Covers what differs on Windows: starting and stopping Codex, the isolated website reader and the video checks.
+# The tests that use a scripted Codex program need a Unix script and are skipped there.
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/motion-windows-check.yml'
+      - 'src/services/agent-runs/**'
+      - 'src/services/briefs/**'
+      - 'src/workers/website-capture*.ts'
+      - 'src/workers/reference-analysis.ts'
+      - 'gateway/brand-network.ts'
+      - 'shared/creative-brief.ts'
+      - 'tests/cloud/creative-brief.test.ts'
+      - 'tests/cloud/website-capture.test.ts'
+      - 'tests/cloud/reference-analysis.test.ts'
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26.11.1'
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install FFmpeg
+        run: choco install ffmpeg --no-progress --yes
+      - name: Confirm the tools the tests need, so none are skipped quietly
+        run: |
+          test -x "$PROGRAMFILES/Google/Chrome/Application/chrome.exe"
+          openssl version
+          ffmpeg -version | head -1
+          ffprobe -version | head -1
+      - name: Codex process, briefs, website reader and video checks
+        run: |
+          node --test tests/codex-app-server-probe.test.mjs
+          node --test tests/cloud/creative-brief.test.ts tests/cloud/website-capture.test.ts tests/cloud/reference-analysis.test.ts

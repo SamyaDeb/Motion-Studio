@@ -1,0 +1,67 @@
+name: Motion OpenAPI shadow
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compatibility:
+    name: OpenAPI compatibility (advisory)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    continue-on-error: true
+    steps:
+      - name: Checkout PR merge result and both parents
+        uses: actions/checkout@v6.0.2
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Setup pinned Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '26.11.1'
+      - name: Install checksum-pinned oasdiff
+        run: |
+          mkdir -p "$RUNNER_TEMP/oasdiff"
+          curl --fail --silent --show-error --location --retry 2 \
+            https://github.com/oasdiff/oasdiff/releases/download/v1.42.0/oasdiff_1.42.0_linux_amd64.tar.gz \
+            -o "$RUNNER_TEMP/oasdiff/release.tar.gz"
+          cd "$RUNNER_TEMP/oasdiff"
+          echo '38e86350eac8a1cb6e0dfe2e87b0fee04ebb44f552e2db693ce7284cbaed9462  release.tar.gz' | sha256sum -c -
+          tar -xzf release.tar.gz oasdiff
+          echo "$RUNNER_TEMP/oasdiff" >> "$GITHUB_PATH"
+      - name: Read snapshots from exact PR base and head commits
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD^1)" = "$BASE_SHA"
+          test "$(git rev-parse HEAD^2)" = "$HEAD_SHA"
+          mkdir -p "$RUNNER_TEMP/openapi-shadow"
+          printf 'base %s\nhead %s\n' "$BASE_SHA" "$HEAD_SHA" > "$RUNNER_TEMP/openapi-shadow/revisions.txt"
+          for side in base head; do
+            if [[ "$side" == base ]]; then revision="$BASE_SHA"; else revision="$HEAD_SHA"; fi
+            if git cat-file -e "$revision:openapi/motion.openapi.json" 2>/dev/null; then
+              git show "$revision:openapi/motion.openapi.json" > "$RUNNER_TEMP/openapi-shadow/$side.json"
+            fi
+          done
+      - name: Compare old consumers against the new service contract
+        run: |
+          node scripts/openapi-shadow.mjs \
+            "$RUNNER_TEMP/openapi-shadow/base.json" \
+            "$RUNNER_TEMP/openapi-shadow/head.json" \
+            "$RUNNER_TEMP/openapi-shadow"
+      - name: Report infrastructure failure
+        if: failure()
+        run: |
+          echo 'OpenAPI compatibility: **indeterminate** (shadow infrastructure failed; inspect job log).' >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the advisory report
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: openapi-shadow
+          path: ${{ runner.temp }}/openapi-shadow/
+          if-no-files-found: ignore

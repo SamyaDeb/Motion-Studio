@@ -1,0 +1,7 @@
+export const MAX_ASSET_BYTES = 500_000_000;
+export const MAX_FONT_LICENSE_BYTES = 131_072; // 128 KiB
+export const MAX_GENERATION_PROMPT_LENGTH = 20_000;
+
+export function isAssetFileWithinLimit(file: { isFile(): boolean; size: number }) {
+  return file.isFile() && file.size <= MAX_ASSET_BYTES;
+}
