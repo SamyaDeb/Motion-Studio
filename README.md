@@ -1,838 +1,228 @@
-<p align="center"><img src="docs/readme/openmotion-logo.svg" width="420" alt="OpenMotion"></p>
+<p align="center"><img src="packages/design-system/brand/motion-studio.svg" width="96" alt="Motion Studio"></p>
 
-<p align="center"><strong>The open-source Claude Motion &amp; CapCut alternative</strong></p>
+<h1 align="center">Motion Studio</h1>
+
+<p align="center"><strong>A film studio on your own computer that learns your taste.</strong></p>
 
 <p align="center">
-  <picture>
-    <source type="image/webp" srcset="docs/readme/capcut-claude-motion-cover.webp">
-    <source media="(max-width: 600px)" srcset="https://releases.open-design.ai/open-motion/media/sha256/730e1d6235820d39ba8adde42810d1165377992136a3b20290ad5d504abb527b.jpg">
-    <img src="https://releases.open-design.ai/open-motion/media/sha256/730e1d6235820d39ba8adde42810d1165377992136a3b20290ad5d504abb527b.jpg" width="100%" alt="OpenMotion — the open-source Claude Motion and CapCut alternative. Dan Martell’s original and an OpenMotion remake with Riya appear beside each other above the editable Studio timeline.">
-  </picture>
+Approve one brief. Your own AI agent turns it into a short film you can still edit.<br>
+Correct it once, choose to remember the correction, and the next film starts from it.
 </p>
 
 <p align="center">
-  <a href="https://github.com/nexu-io/openmotion"><img src="docs/readme/badges/stars.svg" alt="GitHub Stars · 9.5k (2026-11-09)"></a>
-  <a href="package.json"><img src="docs/readme/badges/node.svg" alt="Node.js 22.18+"></a>
-  <a href="LICENSE"><img src="docs/readme/badges/license.svg" alt="Apache 2.0 license"></a>
-  <a href="https://github.com/nexu-io/open-design"><img src="docs/readme/badges/built-by-opendesign.svg" alt="Built by OpenDesign"></a>
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#what-we-built">What we built</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#safety-and-privacy">Safety</a> ·
+  <a href="#acknowledgements">Acknowledgements</a>
 </p>
 
-<p align="center">
-  <a href="https://open-design.ai/motion/"><img src="docs/readme/badges/website.svg" alt="OpenMotion website" /></a>
-  <a href="https://go.open-design.ai/?utm_source=github&amp;utm_medium=referral&amp;utm_campaign=openmotion&amp;utm_content=readme_en"><img src="docs/readme/badges/opendesign-go.svg" alt="OpenDesign Go model subscriptions" /></a>
-  <a href="https://discord.com/invite/M7NnHS9gNa"><img src="docs/readme/badges/discord.svg" alt="Join the OpenMotion Discord" /></a>
-  <a href="https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=b6cs46dc-acb2-48ed-941d-c45642ead841"><img src="docs/readme/badges/feishu.svg" alt="Join the OpenMotion Feishu group" /></a>
-  <a href="https://x.com/OpenDesignHQ"><img src="docs/readme/badges/x-opendesignhq.svg" alt="OpenDesign on X (@OpenDesignHQ)" /></a>
-  <a href="https://x.com/OpenDesignDevs"><img src="docs/readme/badges/x-opendesigndevs.svg" alt="OpenDesign Developers on X (@OpenDesignDevs)" /></a>
-  <a href="https://www.youtube.com/channel/UChtshixMhvtgBWzoD9R_Qfg"><img src="docs/readme/badges/youtube.svg" alt="OpenDesign on YouTube" /></a>
-</p>
+---
 
-<p align="center"><a href="#desktop-app">Desktop app</a> · <a href="#quick-start">Install</a> · <a href="#agent-wall">Agents</a> · <a href="#showcase">Use cases &amp; remakes</a> · <a href="#features">Why OpenMotion</a> · <a href="#technical-guide">Setup & architecture</a> · <a href="#community">Community</a></p>
+## The problem
 
-<div align="center">
+Short motion films — a product launch, a logo reveal, a website walkthrough — are everywhere, and they are still hard to make.
 
-**English** · [简体中文](docs/README.zh-CN.md) · [日本語](docs/README.ja.md)
+- **Motion design tools are slow to learn.** Timing, easing, typography and layout take years to get right.
+- **AI video generators give you pixels, not a project.** The result is a flat clip. If one word is wrong or the logo appears too briefly, you start over.
+- **AI forgets.** You tell it "no bouncy text" and "hold the logo for two seconds", and on the next film you have to say it all again.
+- **Your material goes to someone else's cloud.** Logos, unreleased products and reference footage get uploaded to services you do not control, and you pay a second subscription on top of the AI plan you already have.
+- **Agents that act on their own are risky.** An agent that can save, export or run commands without asking can overwrite work you cared about.
 
-</div>
+## Our answer
 
-# OpenMotion
+**Motion Studio** runs on your Mac. It uses the AI plan you already pay for — **Codex** with your ChatGPT plan, or **Claude Code** with your Claude plan — to write the film as code. Because the film is code (HTML, CSS and GSAP animation), every word, color, timing and layer stays editable, and the same project renders to an MP4 on your own machine.
 
-OpenMotion is a **full-stack agentic video** studio and an **open-source alternative to Claude Motion and CapCut**. Upload a reference video or paste a social video link to **recreate it with your own brand kit and copy**.
+1. **Brief** — describe the film and add what you have: a website, a reference video (a file or a link), your logo, pictures, fonts, sound and text files. You see exactly what was read, and you approve it.
+2. **Make** — your agent works on that one film and **asks before every save**. You see real frames of the result, and the agent may make one approved repair.
+3. **Correct** — select a text or a shape in the editor and say what should change. Keep the change, or go back.
+4. **Remember** — confirm a correction as a sentence ("Hold the logo for 2 seconds"). Later films receive it. You can see what is remembered and forget it at any time. Memory is optional and off until you agree.
+5. **Finish** — edit by hand, then export an MP4. Films, media and exports never leave your computer.
 
-- 🎬 **Full-stack video recreation.** Code video with HTML. Your agent breaks down the reference, rebuilds its shots and transitions, and generates missing assets. Edit the timing in Studio and render an MP4 from the same project.
-- 🔑 **BYOA — Bring Your Own Agent. BYOK — Bring Your Own Keys.** OpenMotion is free and open source. Recreate videos in [your local agent](#agent-wall) with your own API keys. Supported agents include Claude Code, Codex, and WorkBuddy.
-- 🧩 OpenMotion introduces **Motion.md**, a Markdown format for shot order, timing and transitions. Use it to share how a brand film works, shot by shot.
-- 🎛️ **Images, video, music and voice.** Create artwork with GPT Image 2.6, add a shot with Seedance 2.5, score it with Suno and narrate it with Eleven v4. [Explore the models and providers](#model-wall).
+<a id="quick-start"></a>
 
-<a id="desktop-app"></a>
+## Quick start
 
-### Download the Desktop App (macOS & Windows)
-
-Use OpenMotion Studio in a native cloud-first desktop client (`OpenDesign`) with signed and notarized macOS installers, Windows installers, built-in local Agent MCP auto-connection, and automatic updates.
-
-| Platform | Installer | Notes |
-| --- | --- | --- |
-| **macOS (Apple Silicon · Intel)** | `OpenDesign-<version>-mac-arm64.dmg` / `OpenDesign-<version>-mac-x64.dmg` | Signed & notarized |
-| **Windows (x64)** | `OpenDesign-Setup-<version>-win-x64.exe` / `OpenDesign-Portable-<version>-win-x64.exe` | Installer (auto-updates) & Portable |
-
-**[Download from GitHub Releases (`desktop-v*`) →](https://github.com/nexu-io/openmotion/releases)**
-
-Stable desktop releases are published under independent `desktop-v<version>` tags alongside `SHA256SUMS.txt` (decoupled from npm `v*` releases). Want to run or package the desktop shell from source? See [desktop/](desktop/).
-
-<a id="快速开始"></a> <a id="quick-start"></a>
-
-### Install from ChatGPT Marketplace
-
-**One-click installation. No manual configuration required.** Once installed, create motion videos from scratch, recreate reference videos, or start from a template—all in your conversation.
-
-**[Install OpenMotion in ChatGPT →](https://chatgpt.com/plugins/plugins_6a742d13e88481919b42002864b1bb26)**
-
-<a id="start-in-codex"></a>
-
-### Install in your agent
-
-Install the main Skill with the [Skills CLI](https://github.com/vercel-labs/skills):
-
-```sh
-npx skills add nexu-io/openmotion --skill openmotion
-```
-
-Then ask your agent: **Use OpenMotion to connect Cloud MCP, then help me make a video.** The Skill connects directly to the hosted Streamable HTTP `/mcp` endpoint via OAuth 2.1 without installing a local runtime, and reuses an existing working connection. Installing the Skill alone copies instructions; it does not yet connect MCP.
-
-Copy this instruction into your agent to connect OpenMotion Cloud MCP:
-
-```text
-Read https://github.com/nexu-io/openmotion/blob/main/docs/install.md and follow the instructions to connect OpenMotion in the current agent.
-```
-
-After OAuth authorization, the agent opens the cloud template library and shows the localized welcome followed by three curated project-preview cards via a native MCP App, self-contained HTML document, DSH card, or text fallback. Each onboarding samples three distinct entries from the curated pool of four without waiting for native MCP tool reload or fetching remote reference films for inline previews. Preview a card, choose **Recreate template**, then send your brief to start creating. [Cloud MCP connection guide](docs/install.md) · [Onboarding reply rules](docs/install.md#installation-success-reply)
-
-### Legacy local source & npm installation (optional)
-
-Cloud MCP setup above is the default Agent connection path. For self-hosted deployments see [deploy/README.md](deploy/README.md). Legacy local source/stdio setup and published npm application recipes remain archived for explicit local use:
-
-```text
-Read https://releases.open-design.ai/motion and follow the instructions to install and connect the published npm application in the current agent.
-```
-
-[Archived legacy local source & npm guide](docs/templates/legacy-npm-install.md) · [npm installation and diagnostics](docs/npm-installation.md). Published npm versions can lag behind this checkout.
-
-### Run the repository locally
-
-Use Git, npm and Node.js 26.11.1:
-
-```sh
-git -c filter.lfs.process= -c filter.lfs.smudge= -c filter.lfs.required=false clone --depth 1 --single-branch --branch main https://github.com/nexu-io/openmotion.git
-cd openmotion
-npm ci
-npm run build:studio
-npm start
-```
-
-Open the actual `studioUrl` or `previewUrl` printed at startup, then choose **Template library**. Studio and MCP read the templates in this checkout. To connect your agent to this same copy, follow [source setup and MCP configuration](#agent-setup). [Clone size and optional media](docs/repository-storage.md)
-
-
-### Run Motion Studio privately on a Mac
-
-Motion Studio turns one approved brief into a film you can edit. Films, media and exports stay on your own computer, and your own Codex plan does the creative work.
-
-- **Brief:** a prompt, a public website, a reference video (a file, or a link and the part to use), your logo, pictures, fonts and sound. You see what was read and approve it before anything starts.
-- **Make:** Codex works on this one film only and asks before every save. A finished film is kept when you answer late. Claude Code can continue the same film.
-- **Correct:** change the whole film or one selected text from inside the editor, then keep it or go back.
-- **Remember:** confirm a correction as a sentence, and later films get it. You see exactly what was used and can forget it. This needs a Geniffy key and is off until you agree.
-- **Finish:** edit text, color, timing and layers by hand, then export an MP4.
-
-One command starts the app with its database, storage and video renderer:
+**You need:** a Mac (Apple silicon or Intel), about 5 GB free, [Homebrew](https://brew.sh), Node.js 26.11.1, and Codex or Claude Code signed in with your own plan. No API key is needed.
 
 ```sh
 brew install postgresql@16 redis minio
-npm ci && NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio
+nvm install 26.11.1 && nvm use 26.11.1
+
+npm ci
+NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio
 npm run motion:start
 ```
 
-`npm run motion:status` shows what is running and `npm run motion:stop` stops it. [Setup, editing, export, backup and recovery](docs/motion-studio-local.md) · [Try everything in 20 minutes](docs/motion-studio-test-checklist.md)
+Open **<http://127.0.0.1:4173/motion>**.
 
-Limits: macOS only, with Homebrew and Node.js 26.11.1. Making films needs Codex with a ChatGPT plan and uses that plan's limits. Codex, website reading, video links and memory use the internet. Video links do not work for every site, and you need the right to use the video. Codex looks at a few frames, so watch a film before you use it.
+The first start downloads pinned copies of Chrome for Testing, FFmpeg and yt-dlp (about 300 MB), checks them, and creates an empty database with its own passwords. After that, a start takes a few seconds and works without the internet.
 
-### Start from an existing project
-
-Import a **HyperFrames project ZIP** into OpenMotion to continue editing its composition and local assets. Compress the project folder, open **All projects → Import projects**, then select the imported copy to edit in Studio or with your Agent. Import creates an independent copy and requires a supported native project structure.
-
-[Step-by-step import guide, required files and compatibility](docs/project-archives.md#import-from-hyperframes)
-
-<a id="agent-wall"></a>
-
-**22 local agents** · [Choose your agent](#choose-agent)
-
-<p align="center"><a href="#choose-agent"><picture><source media="(max-width: 600px)" srcset="docs/readme/agents/local-agents.mobile.png"><img src="docs/readme/agents/local-agents.png" width="100%" alt="WorkBuddy, Codex CLI, Claude Code, OpenCode, Hermes, Antigravity, Gemini CLI, Grok Build, Kimi CLI, Cursor Agent, Qwen Code, Qoder CLI, GitHub Copilot, Pi, Kiro CLI, Kilo, Mistral Vibe, DeepSeek TUI, Reasonix, Aider, Devin, Trae CLI"></picture></a></p>
-
-<a id="showcase"></a> <a id="brand-before-after"></a> <a id="what-can-you-make"></a>
-<a id="use-cases-and-remake-examples"></a>
-
-## 🎞️ Use cases and remake examples
-
-Explore product demos, brand films, talking-head videos and more. The previews below show reference videos.
-
-**[Browse the full template library →](https://open-design.ai/templates/)** — Find more templates, full videos, Motion.md and recreation instructions.
-
-### AI recuts & revisions
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/many-possible-futures.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/f4a30a4a3b2dbc5c43df68837bebb284d204a1408394e248d7df339154914917.gif" width="480" alt="Build a story from multiple scenes"></picture><br>
-<strong>OpenAI · Build a story from multiple scenes</strong><br>
-Connect different scenes around one narrative idea, then expand into a broader montage.<br>
-<a href="https://open-design.ai/templates/many-possible-futures-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/making-of-window-collage.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/dae76ee380e75eb257be035bda3697981c5cce42b53a0f61da34c46687b52e1d.gif" width="480" alt="Recut a making-of collage"></picture><br>
-<strong>Anthropic · Recut a making-of collage</strong><br>
-Layer clips and screenshots in sequence, keeping the main title readable above them.<br>
-<a href="https://open-design.ai/templates/making-of-window-collage-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-### Product launches & demos
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/notion-custom-agents.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/b62ffb99195f35396b6ec0b5f8f0abb8552ffd2493a5e982e5e10fd640c44a0f.gif" width="480" alt="Show a problem, then the solution"></picture><br>
-<strong>Notion · Show a problem, then the solution</strong><br>
-Move from crowded tasks to coordinated agents; adapt the sequence to your own product.<br>
-<a href="https://open-design.ai/templates/notion-custom-agents-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://releases.open-design.ai/open-motion/media/sha256/66bc3f14f916a58800562af5b2c8412b2f554f36a435da950faa39ef4b82da96.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/ecbb5b36bf9997451a02fbf6db8ef9083b93326eb81b5bd1c29b7ca988d008cd.gif" width="480" alt="Turn demand into a product reveal"></picture><br>
-<strong>OpenAI · Turn demand into a product reveal</strong><br>
-Build momentum with overlapping requests, then reveal the app in one clear beat.<br>
-<a href="https://open-design.ai/templates/demand-becomes-a-desktop-release-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-### Brand films & motion
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/a-world-connected-by-computational-fragments.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/d94806d916b9b7d9325db6901cc36b890ee0e4ff7503bfbd888b2d258b985925.gif" width="480" alt="Connect worlds through motion"></picture><br>
-<strong>Kimi · Connect worlds through motion</strong><br>
-Use code strips, offset slices and transitions to connect a series of brand scenes.<br>
-<a href="https://open-design.ai/templates/a-world-connected-by-computational-fragments-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/slack-slack.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/e5f730483a177dad8cebd3f19728d04a590a075691ca2c48544c05c73490a505.gif" width="480" alt="Rebuild a brand mark"></picture><br>
-<strong>Slack · Rebuild a brand mark</strong><br>
-Break a mark into simple shapes and reassemble it with your own colors and name.<br>
-<a href="https://open-design.ai/templates/slack-slack-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-### Explainers & tutorials
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://releases.open-design.ai/open-motion/media/sha256/79e74122a92470f1cfe4ce39552b1eacad81bf316514605fef8d64f0c62eea4b.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/f6372a94259356a96f71ab0be2414f2c793d4fc823a45bfba70ca53dba595f04.gif" width="480" alt="Explain a connected workflow"></picture><br>
-<strong>Anthropic · Explain a connected workflow</strong><br>
-Follow one question through data, actions and slides, keeping the context visible.<br>
-<a href="https://open-design.ai/templates/connected-tools-evidence-chain-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/an-agent-payment-with-human-approval.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/caf3c5ba8c42668634ed37bfb7bf70b08aff3897eef89cc5b62980c1402532e4.gif" width="480" alt="Show an approval step by step"></picture><br>
-<strong>Stripe · Show an approval step by step</strong><br>
-Carry the same request from a conversation to phone confirmation with clear visual continuity.<br>
-<a href="https://open-design.ai/templates/an-agent-payment-with-human-approval-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-### Data stories & charts
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/mathematics-as-evolving-geometry.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/a1044ff2c0fadb69adc1eb9274e40665d7b4f87cd95e951d5dcb0e0d1cbedf1b.gif" width="480" alt="Turn complex ideas into diagrams"></picture><br>
-<strong>OpenAI · Turn complex ideas into diagrams</strong><br>
-Transform one geometric diagram into the next using shared points and connecting lines.<br>
-<a href="https://open-design.ai/templates/mathematics-as-evolving-geometry-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://releases.open-design.ai/open-motion/media/sha256/be5fc241ac81b90d7e7ded0bf1c90040d2823e6c659420d636722b5935c6e452.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/86184ef3b1da142db2dde7cfda80b69635e5adb9c2f6d0c0b87dc9c3e0bc7cb5.gif" width="480" alt="Make results progressively visible"></picture><br>
-<strong>Anthropic · Make results progressively visible</strong><br>
-Move from an overview to individual findings, then show the action taken for each result.<br>
-<a href="https://open-design.ai/templates/scan-to-suggested-fix-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-### Music & art visuals
-
-<table width="100%">
-<tr>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/controllable-song-composition.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/5e5f90231e7f456d70f002694eae9f3b1605bc06240e98224f719c8e1dcbbfa0.gif" width="480" alt="Visualize a song taking shape"></picture><br>
-<strong>ElevenLabs · Visualize a song taking shape</strong><br>
-Connect the prompt, sections and tempo to a waveform and the finished piece.<br>
-<a href="https://open-design.ai/templates/controllable-song-composition-motion-design/">View template</a>
-</td>
-<td width="50%" valign="top">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/live-templates/living-waveform-poster.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/1c892636aac9911c05b6aa44667d1e18c7b8813a47d55d408ba21595020cb121.gif" width="480" alt="Animate a music poster"></picture><br>
-<strong>Deezer · Animate a music poster</strong><br>
-Keep the headline steady while flowing waves add rhythm around it.<br>
-<a href="https://open-design.ai/templates/living-waveform-poster-motion-design/">View template</a>
-</td>
-</tr>
-</table>
-
-<a id="creator-video-gallery"></a> <a id="presenter-motion"></a>
-
-### AI talking-head edits
-
-Build a clear story around a speaker, with readable captions, screen inserts and animated keywords. Use these references to find a style for your own recording.
-
-<table width="100%">
-<tr><th colspan="3" align="left">🎓 Teach & explain</th></tr>
-<tr>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/careerwithriya.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/7716c7166bf9f098f67845d55872e08f5765eaeb1439eb5760db785fa6d2d41e.gif" width="216" alt="Presenter video reference: 6 essential skills to transform your career"></picture><br>
-<strong>6 essential skills to transform your career</strong><br>
-Numbered points + kinetic keywords<br>
-<sub>Reference · @careerwithriya</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/dan-martell-tools.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/0d7e7316322a28b6ce9013beaee4208c84b12bbb5565f04fcbc175c72e6aeadc.gif" width="216" alt="Presenter video reference: What's the best AI tool right now?"></picture><br>
-<strong>What's the best AI tool right now?</strong><br>
-Presenter + floating tool cards<br>
-<sub>Reference · Dan Martell</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/harpercarrollai.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/9b4a957dc004efc4f1ddfdfed546ca3ccc6b1a1978c15d0887d0175b84caa39f.gif" width="216" alt="Presenter video reference: 10 Days of AI Basics, Day 1"></picture><br>
-<strong>10 Days of AI Basics, Day 1</strong><br>
-A personal lesson + readable captions<br>
-<sub>Reference · @harpercarrollai</sub>
-</td>
-</tr>
-<tr><th colspan="3" align="left">🖥️ Show the workflow</th></tr>
-<tr>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/ali-abdaal-workflow.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/03b9096a894f0572289ec31f9476854e660113852a97b4898c5b88158030b9a8.gif" width="216" alt="Presenter video reference: 5 tools I use every day"></picture><br>
-<strong>5 tools I use every day</strong><br>
-Desk-side story + workflow inserts<br>
-<sub>Reference · Ali Abdaal</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/john-tagudin-capso.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/a8a09b0b4837125c948bcdeff964ae7a9ff971ea0275927d045bc72f81141d72.gif" width="216" alt="Presenter video reference: Tool demo with callouts"></picture><br>
-<strong>Tool demo with callouts</strong><br>
-Presenter + screens + callouts<br>
-<sub>Reference · @john.tagudin</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/aiwithsachi.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/e04f9c2fdfb1bce2a2f83bbf28bde8765af58c589bb52b904694ff8113d61a7e.gif" width="216" alt="Presenter video reference: Top 5 plugins to install in Claude"></picture><br>
-<strong>Top 5 plugins to install in Claude</strong><br>
-A spoken list + supporting screenshots<br>
-<sub>Reference · @aiwithsachi</sub>
-</td>
-</tr>
-<tr><th colspan="3" align="left">🎬 Tell a story, show a product</th></tr>
-<tr>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/khris-sheer-founder.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/0359b48294cb978df976f9ae2ab6ca4644854bee438dca09accc1144c30259bc.gif" width="216" alt="Presenter video reference: The Founder Experiments, Ep. 1"></picture><br>
-<strong>The Founder Experiments, Ep. 1</strong><br>
-Founder diary + everyday B-roll<br>
-<sub>Reference · @khris.sheer</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/ugc-rachelll.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/0b779052281e89a3efc44e5a4b4492e245a12a14c0c5118813e59876419ad5c5.gif" width="216" alt="Presenter video reference: AI creator with product"></picture><br>
-<strong>AI creator with product</strong><br>
-Product story + proof + picture-in-picture<br>
-<sub>Reference · @ugc.rachelll</sub>
-</td>
-<td width="33%" valign="top" align="center">
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/people/kevinstratvert.jpg"><img src="https://releases.open-design.ai/open-motion/media/sha256/31655004df5561a835eacd093fdd7e2a247b3c5fec0a9074ce59c6d9c9c56291.gif" width="216" alt="Presenter video reference: Stop Paying for 5 AI Tools"></picture><br>
-<strong>Stop Paying for 5 AI Tools</strong><br>
-Product tutorial + live demonstration<br>
-<sub>Reference · Kevin Stratvert</sub>
-</td>
-</tr>
-</table>
-
-<a id="features"></a>
-<a id="why-openmotion"></a>
-
-## ✨ Why OpenMotion
-
-<a id="what-is-openmotion"></a> <a id="openmotion-是什么"></a> <a id="video-is-code"></a>
-
-### 1. A full-stack agentic video studio
-
-**Code video with HTML.** OpenMotion uses HTML, CSS and JavaScript to describe scenes, typography, layout, transitions and timing. Recorded footage, generated clips, images, music and voice-over become media inside the composition. The same project opens in Studio and renders to MP4.
-
-![Your local agent, optional media-model accounts and creative resources feed a workflow of understanding the reference, coding scenes, generating missing media, editing and rendering MP4 with reusable source.](docs/readme/diagrams/creation-stack.svg)
-
-**Write it. Watch it. Change it. Render it.** Ask your agent to replace the product, tighten the hook, add a presenter, change the captions or try another ending. It edits the project source; you review the result in the visual editor. Local MCP clients use the project tools, while agents with shell access can follow the Skills and pinned CLI workflow. [Agent setup](#agent-setup) · [Native composition guide](skills/openmotion-production/references/native.md) · [Example HTML project](template-library/product-promo/index.html)
-
-If historical media are unavailable, an Agent restore is refused before changing the project. The editor shows a dismissible error with the affected file paths and confirms that the current project is unchanged.
-
-<a id="studio-in-use"></a>
-
-<img src="docs/readme/live-product/editor.en.jpg" width="100%" alt="The sample project in Studio with its compositions, video preview, scene timeline and audio waveform.">
-
-Review your video, arrange clips and export from the same Studio workspace.
-
-#### What you can change in Studio
-
-| In the Studio | What you can do today |
+| Command | What it does |
 | --- | --- |
-| **Story and timeline** | Import and arrange media; have the agent trim, reorder and revise against a script or confirmed timecodes |
-| **Motion and captions** | Author animated type, transitions, callouts, charts and captions around your content |
-| **Media and sound** | Import your material and generate images, video, music and TTS voice-over through the built-in model integrations |
-| **Image revision** | Generate candidates with a reference-capable image model and adopt a replacement while preserving timing and animation |
-| **Preview and versions** | Review in Studio, edit by hand or with your agent, and return to the project for the next revision |
-| **Export and source** | Render a fixed version to MP4 and retain the HTML, CSS, JavaScript and media |
+| `npm run motion:start` | Starts the database, storage, queue, API, workers and renderer — or only what is missing after a crash |
+| `npm run motion:status` | Shows each part, its process and its log |
+| `npm run motion:stop` | Stops everything in the right order |
 
-> “Keep the reveal we approved. Replace the middle scene with this screen recording, tighten the opening using these timecodes, and hold our final CTA for two more seconds.”
+**Optional memory:** put `GENIFFY_API_KEY=...` in `.env`. Without it, everything else works the same.
 
-[Projects and versions](docs/project-workspace.md)
+More: [full local guide](docs/motion-studio-local.md) (setup, export, backup, recovery) · [try everything in 20 minutes](docs/motion-studio-test-checklist.md)
 
-<a id="share-an-editable-remake"></a>
+<a id="how-it-works"></a>
 
-#### From a reference clip to an editable remake
+## How it works
 
-1. **Break down the reference.** Pick a sequence. Record its shot order, transitions and sound cues in Motion.md, and mark what you want to replace.
-2. **Rebuild the shots.** Your agent rebuilds the HTML scenes using your brand kit, copy and visuals, then arranges them on an editable timeline in Studio.
-3. **Compare the cuts.** Watch the same moment in the original and the remake. Adjust the timing, movement and sound, then play the sequence through.
-4. **Export and share.** Render the MP4 and keep the HTML source and media. To share a project others can adapt, include its Motion.md, a preview and assets you can redistribute. [Project contribution checklist](library/ENTRY_TEMPLATE.md)
+### 1. A brief you approve
 
-<a id="bring-your-agent-and-keys"></a>
+The **Motion** page combines all your inputs into one versioned brief:
 
-### 2. Free and open source. Use your local agent and bring your own keys.
+- **Prompt** — what the film is about, its length and aspect ratio (16:9, 9:16 or 1:1).
+- **Website** — read in a separate, closed-off process without running the page's scripts. It returns a screenshot, the logo, headlines and the color palette. Pages that only draw themselves with scripts or show a loading screen are still read, and the app says when it found little.
+- **Reference video** — a file (up to 60 seconds and 200 MB) or a public link to a video or its page. You tick **I may use this video** and pick a part of up to 60 seconds. The app downloads that part, measures it and **deletes it**. Only frames and measured values stay: cuts, fades, shot lengths, colors, amount of movement and the beat of the music. You then tick what the film should follow — for example only the pace.
+- **Your files** — logo, pictures, fonts, sound and plain text.
+- **Style or template** — pick a style, or start from one of the built-in templates.
 
-<a id="choose-agent"></a>
+Nothing starts until you press **Approve and create film**. Website text and files are passed to the agent as information, never as instructions.
 
-**Choose your agent.** WorkBuddy, Codex, Claude Code and DeepSeek Harness have installation instructions. Other buttons open the shared MCP and CLI setup.
+### 2. Your agent makes the film
 
-<p>
-  <a href="#workbuddy-setup"><img src="docs/readme/agents/workbuddy-badge.svg" width="144" height="34" alt="WorkBuddy" /></a>
-  <a href="#agent-setup"><img src="docs/readme/agents/codex-badge.svg" width="144" height="34" alt="Codex CLI" /></a>
-  <a href="#claude-setup"><img src="docs/readme/agents/claude-code-badge.svg" width="144" height="34" alt="Claude Code" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/opencode-badge.svg" width="144" height="34" alt="OpenCode" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/hermes-badge.svg" width="144" height="34" alt="Hermes" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/antigravity-badge.svg" width="144" height="34" alt="Antigravity" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/gemini-badge.svg" width="144" height="34" alt="Gemini CLI" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/grok-build-badge.svg" width="144" height="34" alt="Grok Build" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/kimi-badge.svg" width="144" height="34" alt="Kimi CLI" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/cursor-badge.svg" width="144" height="34" alt="Cursor Agent" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/qwen-badge.svg" width="144" height="34" alt="Qwen Code" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/qoder-badge.svg" width="144" height="34" alt="Qoder CLI" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/copilot-badge.svg" width="144" height="34" alt="GitHub Copilot" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/pi-badge.svg" width="144" height="34" alt="Pi" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/kiro-badge.svg" width="144" height="34" alt="Kiro CLI" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/kilo-badge.svg" width="144" height="34" alt="Kilo" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/vibe-badge.svg" width="144" height="34" alt="Mistral Vibe" /></a>
-  <a href="#deepseek-setup"><img src="docs/readme/agents/deepseek-badge.svg" width="144" height="34" alt="DeepSeek TUI / Harness" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/reasonix-badge.svg" width="144" height="34" alt="Reasonix" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/aider-badge.svg" width="144" height="34" alt="Aider" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/devin-badge.svg" width="144" height="34" alt="Devin" /></a>
-  <a href="#local-agent-connection"><img src="docs/readme/agents/trae-badge.svg" width="144" height="34" alt="Trae CLI" /></a>
-</p>
+The agent gets a short, fixed set of tools for **this one film only**, plus the motion guides that fit your brief. It cannot touch other projects, create or delete projects, or generate media.
 
-| Bring your own… | Make it work for your video |
-| --- | --- |
-| **🤖 Agent — BYOA** | Connect your existing local agent through Skills and MCP, with CLI access where supported. Keep your preferred client, account and working context. |
-| **🔑 Keys — BYOK** | Connect supported media-provider API keys in Model Settings. Choose models for images, video, music and TTS; supported local media integrations can use your existing agent login. |
-| **🎨 Brand and material** | Add your logo, fonts, screenshots, camera footage, script and music. Keep identity and approved assets in the Brand Kit section of Motion.md. |
-| **🧩 Starting resources** | Browse references, motion components, templates and community Skills. Pick a direction, give the source or reference to your agent, and make it yours. |
+- Every save, restore, import or export shows **Allow once** / **Do not allow**. Each "Allow once" covers exactly one request.
+- After saving, the app renders real frames and shows them to the agent and to you. The agent may ask for **one** repair.
+- You have 60 minutes to answer, and you can reload or close the page in the meantime. Turn on notifications to be called when there is a question.
+- If nobody answers, the agent stops or the app stops, the finished film is **kept**, and you choose **Save this film** or **Discard**.
+- **Full access** (off by default) gives the agent what it has in a terminal — commands, files, the web — inside a working folder for this film. Every command and file change is shown to you exactly before it runs.
 
-**The OpenMotion creation pipeline is open source: Skills, project tools, model integrations, Studio and rendering.** Run it locally, inspect the implementation and extend the parts you need. OpenMotion charges no software subscription or per-render fee for this local workflow. You can also work with your own footage, images and audio without invoking media-generation APIs.
+### 3. Change it from the editor
 
-Provider credentials stay in your workspace, separate from the video project. Your agent and media providers bill any subscriptions or usage to your own accounts. [Agent setup and compatibility](docs/agent-adapters.md)
+The editor's **AI** panel works on the whole film or on a selected text or shape. While the agent works you can watch and play, but not edit, so nothing is overwritten. Afterwards you keep the change or go back to the version before. The full OpenMotion editor — timeline, layers, text, color, timing, undo and version history — works on every agent-made film.
 
-<a id="make-your-motion-language-reusable"></a> <a id="motion-design-community"></a>
+### 4. Memory that you control
 
-### 3. 300+ Motion.md guides for video recreation
+When you correct a film, the app offers to remember the correction as a sentence, either **for all future films** or **for this film only**.
 
-OpenMotion introduces **Motion.md**: a Markdown format for shot order, timing, transitions and the assets you can replace. The online library brings reference videos and their motion guides into the same detail page.
+- Before each run you can see exactly which sentences are sent to the agent.
+- **What is remembered** lists everything; **Forget** removes one sentence or all of them.
+- Decisions for one film stay in the local database. Only sentences you chose to remember for all films go to the hosted memory service.
+- With memory off, or without a key, films are made the same way, just without those sentences.
 
-The Brand Kit section records your identity, voice and approved product facts; the Design section can reference an independent `DESIGN.md` for visual rules. Keep the reference’s motion and pacing while making the result recognizably yours.
+### 5. Continue in another agent
 
-To share an industry or brand system, use the [Motion Package v0.2 draft](docs/motion-package-spec.md) and [authoring toolkit](packages/motion-package/README.md). A package combines the design and motion documents with materials, declared dependencies and optional `SKILL.md`. The included recipe demonstrates two content presets; automatic Studio import and rendered fidelity remain separate from package validation.
+Every film is also available through the local MCP server at `http://127.0.0.1:4173/mcp`. Start a film with Codex in the browser and continue it in Claude Code from your terminal — with the same brief, versions and decisions. **MCP · Connect Agent** in the app creates a token (valid 90 days, revocable) and shows the command to run.
 
-![Motion.md and brand context](docs/readme/diagrams/creative-context.svg)
+### 6. Export on your machine
 
-<a id="resources-to-start-from"></a> <a id="motion-gallery"></a>
+**Export → MP4** renders the film in a sandboxed Chrome with FFmpeg. Exports are immutable, and edits during an export do not change its result.
 
-#### Find a template, then make it yours
+<a id="what-we-built"></a>
 
-Browse by **reference brand, use case and video type**, or search for a specific idea. A template detail page brings together the preview, visual style, production notes and Motion.md download. Choose **Recreate template** in Studio to copy a prompt for your agent.
+## What we built on top of OpenMotion
 
-Reference-only entries start a reconstruction workflow. When editable source is available, your agent can adapt the project directly.
+Motion Studio is a fork of [OpenMotion](https://github.com/nexu-io/openmotion), an open-source, agent-driven motion video studio. OpenMotion already provides the Studio web app, the timeline editor, versioned projects, an MCP server for agents, an asset library, templates, motion-design skills and an HTML-to-video renderer. It is built for cloud hosting and for connecting your own agent from outside.
 
-![Find a template, then make it yours](docs/readme/live-product/library.en.jpg)
+We turned it into a **private, local film studio** where the agent is started from the page, works from an approved brief, asks before it changes anything, and gets better with the person's confirmed corrections.
 
-[Browse the template library](https://open-design.ai/templates/)
+Base: OpenMotion `e71c2b6c` (11 December 2026). Our work spans 16–19 December 2026: **69 commits, 247 files, about 26,000 lines added** (including tests, documents and translations into ten languages; program code is less than half).
 
-<a id="all-in-one-studio"></a> <a id="full-video-creation-stack"></a>
-
-<a id="model-wall"></a>
-
-### 4. Multimodal generation: images, video, music and speech
-
-**BYOK makes your multimodal accounts part of the video workflow.** Add your supported provider keys in **Model Settings**, choose your models, and generate images, video, music and speech through the Studio's **Model Gateway**. Preview candidates and adopt the results into the same project your agent and Studio edit. The supported local image path can reuse your existing agent login.
-
-Connect fal.ai in **Model Settings** and refresh its catalog to find GPT Image 2.6, Nano Banana 2.1, FLUX.3, Seedance 2.5, Kling 4.0, Wan 3.0 and Eleven v4. The presets below also appear before you refresh.
-
-<p><img src="docs/readme/models/codex.svg" width="133" alt="Codex Image">
-<img src="docs/readme/models/nano-banana.svg" width="133" alt="Nano Banana 2">
-<img src="docs/readme/models/flux.svg" width="133" alt="FLUX Schnell">
-<img src="docs/readme/models/seedance.svg" width="133" alt="Seedance 2.0">
-<img src="docs/readme/models/wan.svg" width="133" alt="Wan 2.2">
-<img src="docs/readme/models/suno.svg" width="133" alt="Suno v4">
-<img src="docs/readme/models/kokoro.svg" width="133" alt="Kokoro"></p>
-
-| Make what the video needs | Built-in model catalog examples | Bring it into your film |
+| Area | What we added | Where |
 | --- | --- | --- |
-| **🖼️ Images** | Codex Image; Nano Banana 2 via Atlas Cloud; FLUX Schnell via fal.ai | Brand visuals, scene artwork and supporting images; reference-based editing with Codex Image or an OpenDesign account image model that supports edits |
-| **🎬 Video** | Seedance 2.0 via Atlas Cloud; Wan 2.2 via fal.ai | Generated shots and B-roll to combine with your footage and motion |
-| **🎵 Music** | Suno v4 via Atlas Cloud | A soundtrack built around your mood and creative brief |
-| **🎙️ TTS / voice-over** | Kokoro via fal.ai | Narration from your approved script, placed alongside the visuals and music |
+| **Local profile and launcher** | A focused Motion Studio profile; one command that starts, checks and stops PostgreSQL, Redis, MinIO, the API, the workers and the renderer, with pinned and verified Chrome, FFmpeg and yt-dlp | `scripts/motion-studio.mjs`, `docs/motion-studio-local.md` |
+| **Agent bridge** | Runs the person's own signed-in Codex (app-server protocol) or Claude Code from the browser: one run, one project, a scoped token, approvals, event replay, rollback and kept films | `src/services/agent-runs/`, `src/auth/agent-run-grants.ts`, `src/mcp/agent-run-scope.ts` |
+| **Creative brief** | Versioned multi-input brief with an approval step; runs start from it | `src/services/briefs/`, `shared/creative-brief.ts`, `studio/src/motion/BriefComposer.tsx` |
+| **Website reading** | Isolated capture in a separate process, without page scripts, over a pinned network connection; reads pages behind loading screens and takes the logo by itself | `src/workers/website-capture*.ts` |
+| **Reference video** | Server-side checks, links to videos or video pages, part selection, download-measure-delete, cut/fade/shot/color/motion/beat measurements | `src/workers/reference-*.ts`, `src/workers/video-link.ts`, `shared/video-link.ts` |
+| **Routes, styles, templates** | Chooses the right production guide from the brief, offers styles, starts from a template, shows rendered frames and allows one approved repair | `shared/film-route.ts`, `shared/film-styles.ts`, `src/services/agent-runs/film-frames.ts` |
+| **Memory** | Consent, local record, exact display of what was used, film-only decisions, forgetting, and use in every run; works without it | `src/services/memory-*.ts`, `shared/memory.ts`, `studio/src/motion/MemoryPanel.tsx` |
+| **Editor AI panel** | Change a whole film or one selected element, with saves tied to the run's version and a read-only editor during a run | `studio/src/motion/EditorAgentPanel.tsx` |
+| **Safe rendering** | Preview and export can only load the film's own files and a local GSAP copy; resource limits; one export at a time | `shared/local-render-guard.mjs`, `shared/render-gate.mjs`, `src/workers/local-render.ts` |
+| **Local security** | Rejects foreign hosts and origins and tokenless MCP access in local mode | `src/auth/request-guard.ts` |
+| **Claude Code support** | A second runner with the same tools, approvals and kept films; agent choice remembered per computer | `src/services/agent-runs/claude-runner.ts` |
+| **Quality** | 11 new database migrations, unit and integration tests for every part, a browser test of the whole app with a scripted agent, a manual checklist and generated third-party notices | `tests/cloud/`, `tests/e2e/`, `THIRD_PARTY_NOTICES.md` |
 
-> “Use the Brand Kit section of our Motion.md and our approved script. Generate artwork for the opening, a video insert, background music and TTS narration. Add the selected results to the recreated project, align the sound and visuals, then show me the full cut.”
+Every step was planned and recorded with evidence: [product plan and ledger](docs/product-plan/) — start with the [requirements](docs/product-plan/00-prd.md), the [status log](docs/product-plan/16-status.md) and the [submission notes](docs/product-plan/17-submission.md).
 
-[Model catalog](src/services/model-gateway.ts) · [Provider setup and endpoints](docs/model-gateway.md)
+### What we reused, and what is ours
 
-<a id="technical-guide"></a>
-<a id="setup-and-technical-documentation"></a>
+| Reused, not ours | Ours |
+| --- | --- |
+| OpenMotion: Studio, editor, timeline, versions, MCP server, asset library, templates, skills, export | The brief with its approval, and runs that start from it |
+| HyperFrames: film format, player and renderer | The agent bridge: one run, one project, scoped tools, approval, rollback, kept films |
+| GSAP, Chrome, FFmpeg, yt-dlp, PostgreSQL, Redis, MinIO | Website reading without page scripts, and reference video checks |
+| Geniffy: storage and search of remembered sentences | Consent, local record, exact display, forgetting, and use in each run |
+| Codex and Claude Code: the creative work | The editor panel, the frame check with one repair, the render guard, the launcher |
 
-## 🛠️ Setup and technical documentation
+<a id="architecture"></a>
 
-When choosing or replacing media, creation workflows share a [material sourcing policy](skills/openmotion-production/references/materials.md): reuse suitable supplied assets, prefer original sources for established subjects, and create original/supporting visuals as needed. Explicit user constraints and each workflow’s supported scope still apply.
+## Architecture
 
-### Install from source
+```mermaid
+flowchart TD
+  U[Browser: Motion Studio] <-->|same-origin API + live events| S[Local server on 127.0.0.1]
+  S <--> A[Agent bridge]
+  A <--> C[Codex — your ChatGPT plan]
+  A <--> H[Claude Code — your Claude plan]
+  C <--> M[Local MCP: film tools + motion guides]
+  H <--> M
+  S <--> P[(PostgreSQL + MinIO: films, versions, brief)]
+  M <--> P
+  S --> I[Isolated website and reference-video reading]
+  I --> P
+  S <-->|opt-in: remembered sentences only| G[Geniffy memory]
+  P --> R[Sandboxed Chrome + FFmpeg renderer]
+  R --> E[MP4 export on your disk]
+```
 
-For agent-led installation, use the [installation instruction above](#quick-start). To run from source, follow the steps below.
+- **Frontend:** React + Vite (`studio/`), the OpenMotion Studio with the new Motion pages in `studio/src/motion/`.
+- **Backend:** Node.js + TypeScript API (`src/`), Drizzle ORM on PostgreSQL, Redis queues, S3-compatible storage on MinIO.
+- **Workers:** media, website capture, reference analysis and rendering (`src/workers/`).
+- **Films:** HTML compositions animated with GSAP, rendered frame by frame to MP4.
+- **Agents:** Codex and Claude Code, started on your computer with your own sign-in, which the app never reads.
 
-After a successful Agent connection or setup, open the template library in the current conversation without creating a project. Browse and preview first; choose **Recreate template** or **Open and edit** to create an independent editable copy. See the [cloud onboarding reply rules](docs/install.md#installation-success-reply) and [archived local source/npm guide](docs/templates/legacy-npm-install.md).
+<a id="safety-and-privacy"></a>
 
-During video creation and editing, the chat stays free of preview areas. OpenMotion presents the editable Studio when the final video is ready to preview, then shows [one final-video preview](docs/inline-video.md) after MP4 export and verification. Host-native playback takes priority; Codex embeds the video in the final reply. The optional MCP App player is used only when the host cannot preview the video, never alongside another preview of the same export. Native-host acceptance of an installed build remains separate.
+## Safety and privacy
 
-If MCP tools are missing or fail to connect, use the installed [connection diagnosis and recovery guide](docs/npm-installation.md#missing-mcp-tools-or-a-failed-connection) to inspect the actual host configuration and verify the original workspace before continuing.
+- The server listens on `127.0.0.1` only and refuses foreign hosts, foreign origins and requests without a token.
+- Agents can read freely but **ask before every change**. Nothing runs in the background without you starting it.
+- A film is code, often written by AI. In preview and export it can load only its own files and the local GSAP copy; it cannot reach the internet, other programs or your files. Exports stop after 25 minutes or when they use too much memory.
+- Website text, files and reference videos are treated as data, never as instructions.
+- Reference videos are deleted right after they are measured.
+- All data lives in `~/Library/Application Support/Motion Studio`, readable only by you. The only things sent out are the agent's own work (to your agent's provider), website and video fetches you ask for, and — if you turn it on — the sentences you chose to remember.
 
-Use Git, npm and **Node.js 26.11.1**. Source-based preview and export also need Chrome/Chromium and FFmpeg/FFprobe. [Runtime setup](docs/usage.md)
+## Honest limits
+
+- macOS only for now, with Homebrew and Node.js 26.11.1.
+- Making films uses your own Codex or Claude plan and its usage limits.
+- Video links do not work for every site (private, live, copy-protected or signed-in videos do not), and you need the right to use the video.
+- The agent looks at a few frames, not the whole film — watch a film before you use it.
+- Memory helps, but it is not a guarantee: in our comparison the remembered logo hold carried over to the next film (2.0–2.4 s with memory versus 1.1–1.3 s without), while "no bouncy text" made no measurable difference.
+- Three library effects that load three.js from the internet do not work in the closed-off renderer: `vfx-liquid-background`, `vfx-liquid-glass` and `vfx-portal`.
+
+## Development
 
 ```sh
-git -c filter.lfs.process= -c filter.lfs.smudge= -c filter.lfs.required=false clone --depth 1 --single-branch --branch main https://github.com/nexu-io/openmotion.git
-cd openmotion
-npm ci
-npm run build:studio
-npm start
+npm run check            # routing, i18n, layout and design-system gates
+npm run typecheck:studio && npm run typecheck:backend && npm run typecheck:cloud
+npm test                 # unit and integration tests
 ```
 
-Full reference videos and optional template archives download through Git LFS only when requested. README images/GIFs and built-in templates remain available directly. See [clone size and optional media downloads](docs/repository-storage.md).
+The full OpenMotion documentation — cloud MCP, templates, Motion.md, desktop client and more — is kept in [README.OPENMOTION.md](README.OPENMOTION.md) and [docs/](docs/).
 
-Open the `studioUrl` or `previewUrl` printed by `npm start`, then open **Template library**. Startup reuses a compatible service for the same workspace or selects an available local port. The service keeps running in the background after the launcher exits.
+## License
 
-Select a template and choose **Recreate template** to copy the instruction for your agent. Keep projects and credentials outside the checkout; `MOTION_DATA_DIR` selects the workspace.
+Apache License 2.0, unchanged from OpenMotion. See [LICENSE](LICENSE). Licenses of all bundled and downloaded third-party software are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md), generated from the installed packages.
 
-Source checkouts load templates from `library/templates/catalog/`. The local Studio and MCP use the same files; `openmotion_list_templates` returns a searchable local index, and `openmotion_get_template` returns local guide content and absolute source paths. Imported large images and videos retain existing CMS links; new contribution media can use Git LFS. Local edits appear on the next catalog read.
-
-The plugin root is this checkout: `.codex-plugin/plugin.json` loads its `skills/` and `.mcp.json`, which launches the root `mcp.ts`. Start stdio with `npm run mcp` or use an absolute path in [manual MCP configuration](#manual-mcp). [Local template workflow](docs/template-repository.md#run-from-a-local-clone).
-
-<a id="agent-setup"></a>
-
-#### Bring it into your agent
-
-For Codex with plugin support, run from the checkout:
-
-```sh
-bash scripts/install-motion.command
-```
-
-<a id="workbuddy-setup"></a>
-
-**WorkBuddy** · Import the OpenMotion connector in WorkBuddy or add its `mcp.json` as a custom MCP server. Ask WorkBuddy to list the available video templates. [WorkBuddy setup](docs/agent-adapters.md#workbuddy)
-
-<a id="claude-setup"></a>
-
-**Claude Code** · Connect this source checkout through the [manual MCP configuration](#manual-mcp), then run `/mcp` to check the connection.
-
-<a id="deepseek-setup"></a>
-
-**DeepSeek** · Work with the editable HTML project from the terminal in DeepSeek TUI. For DeepSeek Harness, connect the OpenMotion MCP tools with the Cordis configuration. [DeepSeek Harness setup](docs/agent-adapters.md#deepseek-harness)
-
-The installer uses locally built packages. [Windows test packages](docs/test-packages.md)
-
-Try an online template:
-
-> Use OpenMotion to recreate the template at this detail-page URL with my brand kit and copy. Keep the motion and pacing, then open the editable result in Studio for review.
-
-To start from a video instead, supply your reference and use the [recreation brief](#reverse-engineer-a-video). If your host cannot open Studio beside the conversation, use the returned local project link.
-
-##### Skills, MCP and CLI
-
-The main Skill, plugin and MCP server are named `openmotion`; Tools, specialist Skills and resources use `openmotion_*`, `openmotion-*` and `openmotion://`. Old Tool/resource names remain compatibility aliases; retired Skill entries are removed. Use `openmotion` or `openmotion-*` Skill names and refresh host discovery after upgrading. See [naming and installation compatibility](docs/npm-installation.md#public-names-and-compatibility).
-
-Discover the main Skill and optional specialist workflows from GitHub with the [Skills CLI](https://github.com/vercel-labs/skills):
-
-```sh
-npx skills add nexu-io/openmotion --list
-npx skills add nexu-io/openmotion --skill openmotion-director openmotion-production openmotion-template-to-video openmotion-recreate openmotion-video-to-template
-```
-
-This copies instructions; it does not install the runtime or register MCP. Keep the shared documentation available and connect the app separately, or use the integrated local installer above.
-
-| Skill | Use it for |
-| --- | --- |
-| [openmotion](https://github.com/nexu-io/openmotion/blob/main/skills/openmotion/SKILL.md) | Setup, first use and selecting the right video workflow |
-| [openmotion-recreate](skills/openmotion-recreate/SKILL.md) | Reconstructing a reference video and comparing the result |
-| [openmotion-template-to-video](skills/openmotion-template-to-video/SKILL.md) | Adapting an existing editable template |
-| [openmotion-director](skills/openmotion-director/SKILL.md) | Original films, narrative, movement, sound and creative review |
-| [openmotion-video-to-template](skills/openmotion-video-to-template/SKILL.md) | Producing a portable reusable template |
-| [openmotion-production](skills/openmotion-production/SKILL.md) | Scoped edits, preview, checks, troubleshooting and export |
-
-<a id="local-agent-connection"></a>
-
-**Connect a local agent** · Follow the installation guide for your client. Use the configuration below in clients with local stdio MCP support. In a shell-based agent, open the project directory and use the [local engine CLI](skills/openmotion-production/references/native.md) to preview and render the HTML scenes. For the published npm application, run `openmotion setup --host <agent-name>` (for example `opencode`); setup installs the app and Skills and returns the exact launcher entry to add. [Other local Agents](docs/npm-installation.md#other-local-agents)
-
-<a id="manual-mcp"></a>
-
-```json
-{
-  "mcpServers": {
-    "openmotion": {
-      "command": "/absolute/path/to/node",
-      "args": ["--experimental-strip-types", "/absolute/openmotion/mcp.ts"],
-      "env": { "MOTION_DATA_DIR": "/absolute/openmotion-data" }
-    }
-  }
-}
-```
-
-The **twenty-three public MCP names (including one asset compatibility alias, the read-only OpenGame catalog `opendesign_catalog` and four Design Studio HTML tools)** cover template discovery and details, Skill discovery and reading, project creation and reading, editing, preview, media import and BYOK generation, reusable asset versions, project management and ZIP sharing, export, version restoration, cancellation, and Design Studio HTML projects, annotations and Open Design round-trip, plus the OpenGame template catalog and free asset search. Shared workflow and engine guides are available through MCP resources. [Tool contract](docs/mcp-phase1-tools.md)
-
-Find a template with `openmotion_list_templates`, inspect it with `openmotion_get_template`, then create an editable copy with `openmotion_create_project`. [Template catalog](docs/template-catalog.md)
-
-Use `npm start` for the app and `npm run mcp` for stdio. Shell-capable agents can inspect and render with the pinned engine CLI returned by the runtime; managed edits retain project revision checks. [Native authoring](skills/openmotion-production/references/native.md)
-
-<a id="product-tour"></a> <a id="产品界面"></a> <a id="connect-your-agent"></a> <a id="use-from-your-agent"></a> <a id="从-agent-接入"></a> <a id="your-agent-your-studio"></a>
-
-<a id="reverse-engineer-a-video"></a>
-
-### From a reference to an editable project
-
-| Study the reference | Rebuild for your story |
-| --- | --- |
-| **Hook and narrative** — what appears first, what follows, what earns the reveal | Your promise, product facts and call to action |
-| **Shot structure** — framing, camera movement, layers and visual hierarchy | Your UI, footage, logo and supporting images |
-| **Motion and pacing** — entrances, transitions, easing and reading holds | The same motion intent, adjusted to your content |
-| **Typography and identity** — type hierarchy, color and composition | Your fonts, palette and words, recorded in Motion.md’s Brand Kit section |
-| **Sound and rhythm** — speech timing, music cues and emphasis | Your voice, supplied music and sound direction |
-
-Supply the clip and timecodes if your agent cannot open the social link. Start from the reference with the [recreation workflow](skills/openmotion-recreate/SKILL.md), or use the [template workflow](skills/openmotion-template-to-video/SKILL.md) when you already have editable source.
-
-```text
-Use OpenMotion to reverse-engineer the attached reference for our brand.
-
-Study: the opening hook, shot order, typography, transitions and sound cues.
-Keep: the product reveal and camera rhythm in the selected segment.
-Replace: the logo, UI, claims, copy and end card with our supplied materials.
-Generate: missing images, video, background music and TTS narration using
-our configured models, following our brand and approved script.
-
-Build an editable project. Open it in Studio and compare matching moments
-with the reference. Explain any remaining differences. After review,
-export an MP4 and retain the source for the next edit.
-```
-
-<a id="ai-video-editing"></a> <a id="keep-editing-after-the-remake"></a>
-
-<a id="review-the-template-and-its-motionmd"></a>
-
-#### Send the template to your agent
-
-1. Watch the reference video. Expand **Visual style** or **Production notes** for details, or choose **Download motion.md** to save the guide.
-2. Choose **Show instruction** to read the prompt, then **Recreate template** to copy it. Paste it into your agent with your brand kit and creative brief.
-3. Open the project your agent creates in Studio to edit and export.
-
-![Template preview beside the expanded instruction and Recreate template button, with a confirmation that the instruction was copied.](docs/readme/live-product/remix.en.jpg)
-
-<a id="open-projects-reusable-knowledge"></a> <a id="developer-architecture"></a>
-
-### System architecture
-
-Editing the timeline in Studio and asking your agent to change a shot both update the same HTML project. The local TypeScript service manages media and revisions. A browser-based rendering engine exports the selected version to MP4.
-
-#### How the modules work together
-
-![The local agent connects through nine MCP project tools and Studio through local HTTP. The application manages revisions, assets and export jobs; the Model Gateway supplies media to the editable project, and the renderer exports and checks the selected project version.](https://releases.open-design.ai/open-motion/media/sha256/3e93e9896c3dbb930ab5492c12fdca48db226eddf881601b75400ca4011e01f0.png)
-
-Edits made through the project tools include a revision check so an outdated request cannot overwrite newer work. Generated media enters the project when you select it. Each export uses the version saved when the job starts. The exporter checks the file specifications, and you can play the cut to review the picture, sound and timing.
-
-<details>
-<summary>Read the full architecture and roadmap as text</summary>
-
-```text
-CREATIVE INPUT
-Reference video + brand kit + script + media
-                            |
-                            v
-COMMUNITY KNOWLEDGE
-Motion.md + BRANDKIT.md + Skills + templates + components
-                            |
-              +-------------+------------------+
-              v                                v
-BYOA: YOUR LOCAL AGENT                OPENMOTION STUDIO
-DeepSeek Harness / Codex /            React 19 + TypeScript + Vite
-Claude Code / other local hosts       Tailwind CSS + Zustand
-Skills + host analysis tools         CodeMirror + Dockview
-              |                      media / preview / timeline
-              | stdio MCP                      | local HTTP
-              | 9 public project tools         |
-              +------------------+-------------+
-                                 v
-LOCAL APPLICATION                 Node.js + TypeScript + node:http
-Sessions / project files / assets / revisions / export jobs
-              |                                  |
-              v                                  v
-BYOK: MODEL GATEWAY                   VIDEO AS CODE
-Your keys / accounts / model routing  HTML scenes + media + Studio data
-Discovery / generation jobs           HTML + CSS + JavaScript + GSAP
-              |                                  ^
-              v                                  |
-MODEL ADAPTERS                                   |
-Codex Image / Atlas Cloud / fal.ai               |
-Images / Video / Music / TTS                     |
-              |                                  |
-              v                                  |
-Generated candidates -> preview / select -> adopt into the project
-                                                 |
-                                                 v
-RENDER AND VERIFY
-Selected project version -> HTML render engine + Chromium -> FFmpeg / FFprobe
-                                                 |
-                                                 v
-DELIVERY TODAY
-MP4 + editable source + media + version and export evidence
-                                                 |
-                          .----------------------'
-                          v
-COMING: PUBLISH TO EVERY PLATFORM
-Platform connectors -> release review -> scheduling -> performance feedback
-                          |
-                          v
-COMING: KNOWLEDGE FEEDBACK
-Version-linked outcomes -> team memory / RAG -> evaluated Skill improvements
-```
-
-</details>
-
-BYOA connects your existing Agent client; the Assets workspace supports direct model generation and reusable media. BYOK connects your supported model accounts. Studio and the local service manage the editable work, while provider credentials remain outside project files. The public phase-one MCP surface contains **eighteen names: nine project tools, two template catalog tools, two Skill library tools, a project archive tool, a project management tool, one BYOK media-use tool and two names for the same workspace asset capability**. Configure provider keys in Studio, then use `openmotion_media_use` for model discovery and media generation through the local Gateway service. Use `openmotion_assets_use` (`openmotion_assets` remains compatible) to upload, inspect or generate reusable assets, retain versions and import a chosen version into a film. [Asset library guide](docs/assets.md). Keys remain in the service; the public MCP contract does not include publishing.
-
-#### Stack and source map
-
-| Layer | Technology | Start reading |
-| --- | --- | --- |
-| **Studio and editor UI** | React 19, TypeScript 5.9, Vite 6, Tailwind CSS 4, Zustand, CodeMirror and Dockview | [Studio source](studio/src/) · [Motion app](studio/src/motion/MotionApp.tsx) · [Editor development](docs/editor-fork.md) |
-| **Application runtime** | Node.js 26.11.1 in CI, native HTTP, TypeScript execution and local files/JSON | [server.ts](server.ts) · [workspace service](src/services/workspace-service.ts) · [Session architecture](docs/session-architecture.md) |
-| **Agent integration** | Local stdio MCP, five core Skills and generated host adapters | [MCP HTTP](src/mcp/http-transport.ts) · [Tool dispatcher](src/mcp/tool-dispatcher.ts) · [Adapter generation](scripts/export-adapters.ts) |
-| **Multimodal generation** | Codex media adapter, Atlas Cloud predictions, fal.ai queue integration and persisted generation jobs | [Gateway service](src/services/model-gateway.ts) · [Provider adapters](src/services/opendesign-adapter.ts) · [Model catalog](src/services/model-gateway.ts) |
-| **Composition and motion** | HTML/CSS/JS, GSAP, a pinned composition engine and native timeline/history | [Engine integration](hyperframes.ts) · [Template source](template-library/) · [Version history](src/services/version-history-service.ts) |
-| **Rendering and media** | Chromium, Puppeteer Core, FFmpeg and FFprobe | [Render service](server.ts) · [Export verifier](scripts/verify-export.ts) · [Native runtime lock](scripts/runtime-lock.json) |
-| **Creative knowledge** | Markdown, source packages, presets and comparison evidence | [Motion.md](docs/motion-md.md) · [Core Skills](skills/) · [Community Library](library/README.md) |
-| **Release history** | Stable version descriptions and published release records | [Changelog](https://github.com/nexu-io/openmotion/blob/main/CHANGELOG.md) · [GitHub Releases](https://github.com/nexu-io/openmotion/releases) |
-| **Validation and packaging** | Node test runner, Vitest, Studio checks, npm lockfiles and explicit distribution lists | [Tests](tests/) · [Studio tests](studio/tests/) · [CI](.github/workflows/ci.yml) · [Container build](deploy/Dockerfile) |
-| **Publishing and learning — Coming** | Platform adapters, scheduling, version-linked feedback and retrieval; implementation still to be designed | [Studio vision](docs/product/studio-vision.md) |
-
-Dependency pins live in [package.json](package.json), [package-lock.json](package-lock.json) and the [runtime lock](scripts/runtime-lock.json). Models and third-party libraries retain their own terms; the application is Apache-2.0.
-
-#### Choose a layer and build with us
-
-| If you work on… | A useful contribution | Entry point |
-| --- | --- | --- |
-| **Frontend and interaction** | Improve timeline editing, media generation controls, accessibility or preview behavior | [Studio](studio/src/) · [Media generator](studio/src/motion/MediaGenerator.tsx) |
-| **AI and model infrastructure** | Add a provider adapter or model preset using the shared job and media flow | [Gateway design](docs/product/media-generation-design.md) · [Provider adapters](src/services/opendesign-adapter.ts) |
-| **Agents and developer tools** | Improve a host adapter, Skill, resource guide or project-tool workflow | [Agent adapters](docs/agent-adapters.md) · [MCP contract](docs/mcp-phase1-tools.md) |
-| **Motion and creative coding** | Share a component, native template or Motion.md package with an actual remix | [Components](library/components/README.md) · [Entry checklist](library/ENTRY_TEMPLATE.md) |
-| **Video and rendering** | Improve export reliability, media handling or reproducible validation | [Engine notes](docs/hyperframes.md) · [Export verifier](scripts/verify-export.ts) |
-| **Social publishing** | Help design the Coming connector layer: account access, release review, scheduling and version mapping | [Publishing direction](docs/product/studio-vision.md) · [Discuss a proposal](https://github.com/nexu-io/openmotion/issues) |
-
-Start with the [local setup](#quick-start), choose one layer, and follow [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). Keep user projects and credentials outside the checkout and preserve dependency pins and upstream licenses.
-
-[Product architecture](docs/product/architecture.md) · [Studio development](studio/README.md) · [Model Gateway](docs/model-gateway.md) · [Contribution guide](CONTRIBUTING.md)
-
-<a id="one-video-more-places-to-share"></a> <a id="publish-to-every-platform"></a>
-
-<a id="super-motion-video-agent"></a> <a id="status--roadmap"></a> <a id="当前状态与路线图"></a> <a id="roadmap"></a>
-
-### Platform versions and publishing
-
-Make a separate composition for each aspect ratio, review the cut in Studio and export an MP4 for manual upload.
-
-| Version to request | What to adapt |
-| --- | --- |
-| **Portrait short** — for destinations such as Reels, Shorts, TikTok or Xiaohongshu | Hook, large readable type, framing and the placement of captions |
-| **Landscape film** — for a product page, launch or YouTube video | UI detail, wider compositions and time to explain |
-| **Square feed cut** — for a social campaign | A compact composition, headline and clear closing message |
-
-Channel connections, scheduled publishing and performance feedback are planned.
-
-#### Studio roadmap and collaboration concept
-
-| Area | Available today | Direction |
-| --- | --- | --- |
-| **Recreate and edit** | Agent-led reference reconstruction, template adaptation, editable projects and MP4 export | More evaluated recreation cases and repeatable comparisons |
-| **Brand and knowledge** | Motion.md with its Brand Kit section, Skills and source packages | Personal/team memory, RAG and evaluated Skill improvements |
-| **People and agents** | Handoffs on the same local project | Timeline comments, shared review and collaborative editing |
-| **Multimodal creation** | Built-in image, video, music and TTS integrations; generation, candidate selection and timeline adoption | Integrated search across footage, images, voices, music and Avatar services |
-| **Publish to every platform — Coming** | Authored aspect-ratio variants and MP4 handoff | Platform connectors, release review, scheduling, automatic reframing and social presets |
-| **Feedback** | Human review and saved project versions | Version-linked performance data and recurring production tasks |
-
-![Generated concept for people and agents reviewing a shared timeline; the collaboration experience is planned.](https://releases.open-design.ai/open-motion/media/sha256/a5efa5be51936f33ecc7ef4241ce2602ebf4e7efcc8ce30e0dac5a8bd2b34957.png)
-
-*Concept preview of planned collaboration. No release date announced.* [Studio vision](docs/product/studio-vision.md) · [Knowledge and feedback](docs/product/studio-vision.md#knowledge-and-feedback)
-
-<a id="社区共建"></a> <a id="community"></a>
-
-## 🤝 Share the video. Share how you made it.
-
-Share a remake, a reusable template or a Motion.md that captures the rhythm of a film. Include the reference and your editable project so another creator can try the same cut with their own footage.
-
-| Contribution | What to include |
-| --- | --- |
-| **A recreation** | Reference and creator, your brief, editable project, preview, comparison and remaining differences |
-| **A template or component** | Working source, editable choices, assets, preview and attribution |
-| **A Skill or design system** | The method, keep/change rules and an example of what you actually ran |
-| **Brand Kit content for Motion.md** | Identity, accurate product facts and approved assets within the creative specification |
-| **Agent support or editor improvements** | A focused change with reproducible validation |
-
-[Library entry checklist](library/ENTRY_TEMPLATE.md) · [Contribute](CONTRIBUTING.md) · [Report an issue](https://github.com/nexu-io/openmotion/issues) · [Contributors](https://github.com/nexu-io/openmotion/graphs/contributors) · [Media kit](docs/media-kit.md)
-
-This repository was renamed from `nexu-io/html-anything` to [`nexu-io/openmotion`](https://github.com/nexu-io/openmotion).
-
-[OpenMotion website](https://open-design.ai/motion/) · [OpenDesign Go](https://go.open-design.ai/?utm_source=github&utm_medium=referral&utm_campaign=openmotion&utm_content=readme_en) · [Discord](https://discord.com/invite/M7NnHS9gNa) · [Feishu](https://applink.feishu.cn/client/chat/chatter/add_by_link?link_token=b6cs46dc-acb2-48ed-941d-c45642ead841) · [X @OpenDesignDevs](https://x.com/OpenDesignDevs) · [X @OpenDesignHQ](https://x.com/OpenDesignHQ) · [YouTube](https://www.youtube.com/channel/UChtshixMhvtgBWzoD9R_Qfg)
-
-[**Star OpenMotion on GitHub**](https://github.com/nexu-io/openmotion)
-
-[![Stay tuned with us · Star OpenMotion](https://releases.open-design.ai/open-motion/media/sha256/eb32b6cd4736cbbf42a537af24ed1ab8745192efcd7f3f69ffd5f2d569fe1607.gif)](https://github.com/nexu-io/openmotion)
+Before offering this app to others, note that GSAP's license excludes visual no-code tools that compete with Webflow; review it for your use.
 
 <a id="acknowledgements"></a>
 
-### Acknowledgements
+## Acknowledgements
 
-The template previews come from the current online catalog. Detail pages identify the reference brand; [preview sources and hashes](docs/readme/live-templates/manifest.json) record the assets used here. [Agent and model marks](docs/readme/models/README.md)
-
-OpenMotion is licensed under [Apache-2.0](LICENSE). Third-party code, templates, media and fonts retain their own licenses and attribution, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-| Source | Connection |
-| --- | --- |
-| [OpenDesign](https://github.com/nexu-io/open-design) | Develops OpenMotion and provides its UI foundations, resource structure, brand direction and Apache-2.0 HTML design templates, design systems, Skills, craft guides and scenario task profiles; [design system](docs/design-system.md), [design library notices](library/design/NOTICE.md) and [Motion showcase](https://open-design.ai/motion/) |
-| [Hyperframes](https://github.com/heygen-com/hyperframes) | HTML-to-video composition, Studio and rendering foundations, pinned to 0.9.7; creator references, external adaptation demonstrations and component source; [engine notes](docs/hyperframes.md), [template notices](template-library/NOTICE.md) and [catalog provenance](docs/template-catalog.md) |
-| Geniffy | Hosted memory service behind the optional memory of the local Motion Studio, through its official SDK; its licence is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
-| [MotionGit](https://motiongit.com/) / adunext | Kinetic Tech source packaged as Presenter Tech; [license and attribution](library/templates/presenter-tech/NOTICE.md) |
-| [Hypit](https://github.com/hypit-ai/hypit) | Inspiration for agent-led viral-video cloning and editable variants; no runtime imported here |
-| [rea-video](https://github.com/JuneYaooo/rea-video) | Reference analysis and case studies for [live-action unboxing](https://github.com/JuneYaooo/rea-video/blob/main/docs/cases/unboxing/report_en.md) and [characters, code and screen footage](https://github.com/JuneYaooo/rea-video/blob/main/docs/cases/dual_role/report_en.md); [showcase attribution](docs/readme/brand-showcase/README.md), no runtime imported here |
-| [OpenAI · Codex Originals](https://openai.com/codex-originals/) | External brand-film inspiration; official campaign still and outbound viewing link |
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) / [Super-agent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) | Agent extensibility and continuing-task inspiration; the prototype is separate from OpenMotion's current runtime |
-| Claude Motion / CapCut / [ChatCut](https://chatcut.io/docs/what-is-chatcut) / [OpenChatCut](https://github.com/0xsline/OpenChatCut) | Product references for agent-led creation, approachable AI editing and continued revision |
-| [OpusClip](https://www.opus.pro/calendar) | Product reference for distribution and [external scheduling](https://www.opus.pro/tools/instagram-reels-scheduler); no built-in connector |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Reads linked reference videos in the local Motion Studio; downloaded at its first start, not part of this repository |
-| [GSAP](https://github.com/greensock/GSAP) / [FFmpeg](https://ffmpeg.org/) | Animation and media dependencies with versions retained in [package.json](package.json) and the [runtime lock](scripts/runtime-lock.json) |
-
-[Asset sources](docs/readme/ASSETS.md) · [Skills page covers](docs/readme/ASSETS.md#skills-page-covers) · [Additional showcase sources](docs/readme/brand-showcase/README.md) · [Font notices](web/design-system/fonts/NOTICES.txt) · [Studio license](studio/LICENSE)
-
-The former HTML Anything application is preserved on the [`legacy` branch](https://github.com/nexu-io/openmotion/tree/legacy). See the [repository migration guide](docs/repository-migration.md) for the active branch and distribution boundaries.
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=nexu-io%2Fopenmotion&amp;type=date">
-  <picture>
-    <source media="screen" srcset="https://raw.githubusercontent.com/nexu-io/openmotion/readme-charts/star-history.svg">
-    <img alt="OpenMotion’s GitHub star history, updated daily" src="docs/readme/star-history.svg">
-  </picture>
-</a>
-
-[Offline snapshot](docs/readme/star-history.svg)
+- **[OpenMotion](https://github.com/nexu-io/openmotion)** by the OpenDesign team — the open-source studio, editor, MCP server, templates and skills that Motion Studio is built on. Its original README is preserved in [README.OPENMOTION.md](README.OPENMOTION.md).
+- **HyperFrames** — the HTML film format, player and renderer.
+- **Geniffy** — hosted memory behind the optional "remember" feature.
+- **Codex** (OpenAI) and **Claude Code** (Anthropic) — the agents that do the creative work, using each person's own plan.
+- **GSAP, Chrome for Testing, FFmpeg, yt-dlp, PostgreSQL, Redis and MinIO** — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Parts of this project were written with AI assistance; each commit names the AI that helped.
