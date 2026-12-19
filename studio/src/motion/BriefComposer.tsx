@@ -9,6 +9,7 @@ import { FILM_STYLES, type FilmStyleId } from '../../../shared/film-styles';
 import { Checkbox } from '../components/ui/Checkbox';
 import { Select } from '../components/ui/Select';
 import { useI18n } from '../i18n/I18n';
+import { useAgentT } from './agentNames';
 import { RemixIcon } from '../icons/RemixIcons';
 import { isVideoPart, MAX_VIDEO_PART_SECONDS, readTime, showTime, type LinkedVideoInfo, type VideoPart } from '../../../shared/video-link';
 import type { AssetUploadReason } from './assetUploadError';
@@ -33,7 +34,7 @@ const LINK_ERRORS: Partial<Record<BriefAnalysisError, string>> = { BLOCKED: 'Ent
 const TRAITS: Record<BriefTrait, string> = {
   pacing: 'Pace', cuts: 'Cuts', color: 'Colors', transitions: 'Transitions', typography: 'Type style', composition: 'Layout', motion: 'Amount of movement', beat: 'Beat of the music',
 };
-const CERTAINTY = { measured: 'Measured', estimated: 'Estimated', not_measured: 'Not measured. Codex judges it from the frames.' } as const;
+const CERTAINTY = { measured: 'Measured', estimated: 'Estimated', not_measured: 'Not measured. {agent} judges it from the frames.' } as const;
 const PACES: Record<CreativeBrief['pace'], string> = { auto: 'Any', calm: 'Calm', steady: 'Steady', fast: 'Fast' };
 
 export const latestCheck = (checks: BriefAnalysisView[], id: string) => checks.find(check => check.inputId === id);
@@ -261,7 +262,8 @@ function MissingPicture({ kind, host, brief, onFail }: { kind: 'screenshot' | 'l
 }
 
 export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail: (error: unknown) => void }) {
-  const { t } = useI18n();
+  // The agent picked around it, so the review names who will look at the frames.
+  const { t } = useAgentT();
   const value = brief.brief;
   const set = (change: Partial<CreativeBrief>) => brief.update(current => ({ ...current, ...change }));
   const reference = value.inputs.find(input => input.role === 'reference');
@@ -314,7 +316,7 @@ export function ReviewBrief({ brief, onFail }: { brief: BriefController; onFail:
     </section>}
     {reference && frames && <section className="om-brief-section" aria-label={t('Reference video')}>
       <h4 className="om-subtitle">{t('What to follow from the reference video')}</h4>
-      <p className="om-muted">{t('Codex sees these frames. It follows only what you select, and does not copy the words, brand or sound.')}</p>
+      <p className="om-muted">{t('{agent} sees these frames. It follows only what you select, and does not copy the words, brand or sound.')}</p>
       {!value.referenceObservations.some(item => item.follow) && <p role="status">{t('Nothing is selected yet, so this video does not guide the film.')}</p>}
       <ul className="om-brief-frames" tabIndex={0} aria-label={t('Video frames')}>{frames.map(image => <li key={image.name}>
         <img src={checkImageUrl(brief.projectId!, reference.analysisId!, image.name)} alt={t('Frame at {time} s', { time: image.timeSec ?? 0 })} loading="lazy" />

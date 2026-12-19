@@ -176,6 +176,7 @@ import { createAgentRunRoutes } from '../routes/agent-runs.ts';
 import { createBriefRoutes, createOpenBriefRoutes } from '../routes/briefs.ts';
 import { localDownloader } from '../workers/video-link.ts';
 import { acquireBridgeLock } from '../services/agent-runs/bridge-lock.ts';
+import { ClaudeRunner } from '../services/agent-runs/claude-runner.ts';
 import { CodexRunner, type AgentRunner } from '../services/agent-runs/codex-runner.ts';
 import { createFilmFrames, type FilmFrames } from '../services/agent-runs/film-frames.ts';
 import { createAgentRunProjects } from '../services/agent-runs/projects.ts';
@@ -396,6 +397,8 @@ export interface CreateApiAppDeps {
   readonly requireBearerOnDevMcp?: boolean;
   /** Used only when AGENT_BRIDGE is on. Tests supply fakes. */
   readonly agentRunner?: AgentRunner;
+  /** The other local agents, keyed by name. Tests supply fakes; an empty object offers Codex only. */
+  readonly agentRunners?: AgentRunServiceDeps['runners'];
   readonly filmFrames?: FilmFrames;
   readonly agentRunStore?: AgentRunStore;
   readonly briefStore?: BriefStore;
@@ -2495,6 +2498,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     projects: createAgentRunProjects({ workspace, files, history }),
     briefs,
     runner: deps.agentRunner ?? new CodexRunner({ executable: config.CODEX_BIN }),
+    runners: deps.agentRunners ?? { claude: new ClaudeRunner({ executable: config.CLAUDE_BIN }) },
     frames: deps.filmFrames ?? createFilmFrames({ files, storage, queues }),
     grants: agentRunGrants,
     save: async (auth, args) => {
@@ -2505,6 +2509,7 @@ export function createApiApp(deps: CreateApiAppDeps): {
     },
     memory,
     mcpUrl: `http://${config.BIND_HOST === '::1' ? '[::1]' : '127.0.0.1'}:${config.PORT}/mcp`,
+    ...(config.AGENT_WORK_DIR && { workDir: config.AGENT_WORK_DIR }),
     authMode: config.AUTH_MODE,
     logger,
     ...deps.agentRunTimeouts,

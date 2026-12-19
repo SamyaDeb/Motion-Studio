@@ -97,7 +97,7 @@ it('saves pending edits first and starts from exactly that version, about the se
   head = 'v7';
   await click('Change film');
   expect(order.slice(0, 4)).toEqual(['saved', 'saved while locked', 'version', 'started']);
-  expect(started()[0].body).toMatchObject({ projectId: 'film-1', briefRevision: null, change: 'Make it larger', expectedVersionId: 'v7', selection: { file: 'index.html', elementId: 'hf-1', timeSec: 2.5 } });
+  expect(started()[0].body).toMatchObject({ access: 'safe', projectId: 'film-1', briefRevision: null, change: 'Make it larger', expectedVersionId: 'v7', selection: { file: 'index.html', elementId: 'hf-1', timeSec: 2.5 } });
   expect(Object.keys(started()[0].body!.selection as object)).toEqual(['file', 'elementId', 'timeSec']);
   expect(lock).toContain('Codex is changing this film');
 });
@@ -174,6 +174,43 @@ it('finds its run again after a reload, opens for a question, and gives editing 
   expect(lock).toBeNull();
   await click('Back to your request');
   expect(host.querySelector('textarea')!.value).toBe('Bigger');
+});
+
+it('starts with full access only when it is turned on, and remembers the choice', async () => {
+  await render();
+  const toggle = host.querySelector<HTMLButtonElement>('button[role="switch"][aria-label="Full access"]')!;
+  expect(toggle.getAttribute('aria-checked')).toBe('false');
+  expect(host.textContent).toContain('uses only OpenMotion\'s tools for this film');
+  await act(async () => { toggle.click(); await settle(); });
+  expect(localStorage.getItem('om-agent-access')).toBe('full');
+  expect(host.textContent).toContain('It asks you before each command and change.');
+  await type('Add music');
+  await click('Change film');
+  expect(started()[0].body).toMatchObject({ access: 'full', change: 'Add music' });
+  localStorage.removeItem('om-agent-access');
+});
+
+it('shows a command exactly, and can allow its program for the rest of the run', async () => {
+  runs = [film('run-1', { state: 'running', access: 'full' })];
+  await render();
+  expect(host.textContent).toContain('Full access: Codex can run commands');
+  await emit('run-1', { type: 'approval_requested', approval: { id: 'c', kind: 'command', tool: 'command', remember: 'command: ffmpeg', summary: null, files: ['ffmpeg -i a.wav b.mp3'], fileCount: 1, expiresAt: '2026-12-17T00:00:00Z' } });
+  expect(host.textContent).toContain('Allow Codex to use command?');
+  expect(host.querySelector('.om-agent-command')!.textContent).toBe('ffmpeg -i a.wav b.mp3');
+  await click('Allow command: ffmpeg for this run');
+  expect(requests.at(-1)).toMatchObject({ url: '/motion-api/agent-runs/run-1/approvals/c', body: { decision: 'allow_for_run' } });
+});
+
+it('asks about an export with its own words, and answers that question only', async () => {
+  runs = [film('run-1', { state: 'running' })];
+  await render();
+  await emit('run-1', { type: 'approval_requested', approval: { id: 'x', kind: 'action', action: 'export', summary: null, files: ['index.html', 'v6'], fileCount: 2, expiresAt: '2026-12-17T00:00:00Z' } });
+  expect(host.textContent).toContain('Allow Codex to export an MP4?');
+  expect(host.textContent).toContain('does not change your film');
+  expect(host.textContent).not.toContain('save this change');
+  expect(host.textContent).toContain('v6');
+  await click('Allow once');
+  expect(requests.at(-1)).toMatchObject({ url: '/motion-api/agent-runs/run-1/approvals/x', body: { decision: 'allow' } });
 });
 
 it('goes back through the version history, and only while nobody saved later', async () => {

@@ -29,7 +29,8 @@ export interface McpSessionState {
   lastSeenAt: number;
 }
 
-const AGENT_RUN_INSTRUCTIONS = 'One OpenMotion project for one run. Read it with openmotion_get_project, read authoring guidance through resources, and save with openmotion_edit_project.';
+const AGENT_RUN_INSTRUCTIONS = 'One OpenMotion project for one run. Read it with openmotion_get_project and its versions with openmotion_list_versions, read authoring guidance through resources and the library with openmotion_list_skills, openmotion_get_skill, openmotion_list_templates and openmotion_get_template, and save with openmotion_edit_project. openmotion_restore_version, openmotion_import_assets (action import), openmotion_export_request and openmotion_export_cancel work on this project only, and the person is asked to allow each call, as for every save.';
+const AGENT_RUN_FULL_INSTRUCTIONS = 'One OpenMotion project for one run, with full access. The project tools (get, edit, versions, restore, import, export) work on this project only. Every other OpenMotion tool is available too. Reads need no answer; the person is asked to allow every save and every other change.';
 
 export interface CreatePerRequestMcpServerOptions {
   auth: AuthContext;
@@ -109,12 +110,14 @@ export function createPerRequestMcpServer(options: CreatePerRequestMcpServerOpti
     : [];
 
   const fullRegistry = createToolRegistry(cloudPhase1Tools(options.publicOrigin), 'phase1', extensions);
-  const registry = options.auth.agentRun
-    ? { ...fullRegistry, tools: fullRegistry.tools.filter(tool => isAgentRunTool(tool.name))
-        .map(tool => ({ ...tool, inputSchema: agentRunInputSchema(tool.name, tool.inputSchema) as typeof tool.inputSchema })) }
+  const run = options.auth.agentRun;
+  // Full access lists every tool; the run's own tools still describe only what the run may send.
+  const registry = run
+    ? { ...fullRegistry, tools: fullRegistry.tools.filter(tool => run.full || isAgentRunTool(tool.name))
+        .map(tool => ({ ...tool, inputSchema: agentRunInputSchema(tool.name, tool.inputSchema, run.full) as typeof tool.inputSchema })) }
     : fullRegistry;
   const envLine = `Connected cloud server origin: ${options.publicOrigin.replace(/\/+$/, '')} (workspace: ${options.auth.workspaceId}, auth: ${options.auth.authMode}).`;
-  const instructions = options.auth.agentRun ? AGENT_RUN_INSTRUCTIONS : [
+  const instructions = run ? (run.full ? AGENT_RUN_FULL_INSTRUCTIONS : AGENT_RUN_INSTRUCTIONS) : [
     registry.instructions,
     envLine,
     cloudMcpLocalMigrationInstructions(options.publicOrigin),

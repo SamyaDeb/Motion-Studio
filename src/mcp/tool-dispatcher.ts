@@ -27,7 +27,8 @@ import {
   isCloudError,
 } from '../contracts/errors.ts';
 import type { AgentRunGrants } from '../auth/agent-run-grants.ts';
-import { scopeAgentRunCall } from './agent-run-scope.ts';
+import { isAgentRunActionTool } from '../../shared/agent-runs.ts';
+import { agentRunActionDigest, isAgentRunTool, scopeAgentRunCall } from './agent-run-scope.ts';
 import type { AppConfig } from '../infra/config.ts';
 import {
   GatewayError,
@@ -246,6 +247,8 @@ export class McpToolDispatcher {
   private readonly config: AppConfig;
   private readonly ports: McpDomainPorts;
   private readonly agentRunGrants?: AgentRunGrants;
+  /** Tools that only read, which a full-access run may use without an answer. */
+  private readonly readOnly: Set<string>;
   private readonly cloudTracking?: CloudTrackingHandle;
   private readonly phase1ByName: Map<string, { name: string; inputSchema: unknown }>;
 
@@ -262,6 +265,8 @@ export class McpToolDispatcher {
     this.phase1ByName = new Map<string, { name: string; inputSchema: unknown }>(
       [...cloudPhase1Tools(config.APP_PUBLIC_ORIGIN), ...legacyGameCatalogTools].map(tool => [tool.name, tool]),
     );
+    this.readOnly = new Set([...cloudPhase1Tools(config.APP_PUBLIC_ORIGIN), ...legacyGameCatalogTools]
+      .filter(tool => (tool as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint === true).map(tool => tool.name));
   }
 
   noteGuideOpened(auth: AuthContext, uri: string): void {
@@ -280,11 +285,17 @@ export class McpToolDispatcher {
     let release: () => void;
     try {
       const given = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs) ? rawArgs as Record<string, unknown> : {};
-      args = scopeAgentRunCall(run, name, given);
+      // Full access: a tool outside the run's own set is used as it is, a read freely and anything else once allowed.
+      const outside = run.full && !isAgentRunTool(name);
+      args = outside ? given : scopeAgentRunCall(run, name, given);
       // Check the input first, so a malformed save does not use up the user's permission.
       validateInput(this.phase1ByName.get(name)?.inputSchema, args);
       if (!this.agentRunGrants) throw new CloudError('UNAUTHORIZED', 'Agent runs are not enabled.', { status: 401, applied: false });
-      release = this.agentRunGrants.enter(run.runId, { save: name === 'openmotion_edit_project', onVersion: args.expectedVersionId });
+      release = this.agentRunGrants.enter(run.runId, {
+        save: name === 'openmotion_edit_project', onVersion: args.expectedVersionId,
+        // The person allowed the call as the agent wrote it, before it was scoped to the project.
+        ...((isAgentRunActionTool(name) || (outside && !this.readOnly.has(name))) && { action: agentRunActionDigest(name, given) }),
+      });
     } catch (error) {
       return formatErrorResult(error);
     }

@@ -48,7 +48,7 @@ describe('Film style', () => {
     }
     const instructions = runInstructions(randomUUID(), brief);
     assert.doesNotMatch(instructions, /evil\.example/, 'style text never reaches the fixed instructions');
-    assert.match(instructions, /exactly two tools/);
+    assert.match(instructions, /OpenMotion's tools for this one project/);
     assert.doesNotMatch(runInstructions(randomUUID(), brief, true), /chosen_style/, 'a correction keeps the look the film already has');
   });
 });

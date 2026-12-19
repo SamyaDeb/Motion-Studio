@@ -241,7 +241,9 @@ describe('AgentCreatePanel', () => {
     await click('Approve and create film');
     expect(server.approved!.brief.prompt).toBe('A calm film');
     const [{ body }] = starts();
-    expect(Object.keys(body!).sort()).toEqual(['briefRevision', 'memory', 'projectId', 'requestId']);
+    expect(Object.keys(body!).sort()).toEqual(['access', 'agent', 'briefRevision', 'memory', 'projectId', 'requestId']);
+    expect(body!.access).toBe('safe');
+    expect(body!.agent).toBe('codex');
     expect(body).toMatchObject({ projectId: 'project-2', briefRevision: 1, memory: false });
     expect(host.textContent).toContain('Waiting to start');
     expect(host.querySelector('.om-agent-steps')).toBeNull();
@@ -355,7 +357,7 @@ describe('AgentCreatePanel', () => {
     await click('Change film');
     expect(labelled<HTMLTextAreaElement>('What should change?').value).toContain('No bouncy text');
     await click('Change film');
-    expect(starts().map(item => item.body)).toEqual([1, 2].map(() => ({ requestId: starts()[0].body!.requestId, projectId: 'project-2', briefRevision: 3, memory: false, change: 'No bouncy text' })));
+    expect(starts().map(item => item.body)).toEqual([1, 2].map(() => ({ agent: 'codex', access: 'safe', requestId: starts()[0].body!.requestId, projectId: 'project-2', briefRevision: 3, memory: false, change: 'No bouncy text' })));
 
     version = 'v3';
     latest = { ...film, id: 'run-2', change: 'No bouncy text', baseVersionId: 'v1', resultVersionId: 'v3' };

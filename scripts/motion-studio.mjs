@@ -344,7 +344,7 @@ async function start(place, say) {
         else if (service.role === 'api') {
           const memory = await memoryKey();
           // The settings above meet every rule the app checks before it lets a page start Codex.
-          own = { ...env, AGENT_BRIDGE: 'codex', WEBSITE_CAPTURE: 'true', PATH: `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`, ...(process.env.CODEX_BIN && { CODEX_BIN: process.env.CODEX_BIN }), ...(memory && { GENIFFY_API_KEY: memory }), ...(process.env.GENIFFY_BASE_URL && { GENIFFY_BASE_URL: process.env.GENIFFY_BASE_URL }) };
+          own = { ...env, AGENT_BRIDGE: 'codex', WEBSITE_CAPTURE: 'true', AGENT_WORK_DIR: place.at('work'), PATH: `${env.PATH}:/opt/homebrew/bin:/usr/local/bin`, ...(process.env.CODEX_BIN && { CODEX_BIN: process.env.CODEX_BIN }), ...(process.env.CLAUDE_BIN && { CLAUDE_BIN: process.env.CLAUDE_BIN }), ...(memory && { GENIFFY_API_KEY: memory }), ...(process.env.GENIFFY_BASE_URL && { GENIFFY_BASE_URL: process.env.GENIFFY_BASE_URL }) };
         } else own = { ...env, WORKER_ROLE: service.role };
         started.push(service);
         await launch(place, state, service, own);

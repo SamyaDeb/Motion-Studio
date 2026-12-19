@@ -148,7 +148,7 @@ Build order since the 16 December 2026 revision: M3, M4, M6, M5, M7, M8, M9. See
 | Claude Code request from the browser | NOT RUN live | Copyable request and new-version detection are covered by component tests. |
 
 - Commands: `node --test tests/cloud/*.test.ts` (630 passed, 23 skipped); `OPENMOTION_TEST_DATABASE_URL=… node --test tests/cloud/agent-run-store.test.ts` on real PostgreSQL; `node --test tests/codex-app-server-probe.test.mjs` (20 passed); `npm run test:studio` (11,901 passed, 1 failed: the new stylesheet was not registered with the token gate; fixed, and the affected files pass on a rerun); `npm run check`; Studio, backend and cloud typechecks; `NODE_OPTIONS=--max-old-space-size=4096 npm run build:studio`.
-- Project boundary: PATs cover a workspace, so a run gets its own in-memory token. It works only on `/mcp`, for two tools and one project, and ends with the run. Arguments are checked before any tool code. Each save spends one user approval on the server.
+- Project boundary: PATs cover a workspace, so a run gets its own in-memory token. It works only on `/mcp`, for one project, and ends with the run. (Two tools at M3; widened on 18 December 2026, see below.) Arguments are checked before any tool code. Each save spends one user approval on the server.
 - Found in the code, beyond the plan: a forged `X-Forwarded-Host` bypassed preview isolation; the local identity accepted cross-origin simple requests; `BIND_HOST` defaulted to `0.0.0.0`; and the user's other MCP servers were available to a Codex run until overridden. All are fixed or blocked.
 - Reuse: the app-server client came from this project's M2 probe. No code was taken from `gateway/asset-chat.ts` (`74a3d1e79`). `geniffy@0.8.0` (MIT) is a new dependency.
 - Gaps: the published default `DEV_PAT` still works on `/mcp` for programs on this computer; the Codex settings were checked with one version only, and a version that does not confirm them is refused; `HTTP_PROXY` settings are not passed to Codex; Windows was not tested.
@@ -528,6 +528,21 @@ Asked for by the person. A linked video is no longer saved as a library file. Ru
 - Browser test part `videoLink`, real launcher, worker and network, **scripted** agent: 2 of 2 parts pass. Link, part, review, approval, film. The agent got every picture and only the ticked values; the library holds no video. Pictures and the exact text the agent got: `~/motion-studio-evidence/2026-12-18-link/browser/`.
 - Real downloads in the closed box, read to the end: X, Loom, TED, Dailymotion and YouTube. TED and Dailymotion failed first, because FFmpeg had no certificate list for parts of a playlist. One YouTube Short was refused with a request to prove that no bot is asking; the app says that the site did not give out the video. Vimeo wants a sign-in.
 - Not known: whether the added values make live films better. That comparison needs live Codex runs, after the limit resets on 23 December.
+
+### Changed after that: the agents get OpenMotion's tools for their film — 18 December 2026
+
+- Requested by the user: give the in-browser agents the power OpenMotion has, scoped to the film they work on, with media generation left off.
+- Read without asking: `openmotion_get_project` (now also `exportJobId`, `atProjectVersion`, `referenceVideo`), `openmotion_list_versions`, `openmotion_list_skills`, `openmotion_get_skill`, `openmotion_list_templates`, `openmotion_get_template`.
+- Asked each time, like a save: `openmotion_restore_version`, `openmotion_import_assets` (`import` only), `openmotion_export_request`, `openmotion_export_cancel`. An answer allows only the next such call with exactly the arguments shown.
+- Still out of reach: other projects, create, archive, open preview, media generation, design and game tools.
+- Tests: `tests/cloud/agent-runs.test.ts` and `tests/cloud/claude-runner.test.ts` PASS. No live Codex or Claude Code run yet.
+
+### Added after that: full access in the browser — 18 December 2026
+
+- Requested by the user: give the browser agents everything they have in a terminal.
+- A **Full access** switch per run (off by default). The agent gets its own tools (commands, files, web, skills) in a working folder per film, and every OpenMotion tool. Each command, file change, web request and change is put to the person, who can allow it once or for the rest of the run.
+- Risk accepted by the user: with a shell and the network, text from a website or file could try to steer the agent. Mitigations: off by default, local bridge only, exact command shown before it runs, fixed instructions that treat that text as data.
+- Tests: `tests/cloud/agent-runs.test.ts` (52) and `tests/cloud/claude-runner.test.ts` (13) PASS; Studio panels PASS. No live run with full access yet.
 
 ## Original contribution ledger
 | Feature | Upstream reused | New work | Evidence / SHA | Event eligibility |
